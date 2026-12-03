@@ -1,0 +1,119 @@
+# Blueprint: `claims_AB.tex` → Lean
+
+Synced with the note as of 2026-12-02 (2232 lines). Build: `lake build` in this folder (Lean 4.36.0,
+Mathlib v4.36.0). The build lists every remaining `sorry` as `declaration uses 'sorry'`.
+
+**Rule for filling in proofs:** do not change a statement or a shared definition without updating
+this table. All files use the definitions in `Basic.lean`, `TheoremA.lean` and `Insertion.lean`, so a
+proof dropped into any `sorry` is usable by everything downstream.
+
+Status: ✅ proved · 🔗 proved from other statements (inherits their `sorry`s) · ⬜ `sorry` ·
+📚 cited result, `sorry` until formalized.
+
+## Conventions
+- Strict partition `SP`: list of parts; rows 0-based, `la.part i = λ_{i+1}`;
+  `la.f c = #{r : λ_r > c}` as a card of row indices.
+- Cells `(i, t)` = (row, content); paper cell `(i+1, i+1+t)`. Below `(i,t)`: `(i+1, t-1)`. Diagonal
+  step `(i,t) → (i+1,t)` keeps the content.
+- Letters in fillings: `(k, p) : Fin n × Bool` is `(k+1)'` if `p`, else `k+1`. In list tableaux
+  (`STab`): `(k, p) : ℕ × Bool` with `k` itself.
+- `a k` = paper `a_k` (`k ≥ 1`); `astar k = k - 1`.
+- `pf A l`: Pfaffian by expansion along the first index; `pfParts` pads odd length with `0`.
+- List tableaux ↔ fillings: `toFilling`, `ofFilling`; membership `InMSTP`, `InSOOT`.
+
+## Algorithms (`Insertion.lean`) — concrete, computable
+Ported from the note's Python scripts and **cross-checked against them**: all permutations of length
+≤ 6 and all words over `{1,2,3}` of length ≤ 5 (1236 cases, `P_mix`, `Q_mix`, `P_RSK`), plus the
+example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `E(S) = 112/3`,
+`E(E(S)) = S`.
+- `standardize`, `readingWord`, `revComp` (`w̄`), `superstandard` (`U_μ`, `U^o_μ`), `IsC1`.
+- `mixedPQ`, `Pmix`, `Qmix`: Haiman's shifted mixed insertion, words via standardization.
+- `rskPQ`, `Prsk`, `Qrsk`: Schensted row insertion.
+- `evacA`: ordinary evacuation, **defined by Schützenberger's characterization**
+  `evac_A(Y) = P_RSK(w̄(Y))` (check this choice).
+- `slide`, `rectify`: shifted jeu de taquin; `shiftedEvac` (`E`), `IsCanonical`, `fOff` (`f(T)`).
+
+## Map
+
+| Paper | Lean name | File | Status | Uses |
+|---|---|---|---|---|
+| (I1) Ivanov Thm 4.3/Cor 4.4 | `ivanov_Q_tab` | Ivanov | 📚 | |
+| (eq:tab) | `eq_tab` | Ivanov | ⬜ | `ivanov_Q_tab`, `a_1=0` |
+| symmetry of `P_{μ;a}` | `ppoly_symm` | Ivanov | ⬜ | `eq_tab` |
+| (I2) | `ivanov_vanish`, `ivanov_diag` | Ivanov | 📚 | |
+| (I3) Pieri | `ivanov_pieri` | Ivanov | 📚 | |
+| (I4) | `ivanov_I4` | Ivanov | 📚 | |
+| formula for `g^λ` | `g_formula` | Ivanov | 📚 | |
+| Lemma (row lemma) | `row_lemma` | RowLemma | ✅ | |
+| Remark (flag) | `flag_remark` | RowLemma | ✅ | |
+| Theorem A, conditional | `theorem_A` | TheoremA | ✅ | `row_lemma` |
+| **Theorem A** | `theorem_A_full` | Ivanov | 🔗 | `theorem_A`, `ppoly_symm`, `ivanov_I4` |
+| Prop. (hooks) | `prop_hooks` | MultiVar | ⬜ | |
+| **Theorem B** | `theorem_B` | MultiVar | ⬜ | Ivanov (I2),(I3), `ppoly_symm`, `row_lemma`, `prop_hooks` |
+| factors of Thm B ≠ 0 | `numB_factor_ne_zero` | MultiVar | ⬜ | |
+| Theorem (Pfaffian) | `thm_pf` | Pfaffian | ⬜ | `lem_bij`, Stembridge 📚 |
+| `W(flag) = |SOOT|` | `W_flag_eq_soot` | Pfaffian | ✅ | `flag_remark`, `rowOf` |
+| Cor. (cor:pf) | `cor_pf` | Pfaffian | 🔗 | `thm_pf`, `W_flag_eq_soot`, `soot_zero_card` ✅ |
+| Lemmas onerow, noncross, bij | `lem_onerow`, `lem_noncross`, `lem_bij` | Pfaffian | ⬜ | |
+| Remark (explicit entries) | `W_explicit` | Pfaffian | ⬜ | |
+| Prop. (tworow) | `prop_tworow` | ClosedFormula | ✅ | `lem_firstrow`, `tworow_sum` |
+| Lemma (firstrow) | `lem_firstrow` | ClosedFormula | ✅ | `flag_remark`, `col_up`, `lt_part_iff_le_f` |
+| Thm (onerow) | `thm_onerow` | ClosedFormula | ⬜ | |
+| Cor. onerow, tworow, closed | `cor_onerow`, `cor_tworow`, `cor_closed` | ClosedFormula | ⬜ | Stembridge, Ishikawa–Wakayama 📚 |
+| Prop. (schroder) (a)(b)(c) | `prop_schroder_a/b/c` | Staircase | ⬜ | `lem_firstrow` |
+| **Thm (stpoly)**, binomial form | `thm_stpoly_binom`, `cmu_top` | Staircase | ⬜ | `flag_remark` |
+| Thm (stpoly), polynomial form | `thm_stpoly` | Staircase | ⬜ | `thm_stpoly_binom`, `cmu_top` |
+| vanishing at `μ_1 - 1` | `prop_vanish` | Staircase | 🔗 | `thm_stpoly` |
+| explicit `T_{a,b}(δ_m)`, `(3,2,1)` | `T21_staircase` … `soot321_staircase` | Staircase | ⬜ | `thm_stpoly` |
+| Prop. (bounds) (a)(b) | `prop_bounds_a`, `prop_bounds_b` | Further | ⬜ | `theorem_A_full`, `lem_diag_b`, `thm_stpoly` |
+| Thm (bridge) | `thm_bridge` | Excited | ⬜ | Ikeda–Naruse, Naruse–Okada 📚, `theorem_B` |
+| Prop. (EDEB) | `prop_EDEB` | Excited | ✅ | array encoding (definition) |
+| Lemma (diag) (a), (b) | `lem_diag_a`, `lem_diag_b` | Excited | ✅ | `Row.unprimed_of_eq` |
+| Lemma (inC1) | `lem_inC1` | Phi | ⬜ | |
+| Lemma (Q) | `lem_Q` | Phi | ⬜ | Haiman 📚 |
+| Lemma (trunc) | `lem_trunc` | Phi | ⬜ | Haiman Prop 3.2 📚 |
+| **Thm (EBSOOT)** | `thm_EBSOOT_phi`, `thm_EBSOOT` | Phi | ⬜ | `lem_inC1`, `lem_Q`, `lem_trunc`, `lem_firstrow`, Serrano 📚 |
+| Lemma (weightclass) | `lem_weightclass` | Phi | ⬜ | `lem_trunc`, `thm_EBSOOT_phi` |
+| Lemma (ground) | `lem_ground` | Phi | ⬜ | `lem_inC1`, `lem_Q`, `lem_trunc` |
+| Lemma (eqlen), (rowsforced) | `lem_eqlen`, `lem_rowsforced` | Phi | ⬜ | |
+| Prop. (soot1) | `prop_soot1` | Phi | ⬜ | `lem_diag_a/b` |
+| Thm (strict) | `thm_strict` | Phi | ⬜ | `lem_weightclass`, `lem_ground`, `lem_eqlen`, `lem_rowsforced` |
+| **Thm (equality)** | `thm_equality` | Phi | ⬜ | `thm_strict`, `prop_soot1`, `thm_EBSOOT` |
+| Remark (gap): `u(T)` exists | `umix_exists` | Phi | 📚 | Haiman, Serrano |
+| Prop. (complement) | `prop_complement` | Phi | ⬜ | |
+| Prop. (typeA) | `prop_typeA` | Phi | ⬜ | Schützenberger 📚 |
+| Lemma (canon) | `lem_canon` | Phi | ⬜ | `lem_diag_a/b` |
+| Lemma (evacinv) | `lem_evacinv` | Phi | ⬜ | Haiman Prop 8.7 etc. 📚 |
+| Lemma (hook) | `lem_hook` | Phi | ⬜ | Haiman, Serrano 📚 |
+| **Thm (evac)** | `thm_evac` | Phi | ⬜ | `lem_evacinv`, `lem_hook`, `lem_canon` |
+| Lemma (U) | `lem_U` | Further | ⬜ | Haiman 📚 |
+| Prop. (phiimage) | `prop_phiimage` | Further | ⬜ | `prop_typeA`, `lem_U` |
+| Thm (caneq) | `thm_caneq` | Further | ⬜ | `thm_evac`, `thm_strict` |
+| Prop. (REB) | `prop_REB` | Further | ⬜ | `lem_diag_b` |
+| Prop. (typeD) | `prop_typeD` | Further | ⬜ | `lem_canon`, `thm_equality` |
+| exponents ≥ 0 on SOOT | `soot_exponents_nonneg` | QAnalogue | ⬜ | `row_lemma` |
+| **Thm (q)** | `thm_q_collapse`, `thm_q` | QAnalogue | ⬜ | `lem_GBvalue`, `lem_point`, `lem_rpprec` |
+| Lemma (collapse) | `lem_collapse` | QAnalogue | ⬜ | |
+| Lemma (GBvalue) | `lem_GBvalue` | QAnalogue | ⬜ | Ikeda–Naruse Thm 9.1 📚 |
+| Lemma (Kchev) | `lem_Kchev` | QAnalogue | ⬜ | (known: BCMP, Sugimoto) |
+| Lemma (point) | `lem_point` | QAnalogue | ⬜ | `lem_Kchev` |
+| Lemma (rpprec) | `lem_rpprec` | QAnalogue | ⬜ | |
+| Corollary after Thm (q) | `cor_q` | QAnalogue | ⬜ | `thm_q`, `lem_point` |
+| Lemma (hookrows) | `lem_hookrows` | QAnalogue | ⬜ | |
+| **Thm (qmulti)** | `thm_qmulti` | QAnalogue | ⬜ | as Thm (q), `lem_hookrows` |
+
+Not stated as theorems: the zigzag table (§8.4, data only); Remarks (moves), (typeAback).
+
+## Definitions to double-check against the paper
+- `IsMSTP` (TheoremA.lean), `hookCells` (Basic.lean): (row, content) coordinates.
+- `hB` (Excited.lean): now the explicit formula of §7, `z[J-r, λ_I-1]` for `J > ℓ(λ)`.
+- `EB`/`ED`: Konvalinka's array encoding taken as the definition.
+- `evacA`: defined via Schützenberger's characterization, not by jeu de taquin.
+- `ISet` (`I_T(u)`): via the least replaceable letter `m_T(u)`.
+- `Rt`, `rppL`: generating functions by coefficients (finite counts).
+- `schr`: first-step recursion, checked by `#eval` against the Schröder table.
+
+## Not yet in Lean
+- Stembridge's Pfaffian theorem; Ishikawa–Wakayama minor summation.
+- Haiman's and Serrano's results on mixed insertion (used inside the §7 proofs).
+- Ikeda–Naruse Thm 9.1, Naruse–Okada Cor. 5.4 and Thm 5.2 (used inside §7/§8.5 proofs).
