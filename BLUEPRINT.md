@@ -69,14 +69,14 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Thm (bridge) | `thm_bridge` | Excited | ⬜ | Ikeda–Naruse, Naruse–Okada 📚, `theorem_B` |
 | Prop. (EDEB) | `prop_EDEB` | Excited | ✅ | array encoding (definition) |
 | Lemma (diag) (a), (b) | `lem_diag_a`, `lem_diag_b` | Excited | ✅ | `Row.unprimed_of_eq` |
-| Lemma (inC1) | `lem_inC1` | Phi | ⬜ | |
+| Lemma (inC1) | `lem_inC1` | Phi | ✅ | `st_lt`, `letter` (helpers in Phi) |
 | Lemma (Q) | `lem_Q` | Phi | ⬜ | Haiman 📚 |
 | Lemma (trunc) | `lem_trunc` | Phi | ⬜ | Haiman Prop 3.2 📚 |
 | **Thm (EBSOOT)** | `thm_EBSOOT_phi`, `thm_EBSOOT` | Phi | ⬜ | `lem_inC1`, `lem_Q`, `lem_trunc`, `lem_firstrow`, Serrano 📚 |
 | Lemma (weightclass) | `lem_weightclass` | Phi | ⬜ | `lem_trunc`, `thm_EBSOOT_phi` |
 | Lemma (ground) | `lem_ground` | Phi | ⬜ | `lem_inC1`, `lem_Q`, `lem_trunc` |
-| Lemma (eqlen), (rowsforced) | `lem_eqlen`, `lem_rowsforced` | Phi | ⬜ | |
-| Prop. (soot1) | `prop_soot1` | Phi | ⬜ | `lem_diag_a/b` |
+| Lemma (eqlen), (rowsforced) | `lem_eqlen`, `lem_rowsforced` | Phi | ✅ | `row_chain`, `col_chain`, `wtL_arrayRows` (helpers in Phi) |
+| Prop. (soot1) | `prop_soot1` | Phi | ✅ | `lem_diag_a/b`, `lem_firstrow`, explicit tableau `sootOne` |
 | Thm (strict) | `thm_strict` | Phi | ⬜ | `lem_weightclass`, `lem_ground`, `lem_eqlen`, `lem_rowsforced` |
 | **Thm (equality)** | `thm_equality` | Phi | ⬜ | `thm_strict`, `prop_soot1`, `thm_EBSOOT` |
 | Remark (gap): `u(T)` exists | `umix_exists` | Phi | 📚 | Haiman, Serrano |
