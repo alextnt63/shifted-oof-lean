@@ -79,12 +79,514 @@ def Phi {la μ : SP} (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin
 def groundRows (μ : List ℕ) : OTab :=
   (List.range μ.length).map fun i => List.replicate (μ.getD i 0) (i + 1)
 
+/-! ## Helper lemmas for the elementary §7 lemmas (`lem_inC1`, `lem_eqlen`, `lem_rowsforced`,
+  `prop_soot1`) -/
+
+namespace PhiElem
+
+/-! ### Generic list facts -/
+
+theorem count_ofFn {m : ℕ} (f : Fin m → ℕ) (a : ℕ) :
+    (List.ofFn f).count a = ∑ t, if f t = a then 1 else 0 := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [List.ofFn_succ, List.count_cons, ih (fun t => f t.succ), Fin.sum_univ_succ]
+    by_cases h : f 0 = a <;> simp [h, add_comm]
+
+theorem part_eq_get (μ : SP) (i : Fin μ.parts.length) : μ.part i.val = μ.parts.get i := by
+  simp [SP.part, List.getD_eq_getElem?_getD]
+
+theorem part_eq_get' (μ : SP) (i : ℕ) (h : i < μ.parts.length) :
+    μ.part i = μ.parts.get ⟨i, h⟩ := part_eq_get μ ⟨i, h⟩
+
+theorem part_pos (μ : SP) {i : ℕ} (hi : i < μ.parts.length) : 0 < μ.part i := by
+  rw [part_eq_get' μ (i) hi]; exact μ.pos _ (List.get_mem _ _)
+
+theorem lt_len_of_lt_part (μ : SP) {i t : ℕ} (h : t < μ.part i) : i < μ.parts.length := by
+  by_contra hc
+  simp [SP.part, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : μ.parts.length ≤ i)] at h
+
+/-- `μ_k ≥ μ_i + (i - k)`. -/
+theorem part_gap (μ : SP) {k i : ℕ} (hki : k ≤ i) (hi : i < μ.parts.length) :
+    μ.part i + (i - k) ≤ μ.part k := strict_gap μ.parts μ.strict hki hi
+
+/-! ### Arrays -/
+
+variable {la μ : SP}
+
+theorem arrayRows_row (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (i : ℕ)
+    (hi : i < μ.parts.length) :
+    (arrayRows F).getD i [] =
+      List.ofFn fun t : Fin (μ.parts.get ⟨i, hi⟩) => i + 1 + (F ⟨⟨i, hi⟩, t⟩).val := by
+  simp [arrayRows, List.getD_eq_getElem?_getD, hi]
+
+theorem arrayRows_row_none (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (i : ℕ)
+    (hi : μ.parts.length ≤ i) : (arrayRows F).getD i [] = [] := by
+  simp [arrayRows, List.getD_eq_getElem?_getD, hi]
+
+theorem arrayRows_getD (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (i t : ℕ)
+    (hi : i < μ.parts.length) (ht : t < μ.parts.get ⟨i, hi⟩) :
+    ((arrayRows F).getD i []).getD t 0 = i + 1 + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val := by
+  rw [arrayRows_row F i hi]
+  have ht2 : t < μ.parts[i] := ht
+  simp [List.getD_eq_getElem?_getD, ht2]
+
+theorem wtL_arrayRows (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (k : ℕ) :
+    wtL (arrayRows F) k = ∑ r : Fin μ.parts.length,
+      (List.ofFn fun t : Fin (μ.parts.get r) => r.val + 1 + (F ⟨r, t⟩).val).count k := by
+  simp [wtL, arrayRows, List.map_ofFn, List.sum_ofFn]
+
+theorem wtL_arrayRows_card (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (k : ℕ) : wtL (arrayRows F) k = (univ.filter fun u : Cell μ.parts.length
+      (fun i => μ.parts.get i) => u.1.val + 1 + (F u).val = k).card := by
+  rw [wtL_arrayRows, card_filter, Fintype.sum_sigma]
+  simp only [count_ofFn]
+
+/-- Rows weakly increase, iterated. -/
+theorem row_chain {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len}
+    (hF : IsBArray la μ F) (i : Fin μ.parts.length) :
+    ∀ d t (ht : t < μ.parts.get i) (ht' : t + d < μ.parts.get i),
+      (F ⟨i, ⟨t, ht⟩⟩).val ≤ (F ⟨i, ⟨t + d, ht'⟩⟩).val := by
+  intro d
+  induction d with
+  | zero => intro t ht ht'; exact le_refl _
+  | succ d ih =>
+    intro t ht ht'
+    have h1 := ih t ht (by omega)
+    have h2 := hF.row_mono i (t + d) (by omega)
+    rw [Fin.le_iff_val_le_val] at h2
+    exact le_trans h1 h2
+
+/-- Columns weakly increase going down, iterated: from `(i, t)` to `(i + d, t - d)`. -/
+theorem col_chain {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len}
+    (hF : IsBArray la μ F) :
+    ∀ d (i i' : Fin μ.parts.length) t t' (ht : t < μ.parts.get i) (ht' : t' < μ.parts.get i'),
+      i.val + d = i'.val → i.val + t = i'.val + t' →
+      (F ⟨i, ⟨t, ht⟩⟩).val ≤ (F ⟨i', ⟨t', ht'⟩⟩).val := by
+  intro d
+  induction d with
+  | zero =>
+    intro i i' t t' ht ht' h1 h2
+    have : i = i' := Fin.ext (by omega)
+    subst this
+    have : t = t' := by omega
+    subst this
+    exact le_refl _
+  | succ d ih =>
+    intro i i' t t' ht ht' h1 h2
+    have hi1 : i.val + 1 < μ.parts.length := by have := i'.isLt; omega
+    have hg := part_gap μ (k := i.val + 1) (i := i'.val) (by omega) i'.isLt
+    rw [part_eq_get μ i'] at hg
+    have hmid : t - 1 < μ.parts.get ⟨i.val + 1, hi1⟩ := by
+      rw [← part_eq_get' μ (i.val + 1) hi1]; omega
+    have c1 := hF.col_mono i ⟨i.val + 1, hi1⟩ t (t - 1) ht hmid rfl (by simp; omega)
+    rw [Fin.le_iff_val_le_val] at c1
+    have c2 := ih ⟨i.val + 1, hi1⟩ i' (t - 1) t' hmid ht' (by simp; omega) (by simp; omega)
+    exact le_trans c1 c2
+
+theorem fits_val {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len}
+    (hF : IsBArray la μ F) (u : Cell μ.parts.length (fun i => μ.parts.get i)) :
+    u.1.val + (F u).val < la.len ∧ u.2.val < la.part (u.1.val + (F u).val) := hF.fits u
+
+end PhiElem
+
+namespace PhiElem
+
+variable {la μ : SP}
+
+theorem F_zero {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len}
+    (hF : IsBArray la μ F) (hlen : μ.len = la.len) (i : Fin μ.parts.length) (t : ℕ)
+    (ht : t < μ.parts.get i) (h : i.val + t + 1 ≤ la.len) : (F ⟨i, ⟨t, ht⟩⟩).val = 0 := by
+  have hl : μ.parts.length = la.len := hlen
+  have hn1 : la.len - 1 < μ.parts.length := by have := i.isLt; omega
+  have hg := part_gap μ (k := i.val) (i := la.len - 1) (by omega) hn1
+  have hp := part_pos μ hn1
+  rw [part_eq_get μ i] at hg
+  have hc : t + (la.len - 1 - i.val - t) < μ.parts.get i := by omega
+  have h1 := row_chain hF i (la.len - 1 - i.val - t) t ht hc
+  have h0 : 0 < μ.parts.get ⟨la.len - 1, hn1⟩ := by rw [← part_eq_get' μ _ hn1]; exact hp
+  have h2 := col_chain hF (la.len - 1 - i.val) i ⟨la.len - 1, hn1⟩ _ 0 hc h0
+    (by simp; omega) (by simp; omega)
+  have h3 := (hF.fits ⟨⟨la.len - 1, hn1⟩, ⟨0, h0⟩⟩).1
+  simp only at h3
+  omega
+
+theorem eqlen_a {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len}
+    (hF : IsBArray la μ F) (hlen : μ.len = la.len) (i t : ℕ) (ht : t < μ.part i)
+    (h : i + t + 1 ≤ la.len) : ((arrayRows F).getD i []).getD t 0 = i + 1 := by
+  have hil := lt_len_of_lt_part μ ht
+  have ht' : t < μ.parts.get ⟨i, hil⟩ := by rw [← part_eq_get]; exact ht
+  rw [arrayRows_getD F i t hil ht', F_zero hF hlen ⟨i, hil⟩ t ht' h]
+
+end PhiElem
+
+namespace PhiElem
+
+/-! ### `f_c` for a strict partition -/
+
+theorem lt_f_iff (μ : SP) (i t : ℕ) : i < μ.f t ↔ i < μ.parts.length ∧ t < μ.part i := by
+  constructor
+  · intro h
+    have hle := SP.f_le μ t
+    unfold SP.len at hle
+    have := (lt_part_iff_le_f μ t (i + 1) (by omega) (by unfold SP.len; omega)).mpr (by omega)
+    simpa using And.intro (show i < μ.parts.length by omega) this
+  · rintro ⟨hi, ht⟩
+    have := (lt_part_iff_le_f μ t (i + 1) (by omega) (by unfold SP.len; omega)).mp (by simpa using ht)
+    omega
+
+theorem f_succ_le (μ : SP) (s : ℕ) : μ.f s ≤ μ.f (s + 1) + 1 := by
+  by_contra hc
+  push Not at hc
+  have h1 := (lt_f_iff μ (μ.f s - 1) s).mp (by omega)
+  have h2 := SP.part_lt μ (i := μ.f s - 2) (j := μ.f s - 1) (by omega) h1.1
+  have h3 := (lt_f_iff μ (μ.f s - 2) (s + 1)).mpr ⟨by omega, by omega⟩
+  omega
+
+theorem f_add_le (μ : SP) (a : ℕ) : ∀ d, μ.f a ≤ μ.f (a + d) + d := by
+  intro d
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    have := f_succ_le μ (a + d)
+    rw [show a + (d + 1) = a + d + 1 by omega]; omega
+
+/-- The unique element of `SOOT(λ/μ)` when `ℓ(μ) = ℓ(λ)` and `λ_i = μ_i` for `i ≥ 2`. -/
+def sootOne (la μ : SP) (hlen : μ.len = la.len) :
+    Filling la.len μ.parts.length (fun i => μ.parts.get i) := fun u =>
+  (⟨la.len - μ.f u.2.val + u.1.val, by
+      have h1 := (lt_f_iff μ u.1.val u.2.val).mpr ⟨u.1.isLt, by rw [part_eq_get μ u.1]; exact u.2.isLt⟩
+      have h2 := SP.f_le μ u.2.val
+      omega⟩,
+    decide (0 < u.2.val ∧ μ.f u.2.val < μ.f (u.2.val - 1)))
+
+theorem sootOne_absv (la μ : SP) (hlen : μ.len = la.len)
+    (u : Cell μ.parts.length (fun i => μ.parts.get i)) :
+    (sootOne la μ hlen).absv u = la.len - μ.f u.2.val + u.1.val + 1 := rfl
+
+theorem sootOne_pr (la μ : SP) (hlen : μ.len = la.len)
+    (u : Cell μ.parts.length (fun i => μ.parts.get i)) :
+    (sootOne la μ hlen).pr u = decide (0 < u.2.val ∧ μ.f u.2.val < μ.f (u.2.val - 1)) := rfl
+
+theorem cell_lt_f (μ : SP) (u : Cell μ.parts.length (fun i => μ.parts.get i)) :
+    u.1.val < μ.f u.2.val :=
+  (lt_f_iff μ u.1.val u.2.val).mpr ⟨u.1.isLt, by rw [part_eq_get μ u.1]; exact u.2.isLt⟩
+
+theorem sootOne_mstp (la μ : SP) (hlen : μ.len = la.len) : IsMSTP (sootOne la μ hlen) := by
+  have hfl : ∀ c, μ.f c ≤ la.len := fun c => hlen ▸ SP.f_le μ c
+  constructor
+  · intro i t h
+    have a1 := μ.f_anti (show t ≤ t + 1 by omega)
+    have a2 := f_succ_le μ t
+    have a3 := hfl t
+    have h' : t + 1 < μ.parts.get i := h
+    have ht0 : t < μ.parts.get i := by omega
+    have a4 := cell_lt_f μ ⟨i, ⟨t, ht0⟩⟩
+    simp only at a4
+    simp only [Filling.cd, sootOne_absv]
+    have q1 := sootOne_pr la μ hlen ⟨i, ⟨t, ht0⟩⟩
+    have q2 := sootOne_pr la μ hlen ⟨i, ⟨t + 1, h⟩⟩
+    revert q1 q2
+    cases (sootOne la μ hlen).pr ⟨i, ⟨t, ht0⟩⟩ <;> cases (sootOne la μ hlen).pr ⟨i, ⟨t + 1, h⟩⟩ <;>
+      intro q1 q2 <;> simp only [code, Bool.false_eq_true, ↓reduceIte] <;>
+      simp at q1 q2 <;> omega
+  · intro i i' t t' ht ht' h1 h2
+    have ht0 : t = t' + 1 := by omega
+    subst ht0
+    have a1 := μ.f_anti (show t' ≤ t' + 1 by omega)
+    have a2 := f_succ_le μ t'
+    have a3 := hfl t'
+    have a4 := cell_lt_f μ ⟨i, ⟨t' + 1, ht⟩⟩
+    simp only at a4
+    simp only [Filling.cd, sootOne_absv]
+    have q1 := sootOne_pr la μ hlen ⟨i, ⟨t' + 1, ht⟩⟩
+    have q2 := sootOne_pr la μ hlen ⟨i', ⟨t', ht'⟩⟩
+    revert q1 q2
+    cases (sootOne la μ hlen).pr ⟨i, ⟨t' + 1, ht⟩⟩ <;> cases (sootOne la μ hlen).pr ⟨i', ⟨t', ht'⟩⟩ <;>
+      intro q1 q2 <;> simp only [code, Bool.false_eq_true, ↓reduceIte] <;>
+      simp at q1 q2 <;> omega
+  · intro i t t' ht ht' htt hp hp' habs
+    simp only [sootOne_pr, decide_eq_true_eq] at hp hp'
+    simp only [sootOne_absv] at habs
+    have a1 := μ.f_anti (show t ≤ t' - 1 by omega)
+    have a3 := hfl t
+    have a4 := hfl t'
+    have a5 := cell_lt_f μ ⟨i, ⟨t, ht⟩⟩
+    have a6 := cell_lt_f μ ⟨i, ⟨t', ht'⟩⟩
+    simp only at a5 a6
+    omega
+  · intro i i' t t' ht ht' hii h2 hp hp' habs
+    simp only [sootOne_pr, decide_eq_false_iff_not, not_and, not_lt] at hp hp'
+    simp only [sootOne_absv] at habs
+    rw [Fin.lt_def] at hii
+    have hpt := hp (by omega)
+    have a1 := f_add_le μ t' (t - 1 - t')
+    rw [show t' + (t - 1 - t') = t - 1 by omega] at a1
+    have a2 := μ.f_anti (show t - 1 ≤ t by omega)
+    have a3 := hfl t
+    have a4 := hfl t'
+    have a5 := cell_lt_f μ ⟨i, ⟨t, ht⟩⟩
+    have a6 := cell_lt_f μ ⟨i', ⟨t', ht'⟩⟩
+    simp only at a5 a6
+    omega
+  · intro i h
+    simp [sootOne_pr]
+
+/-- `|T|` strictly increases down a diagonal, iterated. -/
+theorem diag_chain {n : ℕ} (μ : SP) (T : Filling n μ.parts.length (fun i => μ.parts.get i))
+    (hT : IsMSTP T) : ∀ d (i i' : Fin μ.parts.length) (t : ℕ) (ht : t < μ.parts.get i)
+      (ht' : t < μ.parts.get i'), i.val + d = i'.val →
+      T.absv ⟨i, ⟨t, ht⟩⟩ + d ≤ T.absv ⟨i', ⟨t, ht'⟩⟩ := by
+  intro d
+  induction d with
+  | zero =>
+    intro i i' t ht ht' h
+    have : i = i' := Fin.ext (by omega)
+    subst this
+    simp
+  | succ d ih =>
+    intro i i' t ht ht' h
+    have hm : i.val + d < μ.parts.length := by have := i'.isLt; omega
+    have hlt := SP.part_lt μ (i := i.val + d) (j := i'.val) (by omega) i'.isLt
+    rw [part_eq_get μ i', part_eq_get' μ (i.val + d) hm] at hlt
+    have htm : t < μ.parts.get ⟨i.val + d, hm⟩ := by omega
+    have h1 := ih i ⟨i.val + d, hm⟩ t ht htm rfl
+    have h2 := lem_diag_b μ T hT ⟨i.val + d, hm⟩ i' (by simp; omega) t htm ht'
+    omega
+
+theorem f_eq_of (la μ : SP) (h : μ.Subset la) (hlen : μ.len = la.len)
+    (heq : ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) (j : ℕ) (hj : j < μ.part 0) :
+    la.f j = μ.f j := by
+  unfold SP.f
+  rw [← hlen]
+  congr 1
+  apply filter_congr
+  intro k hk
+  simp only [mem_range] at hk
+  rcases Nat.eq_zero_or_pos k with rfl | hk0
+  · exact ⟨fun _ => hj, fun _ => lt_of_lt_of_le hj (h.2 0)⟩
+  · rw [heq k hk0 (by omega)]
+
+theorem soot1_uniq (la μ : SP) (h : μ.Subset la) (hlen : μ.len = la.len)
+    (heq : ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i)
+    (T : Filling la.len μ.parts.length (fun i => μ.parts.get i)) (hT : T ∈ SP.SOOTL la μ.parts) :
+    T = sootOne la μ hlen := by
+  have hM : IsMSTP T := by
+    have := Finset.mem_of_mem_filter _ hT
+    simpa [MSTP] using this
+  have hfl : ∀ c, μ.f c ≤ la.len := fun c => hlen ▸ SP.f_le μ c
+  have hval : ∀ (u : Cell μ.parts.length (fun i => μ.parts.get i)),
+      T.absv u = la.len - μ.f u.2.val + u.1.val + 1 := by
+    intro u
+    obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := u
+    simp only
+    have hl0 : 0 < μ.parts.length := by omega
+    have flag := ((lem_firstrow la μ.parts hl0 μ.strict T).mp hT).2
+    have hk := cell_lt_f μ ⟨⟨i, hi⟩, ⟨t, ht⟩⟩
+    simp only at hk
+    have hk1 := (lt_f_iff μ (μ.f t - 1) t).mp (by omega)
+    have h0 := (lt_f_iff μ 0 t).mp (by omega)
+    have ht0 : t < μ.parts.get ⟨0, hl0⟩ := by rw [← part_eq_get]; exact h0.2
+    have htk : t < μ.parts.get ⟨μ.f t - 1, hk1.1⟩ := by rw [← part_eq_get]; exact hk1.2
+    have fl := flag t ht0
+    rw [f_eq_of la μ h hlen heq t h0.2] at fl
+    have c1 := diag_chain μ T hM i ⟨0, hl0⟩ ⟨i, hi⟩ t ht0 ht (by simp)
+    have c2 := diag_chain μ T hM (μ.f t - 1 - i) ⟨i, hi⟩ ⟨μ.f t - 1, hk1.1⟩ t ht htk
+      (by simp; omega)
+    have top := (T ⟨⟨μ.f t - 1, hk1.1⟩, ⟨t, htk⟩⟩).1.isLt
+    simp only [Filling.absv] at c1 c2 fl ⊢
+    omega
+  funext u
+  obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := u
+  have hv := hval ⟨⟨i, hi⟩, ⟨t, ht⟩⟩
+  simp only at hv
+  have hpr : T.pr ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ = (sootOne la μ hlen).pr ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := by
+    rw [sootOne_pr]
+    simp only
+    cases t with
+    | zero => simpa using hM.diag ⟨i, hi⟩ ht
+    | succ s =>
+      by_cases hc : μ.f (s + 1) < μ.f s
+      · have hs := f_succ_le μ s
+        have hk := cell_lt_f μ ⟨⟨i, hi⟩, ⟨s + 1, ht⟩⟩
+        simp only at hk
+        have hi1 := (lt_f_iff μ (i + 1) s).mp (by omega)
+        have hs' : s < μ.parts.get ⟨i + 1, hi1.1⟩ := by rw [← part_eq_get]; exact hi1.2
+        have e := hval ⟨⟨i + 1, hi1.1⟩, ⟨s, hs'⟩⟩
+        simp only at e
+        have hv' := hv
+        have e1 : T.absv ⟨⟨i + 1, hi1.1⟩, ⟨s, hs'⟩⟩ = T.absv ⟨⟨i, hi⟩, ⟨s + 1, ht⟩⟩ := by
+          have := hfl s; have := hfl (s + 1); rw [e, hv']; omega
+        have := (lem_diag_a μ T hM).2 ⟨i, hi⟩ ⟨i + 1, hi1.1⟩ rfl s ht hs' e1
+        rw [this]
+        simp [hc]
+      · have hs := μ.f_anti (show s ≤ s + 1 by omega)
+        have ht2 : s + 1 < μ.parts.get ⟨i, hi⟩ := ht
+        have hs0 : s < μ.parts.get ⟨i, hi⟩ := by omega
+        have e := hval ⟨⟨i, hi⟩, ⟨s, hs0⟩⟩
+        simp only at e
+        have hv' := hv
+        have e1 : T.absv ⟨⟨i, hi⟩, ⟨s, hs0⟩⟩ = T.absv ⟨⟨i, hi⟩, ⟨s + 1, ht⟩⟩ := by
+          have := hfl s; have := hfl (s + 1); rw [e, hv']; omega
+        have := (lem_diag_a μ T hM).1 ⟨i, hi⟩ s ht e1
+        rw [this]
+        simp [hc]
+  apply Prod.ext
+  · apply Fin.ext
+    have : (T ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).1.val + 1 = la.len - μ.f t + i + 1 := hv
+    show (T ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).1.val = la.len - μ.f t + i
+    omega
+  · exact hpr
+
+end PhiElem
+
+namespace PhiElem
+
+/-! ### Standardization and the word `w̄(S)` -/
+
+theorem filter_range_length (m : ℕ) (p : ℕ → Prop) [DecidablePred p] :
+    ((List.range m).filter (fun j => decide (p j))).length = ((Finset.range m).filter p).card := by
+  rw [Finset.card, Finset.filter_val, Finset.range_val, Multiset.range, Multiset.filter_coe,
+    Multiset.coe_card]
+
+theorem st_getD (w : List ℕ) (k : ℕ) (hk : k < w.length) :
+    (standardize w).getD k 0 = 1 + ((Finset.range w.length).filter fun j =>
+      w.getD j 0 < w.getD k 0 ∨ (w.getD j 0 = w.getD k 0 ∧ j < k)).card := by
+  rw [← filter_range_length]
+  simp [standardize, List.getD_eq_getElem?_getD, hk]
+
+theorem st_lt (w : List ℕ) (a b : ℕ) (ha : a < w.length) (hb : b < w.length)
+    (h : w.getD a 0 < w.getD b 0 ∨ (w.getD a 0 = w.getD b 0 ∧ a < b)) :
+    (standardize w).getD a 0 < (standardize w).getD b 0 := by
+  rw [st_getD w a ha, st_getD w b hb]
+  have hss : ((Finset.range w.length).filter fun j =>
+      w.getD j 0 < w.getD a 0 ∨ (w.getD j 0 = w.getD a 0 ∧ j < a)) ⊂
+      ((Finset.range w.length).filter fun j =>
+      w.getD j 0 < w.getD b 0 ∨ (w.getD j 0 = w.getD b 0 ∧ j < b)) := by
+    rw [Finset.ssubset_iff_of_subset]
+    · refine ⟨a, ?_, ?_⟩
+      · simp only [mem_filter, mem_range]; omega
+      · simp only [mem_filter, mem_range]; omega
+    · intro j
+      simp only [mem_filter, mem_range]
+      omega
+  have := Finset.card_lt_card hss
+  omega
+
+theorem revComp_eq (n : ℕ) (S : OTab) :
+    revComp n (readingWord S) = (S.map fun row => (row.map fun x => n + 1 - x).reverse).flatten := by
+  simp [revComp, readingWord, List.map_flatten, List.reverse_flatten, List.map_reverse,
+    Function.comp_def]
+
+theorem getD_flatten (L : List (List ℕ)) : ∀ i s, i < L.length → s < (L.getD i []).length →
+    L.flatten.getD (((L.map List.length).take i).sum + s) 0 = (L.getD i []).getD s 0 := by
+  induction L with
+  | nil => intro i s h; simp at h
+  | cons r rs ih =>
+    intro i s hi hs
+    cases i with
+    | zero =>
+      simp only [List.getD_cons_zero] at hs
+      simp only [List.flatten_cons, List.map_cons, List.take_zero, List.sum_nil, zero_add,
+        List.getD_cons_zero]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hs]
+    | succ k =>
+      simp only [List.getD_cons_succ, List.length_cons] at hs hi ⊢
+      have := ih k s (by omega) hs
+      simp only [List.flatten_cons, List.map_cons, List.take_succ_cons, List.sum_cons]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega)]
+      rw [List.getD_eq_getElem?_getD] at this
+      rw [← this]
+      congr 2
+      omega
+
+theorem getD_mem {α : Type*} (l : List α) (d : α) (t : ℕ) (h : t < l.length) : l.getD t d ∈ l := by
+  rw [List.getD_eq_getElem _ _ h]; exact List.getElem_mem h
+
+theorem rev_map_getD (l : List ℕ) (f : ℕ → ℕ) (s : ℕ) (hs : s < l.length) :
+    ((l.map f).reverse).getD s 0 = f (l.getD (l.length - 1 - s) 0) := by
+  rw [List.getD_eq_getElem _ _ (by simpa using hs), List.getD_eq_getElem _ _ (by omega)]
+  simp [List.getElem_reverse]
+
+theorem letter (n : ℕ) (μ : SP) (S : OTab) (hshape : shapeOf S = μ.parts) (i s : ℕ)
+    (hi : i < μ.parts.length) (hs : s < μ.part i) :
+    (revComp n (readingWord S)).getD (partialSum μ.parts i + s) 0 =
+      n + 1 - (S.getD i []).getD (μ.part i - 1 - s) 0 := by
+  have hSlen : S.length = μ.parts.length := by rw [← hshape]; simp [shapeOf]
+  have hrow : (S.getD i []).length = μ.part i := by
+    rw [SP.part, ← hshape]
+    simp [shapeOf, List.getD_eq_getElem?_getD, show i < S.length by omega]
+  have hmapL : (S.map fun row => (row.map fun x => n + 1 - x).reverse).map List.length =
+      μ.parts := by
+    rw [← hshape]; simp [shapeOf, Function.comp_def]
+  have hLi : (S.map fun row => (row.map fun x => n + 1 - x).reverse).getD i [] =
+      ((S.getD i []).map fun x => n + 1 - x).reverse := by
+    simp [List.getD_eq_getElem?_getD, show i < S.length by omega]
+  rw [revComp_eq]
+  unfold partialSum
+  rw [← hmapL, getD_flatten _ i s (by simp; omega)
+    (by rw [hLi]; simp only [List.length_reverse, List.length_map, hrow]; omega), hLi]
+  rw [rev_map_getD _ _ s (by omega), hrow]
+
+end PhiElem
+
+open PhiElem
+
 /-! ## Theorem 23 and its lemmas -/
 
 /-- **Lemma (lem:inC1).** -/
 theorem lem_inC1 (n : ℕ) (μ : SP) (S : OTab) (hS : IsUnprimedTab n μ.parts S) :
     IsC1 μ.parts (standardize (revComp n (readingWord S))) := by
-  sorry
+  obtain ⟨hshape, hent, hrow, hcol⟩ := hS
+  have hSlen : S.length = μ.parts.length := by rw [← hshape]; simp [shapeOf]
+  have hrowlen : ∀ i, (S.getD i []).length = μ.part i := by
+    intro i
+    rw [SP.part, ← hshape]
+    rcases Nat.lt_or_ge i S.length with h | h
+    · simp [shapeOf, List.getD_eq_getElem?_getD, h]
+    · simp [shapeOf, List.getD_eq_getElem?_getD, h]
+  have hwlen : (revComp n (readingWord S)).length = μ.parts.sum := by
+    rw [revComp_eq, List.length_flatten, ← hshape]
+    simp [shapeOf, Function.comp_def]
+  have hpos : ∀ i s, i < μ.parts.length → s < μ.part i →
+      partialSum μ.parts i + s < (revComp n (readingWord S)).length := by
+    intro i s hi hs
+    rw [hwlen, partialSum, ← List.sum_take_add_sum_drop μ.parts (i + 1),
+      List.sum_take_succ _ _ hi]
+    have : μ.parts[i] = μ.part i := by simp [SP.part, List.getD_eq_getElem?_getD, hi]
+    omega
+  have hent' : ∀ i t, i < μ.parts.length → t < μ.part i → (S.getD i []).getD t 0 ≤ n := by
+    intro i t hi ht
+    exact (hent _ (getD_mem S [] i (by omega)) _ (getD_mem _ 0 t (by rw [hrowlen]; exact ht))).2
+  refine ⟨by simp [standardize, hwlen], ?_, ?_⟩
+  · intro i hi t ht
+    change t + 1 < μ.part i at ht
+    rw [show partialSum μ.parts i + t + 1 = partialSum μ.parts i + (t + 1) by ring]
+    apply st_lt _ _ _ (hpos i t hi (by omega)) (hpos i (t + 1) hi ht)
+    rw [letter n μ S hshape i t hi (by omega), letter n μ S hshape i (t + 1) hi ht]
+    have := hrow i (μ.part i - 1 - (t + 1)) (by rw [hrowlen]; omega)
+    rw [show μ.part i - 1 - (t + 1) + 1 = μ.part i - 1 - t by omega] at this
+    omega
+  · intro i hi1 t ht1 ht2
+    change t ≤ μ.part (i + 1) at ht2
+    change (standardize (revComp n (readingWord S))).getD (partialSum μ.parts (i + 1) + t - 1) 0 <
+      (standardize (revComp n (readingWord S))).getD
+        (partialSum μ.parts i + t + μ.part i - μ.part (i + 1) - 1) 0
+    have hlt := SP.part_lt μ (i := i) (j := i + 1) (by omega) hi1
+    rw [show partialSum μ.parts (i + 1) + t - 1 = partialSum μ.parts (i + 1) + (t - 1) by omega,
+      show partialSum μ.parts i + t + μ.part i - μ.part (i + 1) - 1 =
+        partialSum μ.parts i + (t + μ.part i - μ.part (i + 1) - 1) by omega]
+    apply st_lt _ _ _ (hpos (i + 1) (t - 1) hi1 (by omega)) (hpos i _ (by omega) (by omega))
+    left
+    rw [letter n μ S hshape (i + 1) (t - 1) hi1 (by omega),
+      letter n μ S hshape i (t + μ.part i - μ.part (i + 1) - 1) (by omega) (by omega)]
+    rw [show μ.part (i + 1) - 1 - (t - 1) = μ.part (i + 1) - t by omega,
+      show μ.part i - 1 - (t + μ.part i - μ.part (i + 1) - 1) = μ.part (i + 1) - t by omega]
+    have r1 := hrow i (μ.part (i + 1) - t) (by rw [hrowlen]; omega)
+    have c1 := hcol i (μ.part (i + 1) - t) (by rw [hrowlen]; omega) (by rw [hrowlen]; omega)
+    have e := hent' (i + 1) (μ.part (i + 1) - t) hi1 (by omega)
+    omega
 
 /-- **Lemma (lem:Q).** For `w` of class `C_1(μ)`, `Q_mix(w) = U_μ`. Proof in the note uses
   Haiman [Thm 6.10, Cor 6.3, Rem 5.6, Cor 5.5] (cited). -/
@@ -148,20 +650,166 @@ theorem lem_eqlen (la μ : SP) (h : μ.Subset la) (hlen : μ.len = la.len)
     (∀ p, 2 ≤ p → p ≤ la.len → (∀ q, p < q → q ≤ la.len → la.part (q - 1) = μ.part (q - 1)) →
       μ.part (p - 1) < la.part (p - 1) →
         wtL (arrayRows F) p ≤ min (μ.part 0 - p + 1) (la.part (p - 1) - 1)) := by
-  sorry
+  have hB : IsBArray la μ F := by simpa [EB] using hF
+  have hl : μ.parts.length = la.len := hlen
+  refine ⟨fun i t ht hi => eqlen_a hB hlen i t ht hi, ?_, ?_⟩
+  · intro p hp hq
+    have key : ∀ m q, la.len - q = m → p < q → q ≤ la.len →
+        ((arrayRows F).getD (q - 1) []).all (· == q) ∧
+        ∀ i, i + 1 ≠ q → q ∉ (arrayRows F).getD i [] := by
+      intro m
+      induction m using Nat.strong_induction_on with
+      | _ m ih =>
+        intro q hm hpq hqn
+        have hql : q - 1 < μ.parts.length := by omega
+        have first : ∀ s (hs : s < μ.parts.get ⟨q - 1, hql⟩),
+            q - 1 + 1 + (F ⟨⟨q - 1, hql⟩, ⟨s, hs⟩⟩).val = q := by
+          intro s hs
+          have hfit := (hB.fits ⟨⟨q - 1, hql⟩, ⟨s, hs⟩⟩).1
+          simp only at hfit
+          by_contra hne
+          have hgt : q < q - 1 + 1 + (F ⟨⟨q - 1, hql⟩, ⟨s, hs⟩⟩).val := by omega
+          have := (ih (la.len - (q - 1 + 1 + (F ⟨⟨q - 1, hql⟩, ⟨s, hs⟩⟩).val)) (by omega) _ rfl
+            (by omega) (by omega)).2 (q - 1) (by omega)
+          apply this
+          rw [arrayRows_row F (q - 1) hql, List.mem_ofFn]
+          exact ⟨⟨s, hs⟩, rfl⟩
+        refine ⟨?_, ?_⟩
+        · rw [arrayRows_row F (q - 1) hql, List.all_eq_true]
+          intro x hx
+          rw [List.mem_ofFn] at hx
+          obtain ⟨⟨s, hs⟩, rfl⟩ := hx
+          have := first s hs
+          simp only [beq_iff_eq]
+          exact this
+        · intro i hiq hmem
+          have hil : i < μ.parts.length := by
+            by_contra hc
+            rw [arrayRows_row_none F i (by omega)] at hmem
+            simp at hmem
+          rw [arrayRows_row F i hil, List.mem_ofFn] at hmem
+          obtain ⟨⟨s, hs⟩, hseq⟩ := hmem
+          simp only at hseq
+          have hfit := hB.fits ⟨⟨i, hil⟩, ⟨s, hs⟩⟩
+          simp only at hfit
+          have hiF : i + (F ⟨⟨i, hil⟩, ⟨s, hs⟩⟩).val = q - 1 := by omega
+          rw [hiF] at hfit
+          have heqp := hq q hpq hqn
+          have hsμ : s < μ.part i := by rw [part_eq_get' μ (i) hil]; exact hs
+          by_cases hc : i + s + 1 ≤ la.len
+          · have := eqlen_a hB hlen i s hsμ hc
+            rw [arrayRows_getD F i s hil hs] at this
+            omega
+          · have hs' : i + s - (q - 1) < μ.parts.get ⟨q - 1, hql⟩ := by
+              rw [← part_eq_get' μ _ hql]; omega
+            have hc2 := col_chain hB (q - 1 - i) ⟨i, hil⟩ ⟨q - 1, hql⟩ s (i + s - (q - 1)) hs hs'
+              (by simp; omega) (by simp; omega)
+            have := first _ hs'
+            omega
+    intro q hpq hqn
+    exact key _ q rfl hpq hqn
+  · intro p hp2 hpn _ hlt
+    rw [wtL_arrayRows_card]
+    have hpl : p - 1 < μ.parts.length := by omega
+    have hμp := part_pos μ hpl
+    have hg0 := part_gap μ (k := 0) (i := p - 1) (by omega) hpl
+    calc _ ≤ (Finset.Ico (p - 1) (p - 1 + min (μ.part 0 - p + 1) (la.part (p - 1) - 1))).card := by
+          apply Finset.card_le_card_of_injOn (fun u => u.1.val + u.2.val)
+          · intro u hu
+            simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hu
+            simp only [coe_Ico, Set.mem_Ico]
+            obtain ⟨⟨i, hi⟩, ⟨s, hs⟩⟩ := u
+            simp only at hu ⊢
+            have hfit := hB.fits ⟨⟨i, hi⟩, ⟨s, hs⟩⟩
+            simp only at hfit
+            have hiF : i + (F ⟨⟨i, hi⟩, ⟨s, hs⟩⟩).val = p - 1 := by omega
+            rw [hiF] at hfit
+            have hsμ : s < μ.part i := by rw [part_eq_get' μ (i) hi]; exact hs
+            have hgi := part_gap μ (k := 0) (i := i) (by omega) hi
+            have hlow : p - 1 ≤ i + s := by
+              by_contra hc
+              have := eqlen_a hB hlen i s hsμ (by omega)
+              rw [arrayRows_getD F i s hi hs] at this
+              omega
+            have hcase : i = p - 1 → s + 1 < la.part (p - 1) := by
+              intro he; subst he; omega
+            omega
+          · intro u hu v hv huv
+            simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hu hv
+            obtain ⟨⟨i, hi⟩, ⟨s, hs⟩⟩ := u
+            obtain ⟨⟨i', hi'⟩, ⟨s', hs'⟩⟩ := v
+            simp only at hu hv huv
+            rcases lt_trichotomy i i' with hlt' | heq | hgt
+            · have := col_chain hB (i' - i) ⟨i, hi⟩ ⟨i', hi'⟩ s s' hs hs' (by simp; omega)
+                (by simp; omega)
+              omega
+            · subst heq
+              have : s = s' := by omega
+              subst this
+              rfl
+            · have := col_chain hB (i - i') ⟨i', hi'⟩ ⟨i, hi⟩ s' s hs' hs (by simp; omega)
+                (by simp; omega)
+              omega
+      _ = _ := by simp
 
 /-- **Lemma (lem:rowsforced).** -/
 theorem lem_rowsforced (la μ : SP) (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
     (hF : F ∈ EB la μ) (t : ℕ) (ht : t ≤ μ.len)
     (hw : ∀ i, 1 ≤ i → i ≤ t → wtL (arrayRows F) i = μ.part (i - 1)) :
     ∀ i, 1 ≤ i → i ≤ t → (arrayRows F).getD (i - 1) [] = List.replicate (μ.part (i - 1)) i := by
-  sorry
+  intro i
+  induction i using Nat.strong_induction_on with
+  | _ i ih =>
+    intro hi1 hit
+    have hil : i - 1 < μ.parts.length := by unfold SP.len at ht; omega
+    have hw' := hw i hi1 hit
+    rw [wtL_arrayRows, Finset.sum_eq_single ⟨i - 1, hil⟩] at hw'
+    · rw [arrayRows_row F (i - 1) hil]
+      have hlen : (List.ofFn fun t : Fin (μ.parts.get ⟨i - 1, hil⟩) =>
+          (⟨i - 1, hil⟩ : Fin μ.parts.length).val + 1 +
+            (F ⟨⟨i - 1, hil⟩, t⟩).val).length = μ.part (i - 1) := by
+        rw [List.length_ofFn, part_eq_get' μ (i - 1) hil]
+      rw [List.eq_replicate_iff]
+      refine ⟨hlen, ?_⟩
+      rw [← hlen] at hw'
+      intro b hb
+      exact ((List.count_eq_length.mp hw') b hb).symm
+    · intro r _ hr
+      apply List.count_eq_zero.mpr
+      intro hmem
+      rw [List.mem_ofFn] at hmem
+      obtain ⟨s, hs⟩ := hmem
+      have hr' : r.val ≠ i - 1 := fun h => hr (Fin.ext h)
+      rcases Nat.lt_or_gt_of_ne hr' with hlt | hgt
+      · have hrow := ih (r.val + 1) (by omega) (by omega) (by omega)
+        rw [show r.val + 1 - 1 = r.val by omega, arrayRows_row F r.val r.isLt] at hrow
+        have hm : i ∈ List.replicate (μ.part r.val) (r.val + 1) := by
+          rw [← hrow, List.mem_ofFn]; exact ⟨s, hs⟩
+        rw [List.mem_replicate] at hm
+        omega
+      · simp at hs; omega
+    · intro h; exact absurd (mem_univ _) h
 
 /-- **Proposition (prop:soot1).** If `ℓ(μ) = n` and `λ_i = μ_i` for `i ≥ 2`, then `|SOOT| = 1`. -/
 theorem prop_soot1 (la μ : SP) (h : μ.Subset la) (hlen : μ.len = la.len)
     (heq : ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) :
     SP.sootCard la μ = 1 := by
-  sorry
+  have hmstp : sootOne la μ hlen ∈ SP.MSTPL la.len μ.parts := by
+    simpa [SP.MSTPL, MSTP] using sootOne_mstp la μ hlen
+  have hmem : sootOne la μ hlen ∈ SP.SOOTL la μ.parts := by
+    by_cases hl0 : 0 < μ.parts.length
+    · rw [lem_firstrow la μ.parts hl0 μ.strict]
+      refine ⟨hmstp, fun j hj => ?_⟩
+      have hj' : j < μ.part 0 := by rw [part_eq_get' μ (0) hl0]; exact hj
+      rw [sootOne_absv, f_eq_of la μ h hlen heq j hj']
+      simp only
+      omega
+    · simp only [SP.SOOTL, SOOT, mem_filter]
+      exact ⟨hmstp, fun u _ => absurd u.1.isLt (by omega)⟩
+  unfold SP.sootCard
+  rw [Finset.card_eq_one]
+  exact ⟨_, Finset.eq_singleton_iff_unique_mem.mpr
+    ⟨hmem, fun T hT => soot1_uniq la μ h hlen heq T hT⟩⟩
 
 /-- **Theorem (thm:strict).** Strict inequality `|E^B| < |SOOT|` in cases (i), (ii). -/
 theorem thm_strict (la μ : SP) (h : μ.Subset la) (hμ : 0 < μ.len)
