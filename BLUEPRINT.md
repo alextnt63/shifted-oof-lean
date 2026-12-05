@@ -59,8 +59,9 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Remark (explicit entries) | `W_explicit` | Pfaffian | ⬜ | |
 | Prop. (tworow) | `prop_tworow` | ClosedFormula | ✅ | `lem_firstrow`, `tworow_sum` |
 | Lemma (firstrow) | `lem_firstrow` | ClosedFormula | ✅ | `flag_remark`, `col_up`, `lt_part_iff_le_f` |
-| Thm (onerow) | `thm_onerow` | ClosedFormula | ⬜ | |
-| Cor. onerow, tworow, closed | `cor_onerow`, `cor_tworow`, `cor_closed` | ClosedFormula | ⬜ | Stembridge, Ishikawa–Wakayama 📚 |
+| Thm (onerow) | `thm_onerow` | ClosedFormula | ✅ | `OneRow.main_rec` (generating series), Cramer's rule |
+| Cor. (onerow) | `cor_onerow` | ClosedFormula | ✅ | `thm_onerow`, `lem_firstrow`, `OneRow.soot_row_card` |
+| Cor. tworow, closed | `cor_tworow`, `cor_closed` | ClosedFormula | ⬜ | Stembridge, Ishikawa–Wakayama 📚 |
 | Prop. (schroder) (a)(b)(c) | `prop_schroder_a/b/c` | Staircase | ⬜ | `lem_firstrow` |
 | **Thm (stpoly)**, binomial form | `thm_stpoly_binom`, `cmu_top` | Staircase | ⬜ | `flag_remark` |
 | Thm (stpoly), polynomial form | `thm_stpoly` | Staircase | ⬜ | `thm_stpoly_binom`, `cmu_top` |
