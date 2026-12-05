@@ -48,7 +48,7 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Remark (flag) | `flag_remark` | RowLemma | ✅ | |
 | Theorem A, conditional | `theorem_A` | TheoremA | ✅ | `row_lemma` |
 | **Theorem A** | `theorem_A_full` | Ivanov | 🔗 | `theorem_A`, `ppoly_symm`, `ivanov_I4` |
-| Prop. (hooks) | `prop_hooks` | MultiVar | ⬜ | |
+| Prop. (hooks) | `prop_hooks` | MultiVar | ✅ | `HookRows` (row-wise hooks) |
 | **Theorem B** | `theorem_B` | MultiVar | ⬜ | Ivanov (I2),(I3), `ppoly_symm`, `row_lemma`, `prop_hooks` |
 | factors of Thm B ≠ 0 | `numB_factor_ne_zero` | MultiVar | ⬜ | |
 | Theorem (Pfaffian) | `thm_pf` | Pfaffian | ⬜ | `lem_bij`, Stembridge 📚 |
@@ -100,7 +100,7 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Lemma (point) | `lem_point` | QAnalogue | ⬜ | `lem_Kchev` |
 | Lemma (rpprec) | `lem_rpprec` | QAnalogue | ⬜ | |
 | Corollary after Thm (q) | `cor_q` | QAnalogue | ⬜ | `thm_q`, `lem_point` |
-| Lemma (hookrows) | `lem_hookrows` | QAnalogue | ⬜ | |
+| Lemma (hookrows) | `lem_hookrows` | QAnalogue | ✅ | `HookRows` |
 | **Thm (qmulti)** | `thm_qmulti` | QAnalogue | ⬜ | as Thm (q), `lem_hookrows` |
 
 Not stated as theorems: the zigzag table (§8.4, data only); Remarks (moves), (typeAback).
