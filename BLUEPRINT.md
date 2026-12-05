@@ -60,9 +60,11 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Lemma (firstrow) | `lem_firstrow` | ClosedFormula | ✅ | `flag_remark`, `col_up`, `lt_part_iff_le_f` |
 | Thm (onerow) | `thm_onerow` | ClosedFormula | ⬜ | |
 | Cor. onerow, tworow, closed | `cor_onerow`, `cor_tworow`, `cor_closed` | ClosedFormula | ⬜ | Stembridge, Ishikawa–Wakayama 📚 |
-| Prop. (schroder) (a)(b)(c) | `prop_schroder_a/b/c` | Staircase | ⬜ | `lem_firstrow` |
-| **Thm (stpoly)**, binomial form | `thm_stpoly_binom`, `cmu_top` | Staircase | ⬜ | `flag_remark` |
-| Thm (stpoly), polynomial form | `thm_stpoly` | Staircase | ⬜ | `thm_stpoly_binom`, `cmu_top` |
+| Prop. (schroder) (a)(b) | `prop_schroder_a/b` | Staircase | ⬜ | `lem_firstrow` |
+| Prop. (schroder) (c), reflection | `prop_schroder_c` | Staircase | ✅ | `Mult_pascal`, `Gpaths` (first-step recursion) |
+| **Thm (stpoly)**, binomial form | `thm_stpoly_binom` | Staircase | ✅ | `soot_all_cells`, `stair_fiber_card` (relabelling bijection) |
+| `c_μ(|μ|) = 2^{|μ|-ℓ} g^μ` | `cmu_top` | Staircase | ⬜ | |
+| Thm (stpoly), polynomial form | `thm_stpoly` | Staircase | 🔗 | `thm_stpoly_binom` ✅, `cmu_top`, `g_pos` ✅ |
 | vanishing at `μ_1 - 1` | `prop_vanish` | Staircase | 🔗 | `thm_stpoly` |
 | explicit `T_{a,b}(δ_m)`, `(3,2,1)` | `T21_staircase` … `soot321_staircase` | Staircase | ⬜ | `thm_stpoly` |
 | Prop. (bounds) (a)(b) | `prop_bounds_a`, `prop_bounds_b` | Further | ⬜ | `theorem_A_full`, `lem_diag_b`, `thm_stpoly` |
