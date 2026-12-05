@@ -54,7 +54,8 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Theorem (Pfaffian) | `thm_pf` | Pfaffian | ⬜ | `lem_bij`, Stembridge 📚 |
 | `W(flag) = |SOOT|` | `W_flag_eq_soot` | Pfaffian | ✅ | `flag_remark`, `rowOf` |
 | Cor. (cor:pf) | `cor_pf` | Pfaffian | 🔗 | `thm_pf`, `W_flag_eq_soot`, `soot_zero_card` ✅ |
-| Lemmas onerow, noncross, bij | `lem_onerow`, `lem_noncross`, `lem_bij` | Pfaffian | ⬜ | |
+| Lemmas onerow, noncross | `lem_onerow`, `lem_noncross` | Pfaffian | ✅ | helpers in `OneRow`, `NonCross` (Pfaffian) |
+| Lemma bij | `lem_bij` | Pfaffian | ⬜ | |
 | Remark (explicit entries) | `W_explicit` | Pfaffian | ⬜ | |
 | Prop. (tworow) | `prop_tworow` | ClosedFormula | ✅ | `lem_firstrow`, `tworow_sum` |
 | Lemma (firstrow) | `lem_firstrow` | ClosedFormula | ✅ | `flag_remark`, `col_up`, `lt_part_iff_le_f` |
