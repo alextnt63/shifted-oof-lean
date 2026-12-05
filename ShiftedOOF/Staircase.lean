@@ -65,6 +65,85 @@ theorem cmu_top (μ : SP) (hμ : 0 < μ.len) :
     cmu μ μ.size = 2 ^ (μ.size - μ.len) * SP.g μ SP.empty := by
   sorry
 
+/-! ### `g^μ > 0`: the row-reading tableau -/
+
+theorem g_pos (la μ : SP) : 0 < SP.g la μ := by
+  classical
+  set S := SP.skewCells la μ
+  let rk : ℕ × ℕ → ℕ := fun u => (S.filter fun v => toLex v < toLex u).card
+  have rk_lt : ∀ u ∈ S, rk u < S.card := fun u hu =>
+    card_lt_card (filter_ssubset.2 ⟨u, hu, lt_irrefl _⟩)
+  have rk_mono : ∀ u ∈ S, ∀ v, toLex u < toLex v → rk u < rk v := by
+    intro u hu v huv
+    apply card_lt_card
+    rw [Finset.ssubset_iff_of_subset]
+    · exact ⟨u, mem_filter.2 ⟨hu, huv⟩, fun h => lt_irrefl _ (mem_filter.1 h).2⟩
+    · intro w hw
+      rw [mem_filter] at hw ⊢
+      exact ⟨hw.1, hw.2.trans huv⟩
+  let T : S → Fin S.card := fun u => ⟨rk u.1, rk_lt u.1 u.2⟩
+  have hinj : Function.Injective T := by
+    intro u v h
+    simp only [T, Fin.mk.injEq] at h
+    rcases lt_trichotomy (toLex u.1) (toLex v.1) with h' | h' | h'
+    · exact absurd h (rk_mono _ u.2 _ h').ne
+    · exact Subtype.ext (toLex.injective h')
+    · exact absurd h (rk_mono _ v.2 _ h').ne'
+  have hT : SP.IsSYT la μ T := by
+    refine ⟨(Fintype.bijective_iff_injective_and_card T).2 ⟨hinj, by simp⟩, ?_, ?_⟩
+    · intro u v h1 h2
+      show rk u.1 < rk v.1
+      apply rk_mono _ u.2
+      rw [Prod.Lex.toLex_lt_toLex]
+      right; exact ⟨h1.symm, by omega⟩
+    · intro u v h1 h2
+      show rk u.1 < rk v.1
+      apply rk_mono _ u.2
+      rw [Prod.Lex.toLex_lt_toLex]
+      left; omega
+  apply card_pos.2 ⟨T, ?_⟩
+  simp [SP.SYT, hT]
+
+/-! ### The connector -/
+
+/-- `binom(X - b, j)` as a polynomial, `b = μ_1 - 1`. -/
+noncomputable def binomPoly (b : ℚ) (j : ℕ) : ℚ[X] :=
+  C ((j.factorial : ℚ)⁻¹) * (descPochhammer ℚ j).comp (X - C b)
+
+theorem binomPoly_monicPart (b : ℚ) (j : ℕ) :
+    ((descPochhammer ℚ j).comp (X - C b)).Monic ∧
+      ((descPochhammer ℚ j).comp (X - C b)).natDegree = j := by
+  have h1 : (X - C b).Monic := monic_X_sub_C b
+  have h2 : (X - C b).natDegree = 1 := natDegree_X_sub_C b
+  refine ⟨(monic_descPochhammer ℚ j).comp h1 (by rw [h2]; norm_num), ?_⟩
+  rw [natDegree_comp, h2, descPochhammer_natDegree, mul_one]
+
+theorem binomPoly_natDegree_le (b : ℚ) (j : ℕ) : (binomPoly b j).natDegree ≤ j := by
+  unfold binomPoly
+  exact (natDegree_C_mul_le _ _).trans (binomPoly_monicPart b j).2.le
+
+theorem binomPoly_coeff (b : ℚ) (j : ℕ) : (binomPoly b j).coeff j = (j.factorial : ℚ)⁻¹ := by
+  unfold binomPoly
+  rw [coeff_C_mul]
+  obtain ⟨hm, hd⟩ := binomPoly_monicPart b j
+  have : ((descPochhammer ℚ j).comp (X - C b)).coeff j = 1 := by
+    have := hm.leadingCoeff; rwa [leadingCoeff, hd] at this
+  rw [this, mul_one]
+
+theorem binomPoly_eval (b : ℚ) (j N : ℕ) :
+    (binomPoly b j).eval ((N : ℚ) + b) = (N.choose j : ℚ) := by
+  unfold binomPoly
+  rw [eval_mul, eval_C, eval_comp]
+  simp only [eval_sub, eval_X, eval_C, add_sub_cancel_right]
+  rw [descPochhammer_eval_eq_descFactorial, Nat.descFactorial_eq_factorial_mul_choose]
+  push_cast
+  field_simp
+
+theorem binomPoly_eval_b (b : ℚ) (j : ℕ) (hj : 1 ≤ j) : (binomPoly b j).eval b = 0 := by
+  have := binomPoly_eval b j 0
+  simp only [Nat.cast_zero, zero_add] at this
+  rw [this, Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero]
+
 /-- **Theorem (thm:stpoly), polynomial form.** Degree `|μ|`, leading coefficient
   `2^{|μ|-ℓ(μ)} g^μ / |μ|!`, and vanishing at `m = μ_1 - 1`. Follows from `thm_stpoly_binom`
   and `cmu_top`. -/
@@ -73,7 +152,56 @@ theorem thm_stpoly (μ : SP) (hμ : 0 < μ.len) :
       P.leadingCoeff = 2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℚ) / μ.size.factorial ∧
       P.eval ((μ.part 0 : ℚ) - 1) = 0 ∧
       ∀ m, μ.part 0 ≤ m → P.eval (m : ℚ) = SP.sootCard (SP.staircase m) μ := by
-  sorry
+  set b : ℚ := (μ.part 0 : ℚ) - 1
+  set s := μ.size
+  let P : ℚ[X] := ∑ j ∈ Icc 1 s, C (cmu μ j : ℚ) * binomPoly b j
+  have hdeg : P.natDegree ≤ s := by
+    apply natDegree_sum_le_of_forall_le
+    intro j hj
+    exact (natDegree_C_mul_le _ _).trans ((binomPoly_natDegree_le b j).trans (mem_Icc.1 hj).2)
+  have hs1 : 1 ≤ s := by
+    have hp : 0 < μ.part 0 := by
+      have : 0 < μ.parts.length := hμ
+      simp only [SP.part, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem this,
+        Option.getD_some]
+      exact μ.pos _ (List.getElem_mem this)
+    have : μ.part 0 ≤ s := by
+      have : 0 < μ.parts.length := hμ
+      simp only [s, SP.size, SP.part, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem this,
+        Option.getD_some]
+      exact List.le_sum_of_mem (List.getElem_mem this)
+    omega
+  have hcoeff : P.coeff s = (cmu μ s : ℚ) * (s.factorial : ℚ)⁻¹ := by
+    simp only [P, finsetSum_coeff, coeff_C_mul]
+    rw [Finset.sum_eq_single s]
+    · rw [binomPoly_coeff]
+    · intro j hj hjs
+      have : j < s := lt_of_le_of_ne (mem_Icc.1 hj).2 hjs
+      rw [coeff_eq_zero_of_natDegree_lt ((binomPoly_natDegree_le b j).trans_lt this), mul_zero]
+    · intro h; exact absurd (mem_Icc.2 ⟨hs1, le_rfl⟩) h
+  have hc : (cmu μ s : ℚ) = 2 ^ (s - μ.len) * (SP.g μ SP.empty : ℚ) := by
+    rw [cmu_top μ hμ]; push_cast; ring
+  have hne : P.coeff s ≠ 0 := by
+    rw [hcoeff, hc]
+    have := g_pos μ SP.empty
+    positivity
+  have hnd : P.natDegree = s := le_antisymm hdeg (le_natDegree_of_ne_zero hne)
+  refine ⟨P, hnd, ?_, ?_, ?_⟩
+  · rw [leadingCoeff, hnd, hcoeff, hc, div_eq_mul_inv]
+  · simp only [P, eval_finsetSum, eval_mul, eval_C]
+    apply Finset.sum_eq_zero
+    intro j hj
+    rw [binomPoly_eval_b b j (mem_Icc.1 hj).1, mul_zero]
+  · intro m hm
+    rw [thm_stpoly_binom μ hμ m hm]
+    simp only [P, eval_finsetSum, eval_mul, eval_C]
+    push_cast
+    apply Finset.sum_congr rfl
+    intro j _
+    congr 1
+    have : (m : ℚ) = ((m - μ.part 0 + 1 : ℕ) : ℚ) + b := by
+      simp only [b]; push_cast [Nat.cast_sub hm]; ring
+    rw [this, binomPoly_eval]
 
 /-- Vanishing one step below the range, for every polynomial that agrees with the counts
   (from `thm_stpoly` and uniqueness of interpolation). -/
@@ -122,3 +250,5 @@ theorem soot321_staircase (m : ℕ) (hm : 3 ≤ m) :
       (m - 2) * (m ^ 5 + 2 * m ^ 4 - 16 * m ^ 3 - 32 * m ^ 2 + 135 * m - 45) / 45 := by sorry
 
 end ShiftedOOF
+
+#print axioms ShiftedOOF.thm_stpoly
