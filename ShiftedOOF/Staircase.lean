@@ -631,9 +631,254 @@ theorem thm_stpoly_binom (μ : SP) (hμ : 0 < μ.len) (m : ℕ) (hm : μ.part 0 
     have := lt_of_lt_of_eq (T u).1.isLt (staircase_len m)
     exact mem_Ico.2 ⟨h1, this⟩
 
+/-! ### `cmu_top`: top coefficient -/
+
+section CmuTop
+
+variable (μ : SP)
+
+/-- Shorthand: cells of `μ` in the `Cell` encoding. -/
+abbrev MCell := Cell μ.parts.length (fun i => μ.parts.get i)
+
+theorem mem_skewCells_empty (i t : ℕ) :
+    (i, t) ∈ SP.skewCells μ SP.empty ↔ i < μ.parts.length ∧ t < μ.parts.getD i 0 := by
+  simp only [SP.skewCells, SP.cells, mem_filter, mem_product, mem_range]
+  have e0 : SP.empty.part i = 0 := by simp [SP.empty, SP.part]
+  rw [e0]
+  constructor
+  · rintro ⟨⟨⟨h1, -⟩, h2⟩, -⟩
+    exact ⟨h1, h2⟩
+  · rintro ⟨h1, h2⟩
+    have hgap := strict_gap μ.parts μ.strict (k := 0) (i := i) (by omega) h1
+    refine ⟨⟨⟨h1, ?_⟩, h2⟩, Nat.zero_le _⟩
+    simp only [SP.part]
+    omega
+
+/-- Cells of `μ` as a `Cell` and as a member of `skewCells μ ∅`. -/
+def cellEquiv : MCell μ ≃ SP.skewCells μ SP.empty where
+  toFun u := ⟨(u.1.val, u.2.val), (mem_skewCells_empty μ _ _).2
+    ⟨u.1.isLt, by rw [getD_eq_get' _ _ u.1.isLt]; exact u.2.isLt⟩⟩
+  invFun v :=
+    have h := (mem_skewCells_empty μ v.1.1 v.1.2).1 v.2
+    ⟨⟨v.1.1, h.1⟩, ⟨v.1.2, by
+      show v.1.2 < μ.parts.get ⟨v.1.1, h.1⟩
+      rw [← getD_eq_get']; exact h.2⟩⟩
+  left_inv u := by rfl
+  right_inv v := by rfl
+
+theorem card_MCell : Fintype.card (MCell μ) = μ.size := by
+  rw [Fintype.card_sigma]
+  simp only [Fintype.card_fin]
+  exact sum_get_eq_size μ
+
+theorem card_skewCells_empty : (SP.skewCells μ SP.empty).card = μ.size := by
+  rw [← Fintype.card_coe, ← Fintype.card_congr (cellEquiv μ), card_MCell]
+
+theorem card_offdiag : Fintype.card {u : MCell μ // 0 < content u} = μ.size - μ.len := by
+  classical
+  have h1 : Fintype.card {u : MCell μ // 0 < content u} =
+      Fintype.card {u : MCell μ // ¬ content u = 0} :=
+    Fintype.card_congr (Equiv.subtypeEquivRight (fun u => Nat.pos_iff_ne_zero))
+  have h2 : Fintype.card {u : MCell μ // content u = 0} = μ.len := by
+    rw [show μ.len = Fintype.card (Fin μ.parts.length) by simp [SP.len]]
+    apply Fintype.card_congr
+    exact {
+      toFun := fun u => u.1.1
+      invFun := fun i => ⟨⟨i, ⟨0, μ.pos _ (List.getElem_mem i.isLt)⟩⟩, rfl⟩
+      left_inv := by
+        rintro ⟨⟨i, ⟨t, ht⟩⟩, h⟩
+        simp only [content] at h
+        subst h
+        rfl
+      right_inv := fun i => rfl }
+  rw [h1, Fintype.card_subtype_compl, card_MCell, h2]
+
+end CmuTop
+
 theorem cmu_top (μ : SP) (hμ : 0 < μ.len) :
     cmu μ μ.size = 2 ^ (μ.size - μ.len) * SP.g μ SP.empty := by
-  sorry
+  classical
+  rw [← card_offdiag μ]
+  obtain ⟨s, hs⟩ : ∃ s, s = μ.size := ⟨_, rfl⟩
+  rw [← hs]
+  obtain ⟨b, hb⟩ : ∃ b, b = μ.part 0 - 1 := ⟨_, rfl⟩
+  have hs1 : 1 ≤ s := by
+    have hl : 0 < μ.parts.length := hμ
+    rw [hs, ← card_MCell]
+    exact Fintype.card_pos_iff.2 ⟨⟨⟨0, hl⟩, ⟨0, μ.pos _ (List.getElem_mem hl)⟩⟩⟩
+  have ha := part0_pos μ hμ
+  have hn := staircase_len (μ.part 0 - 1 + s)
+  have hN := card_skewCells_empty μ
+  let e := cellEquiv μ
+  -- facts about members of `C_μ(|μ|)`
+  have key : ∀ T ∈ (SP.SOOTL (SP.staircase (μ.part 0 - 1 + s)) μ.parts).filter
+      (fun T => ∀ k, μ.part 0 ≤ k → k ≤ μ.part 0 - 1 + s → ∃ u, T.absv u = k),
+      IsMSTP T ∧ (∀ u, b ≤ (T u).1.val) ∧ (∀ u v, (T u).1.val = (T v).1.val → u = v) := by
+    intro T hT
+    rw [mem_filter, mem_soot_staircase] at hT
+    obtain ⟨⟨hM, -⟩, hsurj⟩ := hT
+    set V := (univ : Finset (MCell μ)).image fun u => (T u).1.val
+    have hsub : Ico b (b + s) ⊆ V := by
+      intro x hx
+      rw [mem_Ico] at hx
+      obtain ⟨u, hu⟩ := hsurj (x + 1) (by omega) (by omega)
+      exact mem_image.2 ⟨u, mem_univ _, by simp only [Filling.absv] at hu; omega⟩
+    have hVc : V.card ≤ s := by
+      calc V.card ≤ (univ : Finset (MCell μ)).card := card_image_le
+        _ = s := by rw [card_univ, card_MCell, hs]
+    have hV : Ico b (b + s) = V := eq_of_subset_of_card_le hsub (by simp; omega)
+    refine ⟨hM, fun u => ?_, fun u v huv => ?_⟩
+    · have : (T u).1.val ∈ V := mem_image.2 ⟨u, mem_univ _, rfl⟩
+      rw [← hV, mem_Ico] at this
+      exact this.1
+    · have hc : V.card = (univ : Finset (MCell μ)).card := by
+        rw [← hV, card_univ, card_MCell, Nat.card_Ico]; omega
+      exact (card_image_iff.1 hc) (mem_univ u) (mem_univ v) huv
+  -- row / column relations between cells
+  have row_cd : ∀ (T : Filling (SP.staircase (μ.part 0 - 1 + s)).len μ.parts.length
+      (fun i => μ.parts.get i)), IsMSTP T → ∀ c c' : MCell μ, c'.1 = c.1 →
+      c'.2.val = c.2.val + 1 → T.cd c ≤ T.cd c' := by
+    intro T hM c c' h1 h2
+    obtain ⟨i, t⟩ := c
+    obtain ⟨i', t'⟩ := c'
+    simp only at h1 h2
+    obtain rfl : i' = i := h1
+    have ht : t.val + 1 < μ.parts.get i' := by have := t'.isLt; omega
+    have h := hM.row_mono i' t.val ht
+    have : t' = ⟨t.val + 1, ht⟩ := Fin.ext h2
+    subst this
+    exact h
+  have col_cd : ∀ (T : Filling (SP.staircase (μ.part 0 - 1 + s)).len μ.parts.length
+      (fun i => μ.parts.get i)), IsMSTP T → ∀ c c' : MCell μ, c'.1.val = c.1.val + 1 →
+      c'.2.val + 1 = c.2.val → T.cd c ≤ T.cd c' := by
+    intro T hM c c' h1 h2
+    exact hM.col_mono c.1 c'.1 c.2.val c'.2.val c.2.isLt c'.2.isLt h1.symm (by omega)
+  have bnd1 : ∀ x : Fin (SP.staircase (μ.part 0 - 1 + s)).len,
+      x.val - b < (SP.skewCells μ SP.empty).card := by
+    intro x
+    have h1 : x.val < μ.part 0 - 1 + s := lt_of_lt_of_eq x.isLt hn
+    have h2 : x.val - b < s := by omega
+    exact lt_of_lt_of_eq h2 (by rw [hN, hs])
+  have bnd2 : ∀ y : Fin (SP.skewCells μ SP.empty).card,
+      b + y.val < (SP.staircase (μ.part 0 - 1 + s)).len := by
+    intro y
+    have h1 : y.val < μ.size := lt_of_lt_of_eq y.isLt hN
+    have h2 : b + y.val < μ.part 0 - 1 + s := by omega
+    exact lt_of_lt_of_eq h2 hn.symm
+  unfold cmu
+  have ht : ((SP.SYT μ SP.empty) ×ˢ (univ : Finset ({u : MCell μ // 0 < content u} → Bool))).card =
+      2 ^ Fintype.card {u : MCell μ // 0 < content u} * SP.g μ SP.empty := by
+    rw [card_product, card_univ, Fintype.card_fun, Fintype.card_bool, SP.g, mul_comm]
+  rw [← ht]
+  refine Finset.card_bij'
+    (fun T _ => ((fun v => ⟨(T (e.symm v)).1.val - b, bnd1 _⟩),
+      fun w => (T w.1).2))
+    (fun Yp _ => fun u =>
+      (⟨b + (Yp.1 (e u)).val, bnd2 _⟩,
+       if h : 0 < content u then Yp.2 ⟨u, h⟩ else false))
+    ?_ ?_ ?_ ?_
+  · -- forward lands in `SYT × marks`
+    intro T hT
+    obtain ⟨hM, hge, hinj⟩ := key T hT
+    rw [mem_product]
+    refine ⟨?_, mem_univ _⟩
+    simp only [SP.SYT, mem_filter, mem_univ, true_and]
+    have hlt : ∀ c c' : MCell μ, T.cd c ≤ T.cd c' → c ≠ c' → (T c).1.val < (T c').1.val := by
+      intro c c' h hne
+      have h1 := absv_le_of_cd_le T c c' h
+      simp only [Filling.absv] at h1
+      rcases Nat.lt_or_ge (T c).1.val (T c').1.val with h2 | h2
+      · exact h2
+      · exact absurd (hinj c c' (by omega)) hne
+    refine ⟨(Fintype.bijective_iff_injective_and_card _).2 ⟨?_, by simp⟩, ?_, ?_⟩
+    · intro v w hvw
+      simp only [Fin.mk.injEq] at hvw
+      have := hinj (e.symm v) (e.symm w)
+        (by have := hge (e.symm v); have := hge (e.symm w); omega)
+      exact e.symm.injective this
+    · intro u v h1 h2
+      show (T (e.symm u)).1.val - b < (T (e.symm v)).1.val - b
+      have := hlt (e.symm u) (e.symm v)
+        (row_cd T hM _ _ (Fin.ext h1) h2)
+        (fun h => by have := congrArg (fun c : MCell μ => c.2.val) h; simp [e, cellEquiv] at this; omega)
+      have := hge (e.symm u)
+      omega
+    · intro u v h1 h2
+      show (T (e.symm u)).1.val - b < (T (e.symm v)).1.val - b
+      have := hlt (e.symm u) (e.symm v)
+        (col_cd T hM _ _ h1 h2)
+        (fun h => by have := congrArg (fun c : MCell μ => c.1.val) h; simp [e, cellEquiv] at this; omega)
+      have := hge (e.symm u)
+      omega
+  · -- backward lands in `C_μ(|μ|)`
+    rintro ⟨Y, p⟩ hYp
+    rw [mem_product] at hYp
+    have hY : SP.IsSYT μ SP.empty Y := by
+      have := hYp.1; simp only [SP.SYT, mem_filter, mem_univ, true_and] at this; exact this
+    set T : Filling (SP.staircase (μ.part 0 - 1 + s)).len μ.parts.length
+        (fun i => μ.parts.get i) := fun u =>
+      (⟨b + (Y (e u)).val, bnd2 _⟩,
+       if h : 0 < content u then p ⟨u, h⟩ else false) with hTdef
+    have hval : ∀ u, (T u).1.val = b + (Y (e u)).val := fun u => rfl
+    have hcd : ∀ c c' : MCell μ, Y (e c) < Y (e c') → T.cd c ≤ T.cd c' := by
+      intro c c' h
+      simp only [Filling.cd, Filling.absv]
+      rw [code_succ_le_iff, hval, hval]
+      left
+      have : (Y (e c)).val < (Y (e c')).val := h
+      omega
+    have hne : ∀ c c' : MCell μ, T.absv c = T.absv c' → c = c' := by
+      intro c c' h
+      simp only [Filling.absv, hval] at h
+      have : Y (e c) = Y (e c') := Fin.ext (by omega)
+      exact e.injective (hY.1.1 this)
+    have hM : IsMSTP T := by
+      constructor
+      · intro i t h
+        exact hcd _ _ (hY.2.1 _ _ rfl rfl)
+      · intro i i' t t' ht ht' h1 h2
+        exact hcd _ _ (hY.2.2 _ _ (show i'.val = i.val + 1 by omega) (show t' + 1 = t by omega))
+      · intro i t t' ht ht' htt _ _ h
+        have := congrArg (fun c : MCell μ => c.2.val) (hne _ _ h)
+        simp at this; omega
+      · intro i i' t t' ht ht' hii _ _ _ h
+        have := congrArg (fun c : MCell μ => c.1) (hne _ _ h)
+        simp at this; exact absurd this (ne_of_lt hii)
+      · intro i h
+        simp [T, Filling.pr, content]
+    rw [mem_filter, mem_soot_staircase]
+    refine ⟨⟨hM, fun u => ?_⟩, fun k hk1 hk2 => ?_⟩
+    · rw [hval]
+      have := content_lt_part0 μ u
+      omega
+    · have hk : k - 1 - b < (SP.skewCells μ SP.empty).card := by rw [hN]; omega
+      obtain ⟨v, hv⟩ := hY.1.2 ⟨k - 1 - b, hk⟩
+      refine ⟨e.symm v, ?_⟩
+      simp only [Filling.absv, hval, Equiv.apply_symm_apply, hv]
+      omega
+  · -- left inverse
+    intro T hT
+    obtain ⟨hM, hge, -⟩ := key T hT
+    funext u
+    ext
+    · simp only [Equiv.symm_apply_apply]
+      have := hge u
+      omega
+    · show (if h : 0 < content u then (T u).2 else false) = (T u).2
+      split
+      · rfl
+      · rename_i h
+        obtain ⟨i, ⟨t, ht⟩⟩ := u
+        simp only [content] at h
+        have h0 : t = 0 := by omega
+        subst h0
+        exact (hM.diag i ht).symm
+  · -- right inverse
+    rintro ⟨Y, p⟩ _
+    ext
+    · simp
+    · rename_i w
+      simp [w.2]
 
 /-! ### `g^μ > 0`: the row-reading tableau -/
 
@@ -824,3 +1069,5 @@ end ShiftedOOF
 #print axioms ShiftedOOF.thm_stpoly
 #print axioms ShiftedOOF.prop_schroder_c
 #print axioms ShiftedOOF.thm_stpoly_binom
+#print axioms ShiftedOOF.cmu_top
+#print axioms ShiftedOOF.prop_vanish
