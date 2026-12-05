@@ -63,7 +63,7 @@ theorem prop_hooks (la : SP) : Ha la az = ∏ u ∈ SP.cells la, zS (SP.hookCell
     rw [← Finset.prod_filter]
     congr 1
     ext t
-    have := la.part_le_sub (Nat.zero_le i) (mem_range.mp hi)
+    have := la.part_le_sub_hr (Nat.zero_le i) (mem_range.mp hi)
     simp only [mem_filter, mem_range]
     omega
   rw [hrhs, Ha, ← Finset.prod_mul_distrib]
@@ -86,8 +86,8 @@ theorem prop_hooks (la : SP) : Ha la az = ∏ u ∈ SP.cells la, zS (SP.hookCell
   have hbent : ∏ t ∈ (range (la.part i)).filter (fun t => ¬ la.len ≤ i + 1 + t),
       zS (SP.hookCells la (i, t)) =
       ∏ j ∈ Ioo i la.len, (az (la.part i + 1) + az (la.part j + 1)) := by
-    have hpi := la.part_le_sub (i := i) (j := la.len - 1) (by omega) (by omega)
-    have hp1 := la.part_pos (k := la.len - 1) (by omega)
+    have hpi := la.part_le_sub_hr (i := i) (j := la.len - 1) (by omega) (by omega)
+    have hp1 := la.part_pos_hr (k := la.len - 1) (by omega)
     refine Finset.prod_nbij' (fun t => i + 1 + t) (fun j => j - i - 1) ?_ ?_ ?_ ?_ ?_
     · intro t ht
       simp only [mem_filter, mem_range, mem_Ioo] at ht ⊢
@@ -134,7 +134,7 @@ theorem prop_hooks (la : SP) : Ha la az = ∏ u ∈ SP.cells la, zS (SP.hookCell
     rw [la.unbentLens_compl i, Finset.prod_image (la.sub_part_injOn i)]
     refine Finset.prod_congr rfl fun k hk => ?_
     rw [mem_Ioo] at hk
-    have := la.part_lt hk.1 hk.2
+    have := la.part_lt_hr hk.1 hk.2
     rw [Nat.sub_sub_self this.le]
   have hj : (∏ j ∈ range la.len, if i < j then
       (az (la.part i + 1) + az (la.part j + 1)) / (az (la.part i + 1) - az (la.part j + 1))
@@ -150,7 +150,7 @@ theorem prop_hooks (la : SP) : Ha la az = ∏ u ∈ SP.cells la, zS (SP.hookCell
   congr 1
   refine Finset.prod_congr rfl fun k hk => ?_
   rw [mem_Ioo] at hk
-  have hlt := la.part_lt hk.1 hk.2
+  have hlt := la.part_lt_hr hk.1 hk.2
   have hne : az (la.part i + 1) - az (la.part k + 1) ≠ 0 := by
     rw [← zI_eq_sub hlt.le]
     exact zI_ne_zero hlt

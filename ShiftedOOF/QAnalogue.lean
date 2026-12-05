@@ -244,8 +244,8 @@ theorem lem_hookrows (la : SP) (i t : ℕ) (hu : (i, t) ∈ SP.cells la) :
     (((range (la.part i)).filter fun t' => la.len ≤ i + 1 + t').image
         (fun t' => (SP.hookCells la (i, t')).card) =
       (Icc 1 (la.part i)).filter fun h => ∀ k, i < k → k < la.len → h ≠ la.part i - la.part k) := by
-  have hi : i < la.len := ((SP.mem_cells' la).mp hu).1
-  have ht : t < la.part i := ((SP.mem_cells' la).mp hu).2
+  have hi : i < la.len := ((SP.mem_cells_hr la).mp hu).1
+  have ht : t < la.part i := ((SP.mem_cells_hr la).mp hu).2
   refine ⟨fun hJ => ?_, fun hJ => la.hook_contents_unbent hi ht hJ, ?_⟩
   · rw [show i + t + 1 = i + 1 + t by omega]
     exact la.hook_contents_bent ht hJ
