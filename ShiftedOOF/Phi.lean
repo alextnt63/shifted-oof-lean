@@ -35,10 +35,16 @@ def InMSTP (n : ℕ) (l : List ℕ) (T : STab) : Prop :=
   ∃ hn : 0 < n, shapeOf T = l ∧ (∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) ∧
     toFilling n hn l T ∈ SP.MSTPL n l
 
-/-- `T` (a list tableau) lies in `SOOT(λ/l)`. -/
+/-- `T` (a list tableau) lies in `SOOT(λ/l)`. For `λ = ∅` the filling condition is vacuous, so
+  the empty tableau is the unique element of `SOOT(∅/∅)`, as in the paper. -/
 def InSOOT (la : SP) (l : List ℕ) (T : STab) : Prop :=
-  ∃ hn : 0 < la.len, shapeOf T = l ∧ (∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ la.len) ∧
-    toFilling la.len hn l T ∈ SP.SOOTL la l
+  shapeOf T = l ∧ (∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ la.len) ∧
+    ∀ hn : 0 < la.len, toFilling la.len hn l T ∈ SP.SOOTL la l
+
+/-- Sanity check: the empty tableau lies in `SOOT(∅/∅)`. -/
+theorem inSOOT_empty : InSOOT SP.empty [] [] := by
+  refine ⟨rfl, by simp, fun hn => ?_⟩
+  simp [SP.empty, SP.len] at hn
 
 /-- All entries are unprimed. -/
 def Unprimed (T : STab) : Prop := ∀ row ∈ T, ∀ e ∈ row, e.2 = false
