@@ -78,7 +78,7 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Lemma (trunc) | `lem_trunc` | Phi | ✅ | direct proof, no citation: `step_valid_eb`, `step_sim_eb`, `fold_sim_eb`, `st_filter'_eb` (helpers in Phi) |
 | **Thm (EBSOOT)** | `thm_EBSOOT_phi` | Phi | ⬜ | `lem_inC1`, `lem_Q`, `lem_trunc`, `lem_firstrow`, Haiman Rem 3.6, Prop 3.2 📚, Serrano Thm 2.25 📚 |
 | **Thm (EBSOOT)**, counting | `thm_EBSOOT` | Phi | 🔗 | `thm_EBSOOT_phi`, `prop_EDEB` |
-| Lemma (weightclass) | `lem_weightclass` | Phi | ⬜ | part 1 ✅ (`weight_PhiRows_eb`); part 2 is **false as stated** (weight condition on `F` for all `k`, incl. `k = 0`; counterexample `λ = μ = (1)`, `a 0 = a 1 = 1`). Corrected form: `weightclass_strict_eb` 🔗 `thm_EBSOOT_phi` |
+| Lemma (weightclass) | `lem_weightclass` | Phi | 🔗 | `weight_PhiRows_eb` (from `lem_trunc`), `weightclass_strict_eb`, `thm_EBSOOT_phi`. Statement fixed 2026-12: weight condition on `F` only for `1 ≤ k ≤ n` (for all `k` it failed at `λ = μ = (1)`) |
 | Lemma (ground) | `lem_ground` | Phi | 🔗 | `lem_inC1`, `lem_Q`, `lem_trunc`, `shape_Pmix_eb` |
 | Lemma (eqlen), (rowsforced) | `lem_eqlen`, `lem_rowsforced` | Phi | ✅ | `row_chain`, `col_chain`, `wtL_arrayRows` (helpers in Phi) |
 | Prop. (soot1) | `prop_soot1` | Phi | ✅ | `lem_diag_a/b`, `lem_firstrow`, explicit tableau `sootOne` |

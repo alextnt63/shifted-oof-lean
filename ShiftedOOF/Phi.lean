@@ -2955,22 +2955,21 @@ theorem weightclass_strict_eb (la μ : SP) (h : μ.Subset la)
 
 open Classical in
 /-- **Lemma (lem:weightclass).** `wt(Φ(S))_k = wt(S)_{n+1-k}`; hence a strictly smaller weight
-  class forces `|E^B| < |SOOT|`. -/
+  class forces `|E^B| < |SOOT|`. Weights are vectors `(a_1, …, a_n)` as in the paper, so the
+  condition on `S` is asked only for `1 ≤ k ≤ n` (for all `k` the statement fails at
+  `λ = μ = (1)`). -/
 theorem lem_weightclass (la μ : SP) (h : μ.Subset la) :
     (∀ F ∈ EB la μ, ∀ k, 1 ≤ k → k ≤ la.len →
       wtL (absRows (Phi F)) k = wtL (arrayRows F) (la.len + 1 - k)) ∧
     ((∃ a : ℕ → ℕ,
-        ((EB la μ).filter fun F => ∀ k, wtL (arrayRows F) k = a k).card <
+        ((EB la μ).filter fun F =>
+          ∀ k, 1 ≤ k → k ≤ la.len → wtL (arrayRows F) k = a k).card <
         ((SP.SOOTL la μ.parts).filter fun (T : Filling la.len μ.parts.length (fun i => μ.parts.get i)) =>
           ∀ k, 1 ≤ k → k ≤ la.len →
             ((univ.filter fun u => T.absv u = k).card = a (la.len + 1 - k))).card) →
-      (EB la μ).card < SP.sootCard la μ) := by
-  refine ⟨fun F _ k hk1 hk2 => weight_PhiRows_eb la.len (arrayRows F) k hk1 hk2, ?_⟩
-  -- This second part is false as stated: the filter on `E^B` asks `wtL (arrayRows F) k = a k`
-  -- for *all* `k`, including `k = 0` and `k > n`, where the weight is always `0`. With
-  -- `λ = μ = (1)`, `a 0 = a 1 = 1` the hypothesis holds (`0 < 1`) but `|E^B| = |SOOT| = 1`.
-  -- The corrected statement (condition only for `1 ≤ k ≤ n`) is `weightclass_strict_eb`.
-  sorry
+      (EB la μ).card < SP.sootCard la μ) :=
+  ⟨fun F _ k hk1 hk2 => weight_PhiRows_eb la.len (arrayRows F) k hk1 hk2,
+    weightclass_strict_eb la μ h⟩
 
 /-! ### Shape of `P_mix` and standardization as a permutation (helpers for `lem_ground`) -/
 
