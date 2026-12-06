@@ -1512,6 +1512,507 @@ theorem bad_sum_zero_pf {R : Type*} [CommRing R] (n : ℕ) {ℓ : ℕ} (a : Fin 
 
 end PathPf
 
+namespace PathPf
+
+/-! ### Column conditions and separation of consecutive row paths -/
+
+/-- Column condition between two consecutive rows, in list form:
+  `|v'_t| > |v_{t+1}| - [v_{t+1} primed]`. -/
+def ColOK_pf (L L' : List (ℕ × Bool)) : Prop :=
+  ∀ t, t < L'.length →
+    (L.getD (t + 1) (0, false)).1 - (if (L.getD (t + 1) (0, false)).2 then 1 else 0) <
+      (L'.getD t (0, false)).1
+
+/-- `V'` lies strictly above `V` on the lines `x ≤ b`. -/
+def Below_pf (V V' : List (ℕ × ℕ)) (b : ℕ) : Prop :=
+  ∀ x h h', x ≤ b → (x, h) ∈ V → (x, h') ∈ V' → h < h'
+
+/-- Facts on the row read off a path `s_y → e_a`. -/
+lemma rowfacts_pf {n y a : ℕ} {F : List Step} (hy : 1 ≤ y) (hP : IsPath n (0, y) (a, n) F) :
+    (OneRow.rowOfPath y F).length = a ∧
+    (0 < a → (OneRow.rowOfPath y F).getD 0 (0, false) = (y, false)) ∧
+    (∀ t, t < a → 1 ≤ ((OneRow.rowOfPath y F).getD t (0, false)).1 ∧
+      ((OneRow.rowOfPath y F).getD t (0, false)).1 ≤ n) ∧
+    (∀ t, t + 1 < a → ((OneRow.rowOfPath y F).getD t (0, false)).1 ≤
+      ((OneRow.rowOfPath y F).getD (t + 1) (0, false)).1 -
+        (if ((OneRow.rowOfPath y F).getD (t + 1) (0, false)).2 then 1 else 0)) ∧
+    y ≤ n := by
+  have hyn : y ≤ n := by have := run_pot_length_pf hP; simpa using this.2.2
+  have hlen := OneRow.rowOfPath_length hP
+  have hfill := OneRow.isRowFill_rowOfPath ⟨hy, hyn⟩ hP
+  have hchain := (OneRow.rowChain_of_run F 0 y _ hP hyn).2
+  refine ⟨hlen, ?_, ?_, ?_, hyn⟩
+  · intro h0
+    rw [List.getD_eq_getElem _ _ (by omega)]
+    exact hfill.first h0
+  · intro t ht
+    rw [List.getD_eq_getElem _ _ (by omega)]
+    exact hfill.range ⟨t, ht⟩
+  · intro t ht
+    rw [List.getD_eq_getElem _ _ (by omega), List.getD_eq_getElem _ _ (by omega)]
+    have := (hchain t (by omega)).2
+    split_ifs at this ⊢ <;> omega
+
+lemma below_of_colOK_pf {n y y' a b : ℕ} {F F' : List Step} (hy : 1 ≤ y) (hy' : 1 ≤ y')
+    (hP : IsPath n (0, y) (a, n) F) (hQ : IsPath n (0, y') (b, n) F') (hb : 1 ≤ b) (hba : b < a)
+    (hc : ColOK_pf (OneRow.rowOfPath y F) (OneRow.rowOfPath y' F')) :
+    Below_pf (verts n (0, y) F) (verts n (0, y') F') b := by
+  obtain ⟨p1, p2, p3, p4, p5⟩ := rowfacts_pf hy hP
+  obtain ⟨q1, q2, q3, q4, q5⟩ := rowfacts_pf hy' hQ
+  intro x h h' hx m1 m2
+  rw [mem_verts_iff_pf F 0 y _ hP] at m1
+  rw [mem_verts_iff_pf F' 0 y' _ hQ] at m2
+  simp only [Nat.sub_zero] at m1 m2
+  obtain ⟨-, -, -, m1⟩ := m1
+  obtain ⟨-, -, m2, -⟩ := m2
+  cases x with
+  | zero =>
+    have h0 := hc 0 (by omega)
+    have h1 := p4 0 (by omega)
+    simp only [hi_pf, lo_pf, p1, show 0 < a by omega, if_true, p2 (by omega)] at m1 m2
+    rw [q2 (by omega)] at h0
+    rw [p2 (by omega)] at h1
+    simp at m1 h0 h1
+    omega
+  | succ t =>
+    have h0 := hc t (by omega)
+    simp only [hi_pf, lo_pf, p1, show t + 1 < a by omega, if_true] at m1 m2
+    omega
+
+lemma colOK_of_below_pf {n y y' a b : ℕ} {F F' : List Step} (hy : 1 ≤ y) (hy' : 1 ≤ y')
+    (hP : IsPath n (0, y) (a, n) F) (hQ : IsPath n (0, y') (b, n) F') (hba : b < a)
+    (hc : Below_pf (verts n (0, y) F) (verts n (0, y') F') b) :
+    ColOK_pf (OneRow.rowOfPath y F) (OneRow.rowOfPath y' F') := by
+  obtain ⟨p1, p2, p3, p4, p5⟩ := rowfacts_pf hy hP
+  obtain ⟨q1, q2, q3, q4, q5⟩ := rowfacts_pf hy' hQ
+  intro t ht
+  rw [q1] at ht
+  have m1 : (t + 1, hi_pf n (OneRow.rowOfPath y F) (t + 1)) ∈ verts n (0, y) F := by
+    rw [mem_verts_iff_pf F 0 y _ hP]
+    refine ⟨Nat.zero_le _, by simp only [Nat.sub_zero]; omega, ?_, le_rfl⟩
+    have := p4 t (by omega)
+    simp only [Nat.sub_zero, hi_pf, lo_pf, p1, show t + 1 < a by omega, if_true]
+    exact this
+  have m2 : (t + 1, lo_pf y' (OneRow.rowOfPath y' F') (t + 1)) ∈ verts n (0, y') F' := by
+    rw [mem_verts_iff_pf F' 0 y' _ hQ]
+    refine ⟨Nat.zero_le _, by simp only [Nat.sub_zero]; omega, le_rfl, ?_⟩
+    simp only [Nat.sub_zero, hi_pf, lo_pf, q1]
+    by_cases h1 : t + 1 < b
+    · simp only [h1, ↓reduceIte]; exact q4 t h1
+    · simp only [h1, ↓reduceIte]; exact (q3 t ht).2
+  have := hc (t + 1) _ _ (by omega) m1 m2
+  simpa only [hi_pf, lo_pf, p1, show t + 1 < a by omega, if_true] using this
+
+/-- Consecutive separation implies pairwise disjointness. -/
+lemma disjoint_of_below_pf {n ℓ : ℕ} {a : Fin ℓ → ℕ} {P : Fin ℓ → ℕ × List Step}
+    (hP : ∀ i, IsPath n (0, (P i).1) (a i, n) (P i).2) (ha : ∀ i j : Fin ℓ, i < j → a j < a i)
+    (hb : ∀ i i' : Fin ℓ, i.val + 1 = i'.val →
+      Below_pf (verts n (0, (P i).1) (P i).2) (verts n (0, (P i').1) (P i').2) (a i')) :
+    ∀ i j, i ≠ j →
+      List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2) := by
+  have key : ∀ d (i j : Fin ℓ), i.val + d + 1 = j.val →
+      Below_pf (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2) (a j) := by
+    intro d
+    induction d with
+    | zero => intro i j hij; exact hb i j (by omega)
+    | succ d ih =>
+      intro i j hij
+      have hk : j.val - 1 < ℓ := by omega
+      have h1 := ih i ⟨j.val - 1, hk⟩ (by simp; omega)
+      have h2 := hb ⟨j.val - 1, hk⟩ j (by simp; omega)
+      have hlt : a j < a ⟨j.val - 1, hk⟩ := ha _ _ (Fin.lt_def.2 (by show j.val - 1 < j.val; omega))
+      intro x h h' hx m1 m2
+      obtain ⟨v, hv, hvx⟩ := exists_vert_on_line_pf _ _ _ (hP ⟨j.val - 1, hk⟩) x (Nat.zero_le _)
+        (by simp; omega)
+      obtain ⟨vx, vh⟩ := v
+      simp only at hvx; subst hvx
+      have := h1 vx h vh (by omega) m1 hv
+      have := h2 vx vh h' hx hv m2
+      omega
+  have key' : ∀ i j : Fin ℓ, i < j →
+      List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2) := by
+    intro i j hij u hu1 hu2
+    obtain ⟨ux, uh⟩ := u
+    have hx := (verts_le_end_pf (hP j) hu2).1
+    have hij' : i.val < j.val := hij
+    have := key (j.val - i.val - 1) i j (by omega) ux uh uh hx hu1 hu2
+    omega
+  intro i j hij
+  rcases lt_or_gt_of_ne hij with h | h
+  · exact key' i j h
+  · exact (key' j i h).symm
+
+
+/-! ### Tableaux as families of rows -/
+
+section Tab
+
+variable {n ℓ : ℕ} {m : Fin ℓ → ℕ}
+
+/-- Row `i` of a filling as a list of entries `(|v|, primed)`. -/
+def rowL_pf (T : Filling n ℓ m) (i : Fin ℓ) : List (ℕ × Bool) :=
+  List.ofFn fun t : Fin (m i) => (T.absv ⟨i, t⟩, T.pr ⟨i, t⟩)
+
+lemma rowL_length_pf (T : Filling n ℓ m) (i : Fin ℓ) : (rowL_pf T i).length = m i := by
+  simp [rowL_pf]
+
+lemma rowL_getD_pf (T : Filling n ℓ m) (i : Fin ℓ) (t : ℕ) (h : t < m i) :
+    (rowL_pf T i).getD t (0, false) = (T.absv ⟨i, ⟨t, h⟩⟩, T.pr ⟨i, ⟨t, h⟩⟩) := by
+  simp [rowL_pf, List.getD_eq_getElem?_getD, List.getElem?_ofFn, h]
+
+lemma isRowFill_of_mstp_pf {T : Filling n ℓ m} (hT : IsMSTP T) (i : Fin ℓ) (h0 : 0 < m i) :
+    IsRowFill n (T.absv ⟨i, ⟨0, h0⟩⟩) (m i) (fun t => (T.absv ⟨i, t⟩, T.pr ⟨i, t⟩)) where
+  first h := by simp [hT.diag i h]
+  range t := by
+    have := (T ⟨i, t⟩).1.isLt
+    simp only [Filling.absv]; omega
+  mono t h := hT.row_mono i t h
+  primed_once t t' htt' hp hp' := hT.primed_row i t t' t.2 t'.2 htt' hp hp'
+
+/-- The path of a row. -/
+def pathOfRow_pf (n : ℕ) (L : List (ℕ × Bool)) : ℕ × List Step :=
+  ((L.headD (0, false)).1, OneRow.toPath n (L.headD (0, false)).1 L)
+
+lemma pathOfRow_spec_pf {y : ℕ} {L L' : List (ℕ × Bool)} (hL : L = (y, false) :: L')
+    (hy : 1 ≤ y) (hyn : y ≤ n) (hc : OneRow.RowChain n L) :
+    (pathOfRow_pf n L).1 = y ∧ IsPath n (0, y) (L.length, n) (pathOfRow_pf n L).2 ∧
+      OneRow.rowOfPath y (pathOfRow_pf n L).2 = L := by
+  subst hL
+  rw [OneRow.rowChain_cons] at hc
+  obtain ⟨hrun, hrow⟩ := OneRow.toPath_spec n L' 1 y le_rfl hy hyn hc.1 hc.2
+  have e : (pathOfRow_pf n ((y, false) :: L')).2 = Step.H :: OneRow.toPath n y L' := by
+    simp [pathOfRow_pf, OneRow.toPath]
+  refine ⟨rfl, ?_, ?_⟩
+  · rw [e]
+    show run n (0, y) _ = some _
+    rw [OneRow.run_H, hrun]; simp; omega
+  · rw [e, OneRow.rowOfPath, hrow]
+
+/-- The filling read off a family of paths. -/
+def tabOf_pf (n ℓ : ℕ) (m : Fin ℓ → ℕ) (P : Fin ℓ → ℕ × List Step) (hn : Fin ℓ → 0 < n) :
+    Filling n ℓ m := fun u =>
+  (⟨(((OneRow.rowOfPath (P u.1).1 (P u.1).2).getD u.2 (0, false)).1 - 1) % n,
+      Nat.mod_lt _ (hn u.1)⟩,
+    ((OneRow.rowOfPath (P u.1).1 (P u.1).2).getD u.2 (0, false)).2)
+
+lemma rowL_tabOf_pf {P : Fin ℓ → ℕ × List Step} (hn : Fin ℓ → 0 < n)
+    (hP : ∀ i, 1 ≤ (P i).1 ∧ IsPath n (0, (P i).1) (m i, n) (P i).2) (i : Fin ℓ) :
+    rowL_pf (tabOf_pf n ℓ m P hn) i = OneRow.rowOfPath (P i).1 (P i).2 := by
+  obtain ⟨p1, p2, p3, p4, p5⟩ := rowfacts_pf (hP i).1 (hP i).2
+  apply List.ext_getElem
+  · rw [rowL_length_pf, p1]
+  · intro t h1 h2
+    rw [rowL_length_pf] at h1
+    have h3 := p3 t h1
+    rw [List.getD_eq_getElem _ _ h2] at h3
+    simp only [rowL_pf, List.getElem_ofFn, Filling.absv, Filling.pr, tabOf_pf]
+    rw [List.getD_eq_getElem _ _ h2, Nat.mod_eq_of_lt (by omega)]
+    ext
+    · simp only; omega
+    · rfl
+
+lemma cd_le_of_colOK_pf {k k' : ℕ} {b b' : Bool} (hk : 1 ≤ k)
+    (h : k - (if b then 1 else 0) < k') : code k b ≤ code k' b' ∧ (b = false → code k b < code k' b') := by
+  cases b <;> cases b' <;> simp [code] at h ⊢ <;> omega
+
+/-- `MST_P` in terms of rows and consecutive column conditions. -/
+lemma mstp_iff_pf (hpos : ∀ i, 0 < m i) (hstr : ∀ i j : Fin ℓ, i < j → m j < m i)
+    (T : Filling n ℓ m) :
+    IsMSTP T ↔ (∀ i, IsRowFill n (T.absv ⟨i, ⟨0, hpos i⟩⟩) (m i)
+        (fun t => (T.absv ⟨i, t⟩, T.pr ⟨i, t⟩))) ∧
+      ∀ i i' : Fin ℓ, i.val + 1 = i'.val → ColOK_pf (rowL_pf T i) (rowL_pf T i') := by
+  constructor
+  · intro hT
+    refine ⟨fun i => isRowFill_of_mstp_pf hT i (hpos i), ?_⟩
+    intro i i' hii' t ht
+    rw [rowL_length_pf] at ht
+    have hlt : i < i' := Fin.lt_def.2 (by omega)
+    have h1 : t + 1 < m i := by have := hstr i i' hlt; omega
+    rw [rowL_getD_pf T i (t + 1) h1, rowL_getD_pf T i' t ht]
+    have c1 := hT.col_mono i i' (t + 1) t h1 ht hii' (by omega)
+    have c2 := hT.unprimed_col i i' (t + 1) t h1 ht hlt (by omega)
+    have hk : 1 ≤ T.absv ⟨i, ⟨t + 1, h1⟩⟩ := by simp [Filling.absv]
+    simp only [Filling.cd, code] at c1
+    simp only
+    rcases hb : T.pr ⟨i, ⟨t + 1, h1⟩⟩ <;> rcases hb' : T.pr ⟨i', ⟨t, ht⟩⟩ <;>
+      simp only [hb, hb'] at c1 c2 ⊢ <;> simp at c1 c2 ⊢ <;> omega
+  · rintro ⟨hrow, hcol⟩
+    have colstep : ∀ (i i' : Fin ℓ) (t : ℕ) (ht : t < m i') (h1 : t + 1 < m i),
+        i.val + 1 = i'.val →
+        T.cd ⟨i, ⟨t + 1, h1⟩⟩ ≤ T.cd ⟨i', ⟨t, ht⟩⟩ ∧
+          (T.pr ⟨i, ⟨t + 1, h1⟩⟩ = false → T.cd ⟨i, ⟨t + 1, h1⟩⟩ < T.cd ⟨i', ⟨t, ht⟩⟩) := by
+      intro i i' t ht h1 hii'
+      have := hcol i i' hii' t (by rw [rowL_length_pf]; exact ht)
+      rw [rowL_getD_pf T i (t + 1) h1, rowL_getD_pf T i' t ht] at this
+      exact cd_le_of_colOK_pf (by simp [Filling.absv]) this
+    have cdmono : ∀ (d : ℕ) (i i' : Fin ℓ) (t t' : ℕ) (ht : t < m i) (ht' : t' < m i'),
+        i.val + d = i'.val → i.val + t = i'.val + t' →
+        T.cd ⟨i, ⟨t, ht⟩⟩ ≤ T.cd ⟨i', ⟨t', ht'⟩⟩ := by
+      intro d
+      induction d with
+      | zero =>
+        intro i i' t t' ht ht' h1 h2
+        obtain rfl : i = i' := Fin.ext (by omega)
+        obtain rfl : t = t' := by omega
+        exact le_rfl
+      | succ d ih =>
+        intro i i' t t' ht ht' h1 h2
+        have hk : i'.val - 1 < ℓ := by omega
+        have hlt : m i' < m ⟨i'.val - 1, hk⟩ :=
+          hstr _ _ (Fin.lt_def.2 (by show i'.val - 1 < i'.val; omega))
+        have h3 : t' + 1 < m ⟨i'.val - 1, hk⟩ := by omega
+        have s1 := ih i ⟨i'.val - 1, hk⟩ t (t' + 1) ht h3 (by simp; omega) (by simp; omega)
+        have s2 := (colstep ⟨i'.val - 1, hk⟩ i' t' ht' h3 (by simp; omega)).1
+        exact le_trans s1 s2
+    refine ⟨fun i t h => (hrow i).mono t h, ?_, ?_, ?_, fun i h => ?_⟩
+    · intro i i' t t' ht ht' h1 h2
+      obtain rfl : t = t' + 1 := by omega
+      exact (colstep i i' t' ht' ht h1).1
+    · intro i t t' ht ht' htt' hp hp'
+      exact (hrow i).primed_once ⟨t, ht⟩ ⟨t', ht'⟩ htt' hp hp'
+    · intro i i' t t' ht ht' hlt h2 hp hp' heq
+      have hlt' : i.val < i'.val := hlt
+      have hk : i'.val - 1 < ℓ := by omega
+      have hlt2 : m i' < m ⟨i'.val - 1, hk⟩ :=
+        hstr _ _ (Fin.lt_def.2 (by show i'.val - 1 < i'.val; omega))
+      have h3 : t' + 1 < m ⟨i'.val - 1, hk⟩ := by omega
+      have s1 := cdmono (i'.val - 1 - i.val) i ⟨i'.val - 1, hk⟩ t (t' + 1) ht h3
+        (by simp; omega) (by simp; omega)
+      have s2 := hcol ⟨i'.val - 1, hk⟩ i' (by simp; omega) t' (by rw [rowL_length_pf]; exact ht')
+      rw [rowL_getD_pf T _ (t' + 1) h3, rowL_getD_pf T i' t' ht'] at s2
+      simp only [Filling.cd, code, hp] at s1
+      simp only at s2
+      rcases hb : T.pr ⟨⟨i'.val - 1, hk⟩, ⟨t' + 1, h3⟩⟩ <;>
+        simp only [hb] at s1 s2 <;> simp at s1 s2 <;> omega
+    · have := (hrow i).first h
+      simpa using congrArg Prod.snd this
+
+end Tab
+
+
+section Core
+
+variable {R : Type*} [CommRing R] {n ℓ : ℕ} {m : Fin ℓ → ℕ}
+
+/-- Row data of a tableau: its path is valid and reads back the row. -/
+lemma pathOfRow_tab_pf {T : Filling n ℓ m} (hT : IsMSTP T) (i : Fin ℓ) (h0 : 0 < m i) :
+    (pathOfRow_pf n (rowL_pf T i)).1 = T.absv ⟨i, ⟨0, h0⟩⟩ ∧
+    1 ≤ (pathOfRow_pf n (rowL_pf T i)).1 ∧
+    IsPath n (0, (pathOfRow_pf n (rowL_pf T i)).1) (m i, n) (pathOfRow_pf n (rowL_pf T i)).2 ∧
+    OneRow.rowOfPath (pathOfRow_pf n (rowL_pf T i)).1 (pathOfRow_pf n (rowL_pf T i)).2 =
+      rowL_pf T i := by
+  have hfill := isRowFill_of_mstp_pf hT i h0
+  have hr := hfill.range ⟨0, h0⟩
+  have hc := OneRow.rowChain_ofFn hfill
+  obtain ⟨L', hL'⟩ : ∃ L', rowL_pf T i = (T.absv ⟨i, ⟨0, h0⟩⟩, false) :: L' := by
+    obtain ⟨a', ha'⟩ : ∃ a', m i = a' + 1 := ⟨m i - 1, by omega⟩
+    have h1 := rowL_getD_pf T i 0 h0
+    have h2 := rowL_length_pf T i
+    rw [hT.diag i h0] at h1
+    cases hl : rowL_pf T i with
+    | nil => rw [hl] at h2; simp at h2; omega
+    | cons x L' => rw [hl] at h1; simp at h1; exact ⟨L', by rw [h1]⟩
+  obtain ⟨s1, s2, s3⟩ := pathOfRow_spec_pf hL' hr.1 hr.2 hc
+  rw [rowL_length_pf] at s2
+  refine ⟨s1, by rw [s1]; exact hr.1, by rw [s1]; exact s2, by rw [s1]; exact s3⟩
+
+lemma pathOfRow_rowOfPath_pf {y a : ℕ} {F : List Step} (hy : 1 ≤ y)
+    (hP : IsPath n (0, y) (a, n) F) (ha : 0 < a) :
+    pathOfRow_pf n (OneRow.rowOfPath y F) = (y, F) := by
+  obtain ⟨p1, p2, p3, p4, p5⟩ := rowfacts_pf hy hP
+  have hc := (OneRow.rowChain_of_run F 0 y _ hP p5).2
+  obtain ⟨L', hL'⟩ : ∃ L', OneRow.rowOfPath y F = (y, false) :: L' := by
+    have h1 := p2 ha
+    cases hl : OneRow.rowOfPath y F with
+    | nil => rw [hl] at p1; simp at p1; omega
+    | cons x L' => rw [hl] at h1; simp at h1; exact ⟨L', by rw [h1]⟩
+  obtain ⟨s1, s2, s3⟩ := pathOfRow_spec_pf hL' hy p5 hc
+  rw [p1] at s2
+  have := OneRow.rowOfPath_inj _ F 0 y _ s2 hP s3
+  exact Prod.ext s1 this
+
+/-- **Lemma 11, corrected.** Tableaux of a strict shape `m` (positive, strictly decreasing
+  parts) ↔ families of pairwise vertex-disjoint paths `s_{y_i} → e_{m_i}` with `y_i ≥ 1`. -/
+theorem bij_core_pf (w : ℕ → Bool → ℕ → R) (hpos : ∀ i, 0 < m i)
+    (hstr : ∀ i j : Fin ℓ, i < j → m j < m i) :
+    ∃ e : MSTP n ℓ m ≃
+        {P : Fin ℓ → ℕ × List Step //
+          (∀ i, 1 ≤ (P i).1 ∧ IsPath n (0, (P i).1) (m i, n) (P i).2) ∧
+          ∀ i j, i ≠ j →
+            List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2)},
+      ∀ T, (∀ i, ((e T).1 i).1 = T.1.absv ⟨i, ⟨0, hpos i⟩⟩) ∧
+        ∀ i, pathWeight w (0, ((e T).1 i).1) ((e T).1 i).2 =
+          ∏ t : Fin (m i), w (T.1.absv ⟨i, t⟩) (T.1.pr ⟨i, t⟩) t := by
+  classical
+  have mem : ∀ T : Filling n ℓ m, T ∈ MSTP n ℓ m ↔ IsMSTP T := by
+    intro T; simp [MSTP]
+  -- forward map
+  have fwd : ∀ T : Filling n ℓ m, IsMSTP T →
+      (∀ i, 1 ≤ (pathOfRow_pf n (rowL_pf T i)).1 ∧
+        IsPath n (0, (pathOfRow_pf n (rowL_pf T i)).1) (m i, n) (pathOfRow_pf n (rowL_pf T i)).2) ∧
+      ∀ i j, i ≠ j → List.Disjoint
+        (verts n (0, (pathOfRow_pf n (rowL_pf T i)).1) (pathOfRow_pf n (rowL_pf T i)).2)
+        (verts n (0, (pathOfRow_pf n (rowL_pf T j)).1) (pathOfRow_pf n (rowL_pf T j)).2) := by
+    intro T hT
+    have hv : ∀ i, 1 ≤ (pathOfRow_pf n (rowL_pf T i)).1 ∧
+        IsPath n (0, (pathOfRow_pf n (rowL_pf T i)).1) (m i, n) (pathOfRow_pf n (rowL_pf T i)).2 :=
+      fun i => ⟨(pathOfRow_tab_pf hT i (hpos i)).2.1, (pathOfRow_tab_pf hT i (hpos i)).2.2.1⟩
+    refine ⟨hv, ?_⟩
+    apply disjoint_of_below_pf (a := m) (fun i => (hv i).2) hstr
+    intro i i' hii'
+    apply below_of_colOK_pf (hv i).1 (hv i').1 (hv i).2 (hv i').2 (hpos i')
+      (hstr i i' (Fin.lt_def.2 (by omega)))
+    rw [(pathOfRow_tab_pf hT i (hpos i)).2.2.2, (pathOfRow_tab_pf hT i' (hpos i')).2.2.2]
+    exact ((mstp_iff_pf hpos hstr T).1 hT).2 i i' hii'
+  -- backward map
+  have bwd : ∀ (P : Fin ℓ → ℕ × List Step) (hn : Fin ℓ → 0 < n),
+      (∀ i, 1 ≤ (P i).1 ∧ IsPath n (0, (P i).1) (m i, n) (P i).2) →
+      (∀ i j, i ≠ j →
+        List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2)) →
+      IsMSTP (tabOf_pf n ℓ m P hn) := by
+    intro P hn hP hd
+    rw [mstp_iff_pf hpos hstr]
+    have hrow := rowL_tabOf_pf hn hP
+    refine ⟨fun i => ?_, fun i i' hii' => ?_⟩
+    · obtain ⟨p1, p2, p3, p4, p5⟩ := rowfacts_pf (hP i).1 (hP i).2
+      have hfill := OneRow.isRowFill_rowOfPath ⟨(hP i).1, p5⟩ (hP i).2
+      have e1 : ∀ t : Fin (m i), ((tabOf_pf n ℓ m P hn).absv ⟨i, t⟩, (tabOf_pf n ℓ m P hn).pr ⟨i, t⟩) =
+          (OneRow.rowOfPath (P i).1 (P i).2)[t.1]'(by rw [p1]; exact t.2) := by
+        intro t
+        have := rowL_getD_pf (tabOf_pf n ℓ m P hn) i t t.2
+        rw [hrow i, List.getD_eq_getElem _ _ (by rw [p1]; exact t.2)] at this
+        exact this.symm
+      have e2 : (tabOf_pf n ℓ m P hn).absv ⟨i, ⟨0, hpos i⟩⟩ = (P i).1 := by
+        have := e1 ⟨0, hpos i⟩
+        rw [hfill.first (hpos i)] at this
+        exact congrArg Prod.fst this
+      rw [e2, funext e1]
+      exact hfill
+    · rw [hrow i, hrow i']
+      have hlt := hstr i i' (Fin.lt_def.2 (by omega))
+      exact colOK_of_below_pf (hP i).1 (hP i').1 (hP i).2 (hP i').2 hlt
+        (below_of_disjoint_pf (hP i).2 (hP i').2 hlt.le (hd i i' (fun h => by rw [h] at hii'; omega)))
+  have hn_of : ∀ P : Fin ℓ → ℕ × List Step,
+      (∀ i, 1 ≤ (P i).1 ∧ IsPath n (0, (P i).1) (m i, n) (P i).2) → Fin ℓ → 0 < n := by
+    intro P hP i
+    have := (rowfacts_pf (hP i).1 (hP i).2).2.2.2.2
+    have := (hP i).1
+    omega
+  refine ⟨{
+    toFun := fun T => ⟨fun i => pathOfRow_pf n (rowL_pf T.1 i), fwd T.1 ((mem T.1).1 T.2)⟩
+    invFun := fun P => ⟨tabOf_pf n ℓ m P.1 (hn_of P.1 P.2.1),
+      (mem _).2 (bwd P.1 (hn_of P.1 P.2.1) P.2.1 P.2.2)⟩
+    left_inv := ?_
+    right_inv := ?_ }, ?_⟩
+  · rintro ⟨T, hT⟩
+    have hT' := (mem T).1 hT
+    apply Subtype.ext
+    funext u
+    obtain ⟨i, t⟩ := u
+    have h1 := (pathOfRow_tab_pf hT' i (hpos i)).2.2.2
+    have h2 := rowL_getD_pf T i t t.2
+    have hlt := (T ⟨i, t⟩).1.isLt
+    apply Prod.ext
+    · apply Fin.ext
+      show (((OneRow.rowOfPath (pathOfRow_pf n (rowL_pf T i)).1
+        (pathOfRow_pf n (rowL_pf T i)).2).getD t (0, false)).1 - 1) % n = (T ⟨i, t⟩).1.val
+      rw [h1, h2]
+      simp only [Filling.absv, Nat.add_sub_cancel]
+      exact Nat.mod_eq_of_lt hlt
+    · show ((OneRow.rowOfPath (pathOfRow_pf n (rowL_pf T i)).1
+        (pathOfRow_pf n (rowL_pf T i)).2).getD t (0, false)).2 = (T ⟨i, t⟩).2
+      rw [h1, h2]
+      rfl
+  · rintro ⟨P, hP, hd⟩
+    apply Subtype.ext
+    funext i
+    simp only
+    rw [rowL_tabOf_pf _ hP i]
+    exact pathOfRow_rowOfPath_pf (hP i).1 (hP i).2 (hpos i)
+  · rintro ⟨T, hT⟩
+    have hT' := (mem T).1 hT
+    refine ⟨fun i => (pathOfRow_tab_pf hT' i (hpos i)).1, fun i => ?_⟩
+    obtain ⟨s1, s2, s3, s4⟩ := pathOfRow_tab_pf hT' i (hpos i)
+    simp only [Equiv.coe_fn_mk]
+    rw [OneRow.pathWeight_eq w _ 0 _ (m i) (by rw [s4, rowL_length_pf])]
+    apply prod_congr rfl
+    intro t _
+    have h2 := rowL_getD_pf T i t t.2
+    rw [← s4, List.getD_eq_getElem _ _ (by rw [s4, rowL_length_pf]; exact t.2)] at h2
+    rw [h2]
+    simp
+
+end Core
+
+
+section Main
+
+variable {R : Type*} [CommRing R] {n ℓ : ℕ} {m : Fin ℓ → ℕ}
+
+/-- Sums over tableaux are sums over vertex-disjoint path families. -/
+theorem good_sum_pf (w : ℕ → Bool → ℕ → R) (hpos : ∀ i, 0 < m i)
+    (hstr : ∀ i j : Fin ℓ, i < j → m j < m i) (g : (Fin ℓ → ℕ) → R) :
+    ∑ T ∈ MSTP n ℓ m, g (fun i => T.absv ⟨i, ⟨0, hpos i⟩⟩) *
+        ∏ u, w (T.absv u) (T.pr u) (content u) =
+      ∑ P ∈ (Fam_pf n m).filter (fun P => Sset_pf n P = ∅), g (fun i => (P i).1) *
+        ∏ i, pathWeight w (0, (P i).1) (P i).2 := by
+  obtain ⟨e, he⟩ := bij_core_pf (n := n) w hpos hstr
+  refine Finset.sum_bij (fun T hT => (e ⟨T, hT⟩).1) ?_ ?_ ?_ ?_
+  · intro T hT
+    rw [mem_filter, mem_Fam_pf, Sset_eq_empty_iff_pf]
+    exact (e ⟨T, hT⟩).2
+  · intro T hT T' hT' h
+    have := e.injective (Subtype.ext h)
+    exact congrArg Subtype.val this
+  · intro P hP
+    rw [mem_filter, mem_Fam_pf, Sset_eq_empty_iff_pf] at hP
+    refine ⟨(e.symm ⟨P, hP⟩).1, (e.symm ⟨P, hP⟩).2, ?_⟩
+    simp
+  · intro T hT
+    obtain ⟨h1, h2⟩ := he ⟨T, hT⟩
+    congr 1
+    · congr 1; funext i; exact (h1 i).symm
+    · rw [Fintype.prod_sigma]
+      apply prod_congr rfl
+      intro i _
+      rw [h2 i]
+      rfl
+
+/-- Vertex-disjoint families have strictly increasing starts. -/
+lemma starts_strictMono_pf {P : Fin ℓ → ℕ × List Step} (hstr : ∀ i j : Fin ℓ, i < j → m j < m i)
+    (hP : P ∈ Fam_pf n m) (hS : Sset_pf n P = ∅) : StrictMono fun i => (P i).1 := by
+  intro i j hij
+  rw [mem_Fam_pf] at hP
+  rw [Sset_eq_empty_iff_pf] at hS
+  exact below_of_disjoint_pf (hP i).2 (hP j).2 (hstr i j hij).le (hS i j hij.ne) 0 _ _
+    (Nat.zero_le _) (start_mem_verts_pf _ _ _) (start_mem_verts_pf _ _ _)
+
+/-- **Lindström–Gessel–Viennot / Stembridge step.** The tableau sum is the signed sum over
+  *all* families of row paths. -/
+theorem main_sum_pf (w : ℕ → Bool → ℕ → R) (hpos : ∀ i, 0 < m i)
+    (hstr : ∀ i j : Fin ℓ, i < j → m j < m i) :
+    ∑ T ∈ MSTP n ℓ m, ∏ u, w (T.absv u) (T.pr u) (content u) =
+      ∑ P ∈ Fam_pf n m, (eps_pf (List.ofFn fun k => (P k).1) : R) *
+        ∏ k, pathWeight w (0, (P k).1) (P k).2 := by
+  rw [← Finset.sum_filter_add_sum_filter_not (Fam_pf n m) (fun P => (Sset_pf n P).Nonempty),
+    bad_sum_zero_pf, zero_add]
+  have := good_sum_pf (n := n) w hpos hstr (fun _ => 1)
+  simp only [one_mul] at this
+  rw [this]
+  have hf : (Fam_pf n m).filter (fun P => ¬ (Sset_pf n P).Nonempty) =
+      (Fam_pf n m).filter (fun P => Sset_pf n P = ∅) := by
+    apply filter_congr; intro P _; exact Finset.not_nonempty_iff_eq_empty
+  rw [hf]
+  apply sum_congr rfl
+  intro P hP
+  rw [mem_filter] at hP
+  rw [eps_pf_strictMono _ (starts_strictMono_pf hstr hP.1 hP.2)]
+  simp
+
+end Main
+
+end PathPf
+
 /-- **Lemma 11 (lem:bij).** Tableaux in `MST_P(μ, n)` ↔ families of pairwise vertex-disjoint
   paths `P_i : s_{y_i} → e_{μ_i}`, weight-preserving, with `y_1 < ⋯ < y_ℓ`. -/
 theorem lem_bij (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
