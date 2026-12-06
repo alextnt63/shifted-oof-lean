@@ -3094,6 +3094,93 @@ theorem shape_of_C1_eb (μ : SP) (u : List ℕ) (hC : IsC1 μ.parts (standardize
   have : Qmix u = Qmix (standardize u) := by unfold Qmix; rw [hst]
   rw [this, hQ, shape_superstandard_eb]
 
+/-- Rows `q, q+1, …` of the ground state, moved to the top left corner. -/
+def groundFrom_eb (μ : List ℕ) (q : ℕ) : OTab :=
+  (List.range (μ.length - q)).map fun j => List.replicate (μ.getD (q + j) 0) (q + j + 1)
+
+theorem revComp_ground_eb (n : ℕ) (μ : List ℕ) :
+    revComp n (readingWord (groundRows μ)) =
+      ((List.range μ.length).map fun i => List.replicate (μ.getD i 0) (n + 1 - (i + 1))).flatten := by
+  rw [PhiElem.revComp_eq]
+  simp [groundRows, List.map_replicate, List.reverse_replicate, Function.comp_def]
+
+theorem revComp_groundFrom_eb (n : ℕ) (μ : List ℕ) (q : ℕ) :
+    revComp n (readingWord (groundFrom_eb μ q)) =
+      ((List.range (μ.length - q)).map fun j =>
+        List.replicate (μ.getD (q + j) 0) (n + 1 - (q + j + 1))).flatten := by
+  rw [PhiElem.revComp_eq]
+  simp [groundFrom_eb, List.map_replicate, List.reverse_replicate, Function.comp_def]
+
+theorem filter_ground_eb (n : ℕ) (μ : List ℕ) (q : ℕ) (hq : q < μ.length) (hn : μ.length ≤ n) :
+    (revComp n (readingWord (groundRows μ))).filter (fun x => decide (x ≤ n + 1 - (q + 1))) =
+      revComp n (readingWord (groundFrom_eb μ q)) := by
+  rw [revComp_ground_eb, revComp_groundFrom_eb]
+  conv_lhs => rw [show μ.length = q + (μ.length - q) by omega, List.range_add]
+  rw [List.map_append, List.flatten_append, List.filter_append]
+  have e1 : (((List.range q).map fun i =>
+      List.replicate (μ.getD i 0) (n + 1 - (i + 1))).flatten).filter
+        (fun x => decide (x ≤ n + 1 - (q + 1))) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro a ha
+    simp only [List.mem_flatten, List.mem_map, List.mem_range] at ha
+    obtain ⟨l, ⟨i, hi, rfl⟩, hal⟩ := ha
+    have := (List.mem_replicate.mp hal).2
+    simp only [decide_eq_true_eq]; omega
+  have e2 : ((((List.range (μ.length - q)).map (q + ·)).map fun i =>
+      List.replicate (μ.getD i 0) (n + 1 - (i + 1))).flatten).filter
+        (fun x => decide (x ≤ n + 1 - (q + 1))) =
+      (((List.range (μ.length - q)).map (q + ·)).map fun i =>
+      List.replicate (μ.getD i 0) (n + 1 - (i + 1))).flatten := by
+    rw [List.filter_eq_self]
+    intro a ha
+    simp only [List.mem_flatten, List.mem_map, List.mem_range] at ha
+    obtain ⟨l, ⟨i, ⟨j, hj, rfl⟩, rfl⟩, hal⟩ := ha
+    have := (List.mem_replicate.mp hal).2
+    simp only [decide_eq_true_eq]; omega
+  rw [e1, e2, List.nil_append, List.map_map]
+  rfl
+
+theorem groundFrom_getD_eb (μ : List ℕ) (q i : ℕ) :
+    (groundFrom_eb μ q).getD i [] =
+      if i < μ.length - q then List.replicate (μ.getD (q + i) 0) (q + i + 1) else [] := by
+  unfold groundFrom_eb
+  split_ifs with h
+  · simp [List.getD_eq_getElem?_getD, h]
+  · simp [List.getD_eq_getElem?_getD, h]
+
+theorem getD_replicate_eb (m a t : ℕ) (h : t < m) : (List.replicate m a).getD t 0 = a := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_replicate, h]
+
+theorem groundFrom_tab_eb (n : ℕ) (μ : SP) (q : ℕ) (hq : q < μ.parts.length)
+    (hn : μ.parts.length ≤ n) :
+    IsUnprimedTab n (μ.parts.drop q) (groundFrom_eb μ.parts q) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · apply List.ext_getElem (by simp [shapeOf, groundFrom_eb])
+    intro j h1 h2
+    have hj : q + j < μ.parts.length := by simp at h2; omega
+    simp [shapeOf, groundFrom_eb, List.getD_eq_getElem?_getD, hj]
+  · intro row hrow x hx
+    simp only [groundFrom_eb, List.mem_map, List.mem_range] at hrow
+    obtain ⟨j, hj, rfl⟩ := hrow
+    have := (List.mem_replicate.mp hx).2
+    omega
+  · intro i t ht
+    rw [groundFrom_getD_eb] at ht ⊢
+    split_ifs at ht ⊢ with h
+    · simp only [List.length_replicate] at ht
+      rw [getD_replicate_eb _ _ _ (by omega), getD_replicate_eb _ _ _ ht]
+    · simp at ht
+  · intro i t ht ht'
+    rw [groundFrom_getD_eb] at ht ⊢
+    rw [groundFrom_getD_eb] at ht' ⊢
+    split_ifs at ht ht' ⊢ with h1 h2
+    · simp only [List.length_replicate] at ht ht'
+      rw [getD_replicate_eb _ _ _ ht, getD_replicate_eb _ _ _ ht']
+      omega
+    · simp at ht'
+    · simp at ht
+    · simp at ht
+
 /-- **Lemma (lem:ground).** Cells of `T_0 = Φ(S_0)` with `|T_0| ≤ n+1-p` form the shifted diagram
   of `(μ_p, …, μ_ℓ)`; all entries are `≥ n+1-ℓ`. -/
 theorem lem_ground (la μ : SP) (h : μ.Subset la) (p : ℕ) (hp : 1 ≤ p) (hpl : p ≤ μ.len) :
@@ -3101,7 +3188,28 @@ theorem lem_ground (la μ : SP) (h : μ.Subset la) (p : ℕ) (hp : 1 ≤ p) (hpl
         row.filter fun e => decide (e.1 ≤ la.len + 1 - p)).filter (· ≠ [])) =
       μ.parts.drop (p - 1) ∧
     ∀ row ∈ PhiRows la.len (groundRows μ.parts), ∀ e ∈ row, la.len + 1 - μ.len ≤ e.1 := by
-  sorry
+  have hl : μ.parts.length ≤ la.len := h.1
+  have hpl' : p ≤ μ.parts.length := hpl
+  constructor
+  · have hb := (lem_trunc (revComp la.len (readingWord (groundRows μ.parts)))
+      (la.len + 1 - p)).2
+    unfold PhiRows
+    rw [← hb]
+    have hf := filter_ground_eb la.len μ.parts (p - 1) (by omega) hl
+    rw [show p - 1 + 1 = p by omega] at hf
+    rw [hf]
+    let μ' : SP := ⟨μ.parts.drop (p - 1), μ.strict.sublist (List.drop_sublist _ _),
+      fun x hx => μ.pos x (List.mem_of_mem_drop hx)⟩
+    exact shape_of_C1_eb μ' _ (lem_inC1 la.len μ' _
+      (groundFrom_tab_eb la.len μ (p - 1) (by omega) hl))
+  · intro row hrow e he
+    have hmem : e.1 ∈ revComp la.len (readingWord (groundRows μ.parts)) :=
+      (ents_Pmix_eb _).subset (mem_ents'_eb hrow he)
+    rw [revComp_ground_eb] at hmem
+    simp only [List.mem_flatten, List.mem_map, List.mem_range] at hmem
+    obtain ⟨l, ⟨i, hi, rfl⟩, hal⟩ := hmem
+    have := (List.mem_replicate.mp hal).2
+    simp only [SP.len] at *; omega
 
 /-- **Lemma (lem:eqlen).** Here `S = arrayRows F`, row `i` 0-based, entry at content `t` in
   column `i + t` (0-based). -/
