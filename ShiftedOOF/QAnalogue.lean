@@ -359,11 +359,6 @@ noncomputable def xq (la : SP) (a : Fin la.len) : RatFunc ℚ := 1 - qq ^ la.par
 /-- `F(λ, ν) = GP_ν(1 - q^{λ_1}, …, 1 - q^{λ_n} | b')` with `β = -1`. -/
 noncomputable def Fpt (la : SP) (ν : List ℕ) : RatFunc ℚ := GPt (-1) (xq la) bq ν
 
-/-- **Lemma (GBvalue).** Proof uses Ikeda–Naruse [IN13, Thm 9.1] (cited) and `lem_collapse`. -/
-theorem lem_GBvalue (la μ : SP) (h : μ.Subset la) :
-    ∑ T ∈ SP.MSTPL la.len μ.parts, qq ^ pq la T * ∏ u, (1 - qq ^ wq la u (T u)) = Fpt la μ.parts := by
-  sorry
-
 /-- `(q; q)_k`. -/
 noncomputable def qPoch (k : ℕ) : RatFunc ℚ := ∏ j ∈ range k, (1 - qq ^ (j + 1))
 
@@ -940,6 +935,121 @@ theorem lem_point (la : SP) :
         ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
           (-1) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A)) :=
   lem_point_q la
+
+/-! ### Lemma (GBvalue) -/
+
+open Classical in
+/-- **Cited (not formalized).** Ikeda–Naruse [IN13, Thm 9.1, type B] with [IN13, (6.1)]:
+  the set-valued tableau formula for `GB^{(n)}_μ(x|b) = GP_μ(x|0,b_1,b_2,…)`, with
+  `w_I(u;k) = x_k ⊕ b_{c(u)}`, `w_I(u;k') = x_k ⊖ b_{c(u)}` (`b_c = b (c+1)` here, `b 1 = 0`),
+  at any point of any field where the denominators do not vanish. `GP_μ` is taken in the form
+  `GPt` (sum over injective maps), as explained in the paper before Lemma (collapse). -/
+theorem in13_setvalued_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
+    (hb : b 1 = 0) (hx : Function.Injective x) (hβx : ∀ i, 1 + β * x i ≠ 0)
+    (hβb : ∀ k, 1 + β * b k ≠ 0) (μ : SP) (hμ : μ.len ≤ n) :
+    GPt β x b μ.parts =
+      ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := fun i => μ.parts.get i)),
+        ∏ u, β ^ ((S u).card - 1) * ∏ y ∈ S u,
+          (if y.2 then ominusK β (x y.1) (b (content u + 1))
+            else oplusK β (x y.1) (b (content u + 1))) := by
+  sorry
+
+open Classical in
+/-- Lemma (collapse), the identity, on a shifted shape `μ` (the paper's setting).
+  NOT YET FORMALIZED (the statement `lem_collapse` for arbitrary `μf` is false). -/
+theorem collapse_strict_q {R : Type*} [CommRing R] (n : ℕ) (μ : SP)
+    (ω : Cell μ.parts.length (fun i => μ.parts.get i) → Fin n × Bool → R) :
+    ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := fun i => μ.parts.get i)),
+        ∏ u, (-1) ^ ((S u).card - 1) * ∏ x ∈ S u, ω u x =
+      ∑ T' ∈ SP.MSTPL n μ.parts,
+        ∏ u, (ω u (T' u) * ∏ x ∈ (ISet T' u).filter (fun x => lcode x < lcode (T' u)),
+          (1 - ω u x)) := by
+  sorry
+
+/-- `GPt` is symmetric in `x`. -/
+theorem GPt_perm_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
+    (κ : List ℕ) (σ : Equiv.Perm (Fin n)) : GPt β (x ∘ σ) b κ = GPt β x b κ := by
+  unfold GPt
+  refine Fintype.sum_equiv (Equiv.embeddingCongr (Equiv.refl _) σ) _ _ fun a => ?_
+  have happ : ∀ i, (Equiv.embeddingCongr (Equiv.refl _) σ a) i = σ (a i) := fun i => rfl
+  simp only [happ, Function.comp]
+  congr 1
+  refine prod_congr rfl fun i _ => ?_
+  rw [← Equiv.prod_comp σ (fun j' => if j' ∈ Set.range (Equiv.embeddingCongr (Equiv.refl _) σ a)
+    then (1 : K) else piK β (x (σ (a i))) (x j'))]
+  refine prod_congr rfl fun j _ => ?_
+  have hiff : σ j ∈ Set.range (Equiv.embeddingCongr (Equiv.refl _) σ a) ↔ j ∈ Set.range a := by
+    constructor
+    · rintro ⟨k, hk⟩; exact ⟨k, σ.injective (by rw [← hk, happ])⟩
+    · rintro ⟨k, hk⟩; exact ⟨k, by rw [happ, hk]⟩
+  by_cases hj : j ∈ Set.range a
+  · rw [if_pos hj, if_pos (hiff.mpr hj)]
+  · rw [if_neg hj, if_neg (fun h => hj (hiff.mp h))]
+
+theorem prod_zpow_q {ι : Type*} (s : Finset ι) (f : ι → ℤ) :
+    ∏ i ∈ s, qq ^ f i = qq ^ ∑ i ∈ s, f i := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert a s ha ih => rw [prod_insert ha, sum_insert ha, ih, zpow_add₀ qq_ne_zero_q]
+
+theorem lem_GBvalue_q (la μ : SP) (h : μ.Subset la) :
+    ∑ T ∈ SP.MSTPL la.len μ.parts, qq ^ pq la T * ∏ u, (1 - qq ^ wq la u (T u)) =
+      Fpt la μ.parts := by
+  classical
+  -- reversed variables `x_k = 1 - q^{λ_{n+1-k}}`
+  have hrev : (fun k : Fin la.len => (1 : RatFunc ℚ) - qq ^ Lof la (k, false)) =
+      xq la ∘ Fin.revPerm := by
+    funext k
+    simp only [Function.comp, Fin.revPerm_apply, xq, Lof, SP.toStrictPart, Fin.val_rev]
+    congr 2
+  have hω : ∀ (u : Cell μ.parts.length (fun i => μ.parts.get i)) (y : Fin la.len × Bool),
+      (if y.2 then ominusK (-1 : RatFunc ℚ) (1 - qq ^ Lof la (y.1, false)) (bq (content u + 1))
+        else oplusK (-1 : RatFunc ℚ) (1 - qq ^ Lof la (y.1, false)) (bq (content u + 1))) =
+      1 - qq ^ wq la u y := by
+    intro u y
+    have hc : qq ^ content u ≠ 0 := pow_ne_zero _ qq_ne_zero_q
+    have hL : Lof la y = Lof la (y.1, false) := rfl
+    unfold wq
+    cases hy : y.2
+    · simp only [Bool.false_eq_true, if_false]
+      rw [oplus_q, zpow_sub₀ qq_ne_zero_q, zpow_natCast, zpow_natCast, hL, div_eq_mul_inv]
+    · simp only [if_true]
+      unfold ominusK
+      rw [one_sub_bq_q, zpow_add₀ qq_ne_zero_q, zpow_natCast, zpow_natCast, hL]
+      have hb : bq (content u + 1) = 1 - (qq ^ content u)⁻¹ := by
+        have := one_sub_bq_q (content u); linear_combination -this
+      rw [hb, div_eq_iff (inv_ne_zero hc)]
+      field_simp
+      ring
+  have hIN := in13_setvalued_q (-1 : RatFunc ℚ)
+    (fun k : Fin la.len => (1 : RatFunc ℚ) - qq ^ Lof la (k, false)) bq (by simp [bq])
+    (by rw [hrev]; exact (xq_inj_q la).comp Fin.revPerm.injective)
+    (fun i => by
+      have : (1 : RatFunc ℚ) + -1 * (1 - qq ^ Lof la (i, false)) = qq ^ Lof la (i, false) := by ring
+      rw [this]; exact pow_ne_zero _ qq_ne_zero_q)
+    (fun k => by
+      rcases k with _ | k
+      · simp [bq]
+      · rw [one_sub_bq_q]; exact inv_ne_zero (pow_ne_zero _ qq_ne_zero_q)) μ h.1
+  simp only [hω] at hIN
+  rw [hrev, GPt_perm_q] at hIN
+  have hC := collapse_strict_q la.len μ (fun u y => (1 : RatFunc ℚ) - qq ^ wq la u y)
+  unfold Fpt
+  rw [hIN, hC]
+  refine sum_congr rfl fun T _ => ?_
+  rw [prod_mul_distrib, mul_comm]
+  congr 1
+  unfold pq
+  rw [← prod_zpow_q]
+  refine prod_congr rfl fun u _ => ?_
+  rw [← prod_zpow_q]
+  refine prod_congr rfl fun y _ => by ring
+
+/-- **Lemma (GBvalue).** Proof uses Ikeda–Naruse [IN13, Thm 9.1] (cited) and `lem_collapse`. -/
+theorem lem_GBvalue (la μ : SP) (h : μ.Subset la) :
+    ∑ T ∈ SP.MSTPL la.len μ.parts, qq ^ pq la T * ∏ u, (1 - qq ^ wq la u (T u)) = Fpt la μ.parts :=
+  lem_GBvalue_q la μ h
 
 /-! ### Lemma (rpprec): cells, minimal cells -/
 
