@@ -252,6 +252,457 @@ theorem lem_collapse {R : Type*} [CommRing R] (T : Filling n ℓ μf) (hT : IsMS
           (1 - ω u x)) := by
   sorry
 
+/-! ### Lemma (collapse) on shifted shapes -/
+
+
+theorem lcode_inj_q : Function.Injective (lcode (n := n)) := by
+  intro x y h
+  obtain ⟨⟨a, ha⟩, p⟩ := x
+  obtain ⟨⟨b, hb⟩, q⟩ := y
+  simp only [lcode, code] at h
+  cases p <;> cases q <;> simp at h <;>
+    first
+    | omega
+    | (have hab : a = b := by omega
+       subst hab; rfl)
+
+theorem untopD_min_le_q {s : Finset ℕ} {d a : ℕ} (ha : a ∈ s) : (s.min).untopD d ≤ a := by
+  cases h : s.min with
+  | top => exact absurd (Finset.min_eq_top.mp h) (Finset.ne_empty_of_mem ha)
+  | coe b =>
+    have := Finset.min_le ha
+    rw [h] at this
+    exact WithTop.coe_le_coe.mp this
+
+theorem untopD_min_mem_q {s : Finset ℕ} {d : ℕ} (hs : s.Nonempty) : (s.min).untopD d ∈ s := by
+  cases h : s.min with
+  | top => exact absurd (Finset.min_eq_top.mp h) hs.ne_empty
+  | coe b => exact Finset.mem_of_min h
+
+theorem row_chain_q (T : Filling n ℓ μf) (hT : IsMSTP T) (i : Fin ℓ) :
+    ∀ (t' : ℕ) (ht' : t' < μf i) (t : ℕ) (h : t ≤ t'),
+      lcode (T ⟨i, ⟨t, lt_of_le_of_lt h ht'⟩⟩) ≤ lcode (T ⟨i, ⟨t', ht'⟩⟩) := by
+  intro t'
+  induction t' with
+  | zero => intro ht' t h; obtain rfl : t = 0 := by omega
+            exact le_rfl
+  | succ t' ih =>
+    intro ht' t h
+    by_cases he : t = t' + 1
+    · subst he; exact le_rfl
+    · exact (ih (by omega) t (by omega)).trans (hT.row_mono i t' ht')
+
+theorem col_chain_q (hsh : ∀ i i' : Fin ℓ, i.val + 1 = i'.val → μf i' + 1 ≤ μf i)
+    (T : Filling n ℓ μf) (hT : IsMSTP T) :
+    ∀ (d : ℕ) (i i' : Fin ℓ) (t t' : ℕ) (ht : t < μf i) (ht' : t' < μf i'),
+      i.val + d = i'.val → i.val + t = i'.val + t' →
+      lcode (T ⟨i, ⟨t, ht⟩⟩) ≤ lcode (T ⟨i', ⟨t', ht'⟩⟩) := by
+  intro d
+  induction d with
+  | zero =>
+    intro i i' t t' ht ht' h1 h2
+    obtain rfl : i = i' := Fin.ext (by omega)
+    obtain rfl : t = t' := by omega
+    exact le_rfl
+  | succ d ih =>
+    intro i i' t t' ht ht' h1 h2
+    have hj : i'.val - 1 < ℓ := by have := i'.isLt; omega
+    have hjj : (⟨i'.val - 1, hj⟩ : Fin ℓ).val + 1 = i'.val := by simp only; omega
+    have hc := hsh ⟨i'.val - 1, hj⟩ i' hjj
+    exact (ih i ⟨i'.val - 1, hj⟩ t (t' + 1) ht (by omega) (by simp only; omega)
+      (by simp only; omega)).trans
+      (hT.col_mono ⟨i'.val - 1, hj⟩ i' (t' + 1) t' (by omega) ht' hjj (by simp only; omega))
+
+/-- Condition from the left neighbour. -/
+def PLq (T : Filling n ℓ μf) (u : Cell ℓ μf) (x : Fin n × Bool) : Prop :=
+  ∀ (c : ℕ) (hc : c < μf u.1), c + 1 = u.2.val →
+    lcode (T ⟨u.1, ⟨c, hc⟩⟩) ≤ lcode x ∧ ((T ⟨u.1, ⟨c, hc⟩⟩).2 = true → T ⟨u.1, ⟨c, hc⟩⟩ ≠ x)
+
+/-- Condition from the upper neighbour. -/
+def PUq (T : Filling n ℓ μf) (u : Cell ℓ μf) (x : Fin n × Bool) : Prop :=
+  ∀ (i' : Fin ℓ) (c : ℕ) (hc : c < μf i'), i'.val + 1 = u.1.val → c = u.2.val + 1 →
+    lcode (T ⟨i', ⟨c, hc⟩⟩) ≤ lcode x ∧ ((T ⟨i', ⟨c, hc⟩⟩).2 = false → T ⟨i', ⟨c, hc⟩⟩ ≠ x)
+
+theorem PLq_mono {T : Filling n ℓ μf} {u : Cell ℓ μf} {x y : Fin n × Bool}
+    (h : PLq T u y) (hxy : lcode y ≤ lcode x) : PLq T u x := by
+  intro c hc hcu
+  obtain ⟨h1, h2⟩ := h c hc hcu
+  refine ⟨h1.trans hxy, fun hp hTx => h2 hp ?_⟩
+  apply lcode_inj_q
+  rw [hTx] at h1 ⊢
+  exact le_antisymm h1 hxy
+
+theorem PUq_mono {T : Filling n ℓ μf} {u : Cell ℓ μf} {x y : Fin n × Bool}
+    (h : PUq T u y) (hxy : lcode y ≤ lcode x) : PUq T u x := by
+  intro i' c hc hi hcu
+  obtain ⟨h1, h2⟩ := h i' c hc hi hcu
+  refine ⟨h1.trans hxy, fun hp hTx => h2 hp ?_⟩
+  apply lcode_inj_q
+  rw [hTx] at h1 ⊢
+  exact le_antisymm h1 hxy
+
+theorem update_mstp_iff_q (hsh : ∀ i i' : Fin ℓ, i.val + 1 = i'.val → μf i' + 1 ≤ μf i)
+    (T : Filling n ℓ μf) (hT : IsMSTP T) (u : Cell ℓ μf) (x : Fin n × Bool)
+    (hx : lcode x ≤ lcode (T u)) :
+    IsMSTP (Function.update T u x) ↔ PLq T u x ∧ PUq T u x ∧ (u.2.val = 0 → x.2 = false) := by
+  have he : Function.update T u x u = x := Function.update_self _ _ _
+  have hn : ∀ v, v ≠ u → Function.update T u x v = T v := fun v hv => Function.update_of_ne hv _ _
+  have hle : ∀ v, lcode (Function.update T u x v) ≤ lcode (T v) := by
+    intro v
+    by_cases hv : v = u
+    · rw [hv, he]; exact hx
+    · rw [hn v hv]
+  have fst_eq : ∀ {v w : Cell ℓ μf}, v = w → v.1 = w.1 := fun h => congrArg Sigma.fst h
+  have snd_eq : ∀ {v w : Cell ℓ μf}, v = w → v.2.val = w.2.val := fun h => by rw [h]
+  have hueta : (⟨u.1, ⟨u.2.val, u.2.isLt⟩⟩ : Cell ℓ μf) = u := rfl
+  constructor
+  · intro hM
+    refine ⟨?_, ?_, ?_⟩
+    · intro c hc hcu
+      have hlt : c + 1 < μf u.1 := by have := u.2.isLt; omega
+      have hu : (⟨u.1, ⟨c + 1, hlt⟩⟩ : Cell ℓ μf) = u := by
+        obtain ⟨i, ⟨t, ht⟩⟩ := u
+        simp only at hcu; subst hcu; rfl
+      have hv : (⟨u.1, ⟨c, hc⟩⟩ : Cell ℓ μf) ≠ u := fun h => by
+        have := snd_eq h; simp only at this; omega
+      have r' : lcode (Function.update T u x ⟨u.1, ⟨c, hc⟩⟩) ≤
+          lcode (Function.update T u x ⟨u.1, ⟨c + 1, hlt⟩⟩) := hM.row_mono u.1 c hlt
+      rw [hu, he, hn _ hv] at r'
+      refine ⟨r', fun hp hTx => ?_⟩
+      refine hM.primed_row u.1 c (c + 1) hc hlt (by omega) ?_ ?_ ?_
+      · show (Function.update T u x ⟨u.1, ⟨c, hc⟩⟩).2 = true
+        rw [hn _ hv]; exact hp
+      · show (Function.update T u x ⟨u.1, ⟨c + 1, hlt⟩⟩).2 = true
+        rw [hu, he, ← hTx]; exact hp
+      · show (Function.update T u x ⟨u.1, ⟨c, hc⟩⟩).1.val + 1 =
+          (Function.update T u x ⟨u.1, ⟨c + 1, hlt⟩⟩).1.val + 1
+        rw [hu, he, hn _ hv, hTx]
+    · intro i' c hc hi' hct
+      have hv : (⟨i', ⟨c, hc⟩⟩ : Cell ℓ μf) ≠ u := fun h => by
+        have := congrArg (fun w : Cell ℓ μf => w.1.val) h; simp only at this; omega
+      have r : lcode (Function.update T u x ⟨i', ⟨c, hc⟩⟩) ≤
+          lcode (Function.update T u x ⟨u.1, ⟨u.2.val, u.2.isLt⟩⟩) :=
+        hM.col_mono i' u.1 c u.2.val hc u.2.isLt hi' (by omega)
+      rw [hueta, he, hn _ hv] at r
+      refine ⟨r, fun hp hTx => ?_⟩
+      refine hM.unprimed_col i' u.1 c u.2.val hc u.2.isLt (Fin.lt_def.mpr (by omega)) (by omega)
+        ?_ ?_ ?_
+      · show (Function.update T u x ⟨i', ⟨c, hc⟩⟩).2 = false
+        rw [hn _ hv]; exact hp
+      · show (Function.update T u x u).2 = false
+        rw [he, ← hTx]; exact hp
+      · show (Function.update T u x ⟨i', ⟨c, hc⟩⟩).1.val + 1 = (Function.update T u x u).1.val + 1
+        rw [he, hn _ hv, hTx]
+    · intro h0
+      have hlt : 0 < μf u.1 := by have := u.2.isLt; omega
+      have hu : (⟨u.1, ⟨0, hlt⟩⟩ : Cell ℓ μf) = u := by
+        obtain ⟨i, ⟨t, ht⟩⟩ := u
+        simp only at h0; subst h0; rfl
+      have h2 : (Function.update T u x ⟨u.1, ⟨0, hlt⟩⟩).2 = false := hM.diag u.1 hlt
+      rw [hu, he] at h2; exact h2
+  · rintro ⟨hPL, hPU, hPD⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro j s hs
+      show lcode (Function.update T u x ⟨j, ⟨s, by omega⟩⟩) ≤
+        lcode (Function.update T u x ⟨j, ⟨s + 1, hs⟩⟩)
+      by_cases hb : (⟨j, ⟨s + 1, hs⟩⟩ : Cell ℓ μf) = u
+      · have hj : u.1 = j := (fst_eq hb).symm
+        subst hj
+        have hst : s + 1 = u.2.val := by have := snd_eq hb; simpa using this
+        have hv : (⟨u.1, ⟨s, by omega⟩⟩ : Cell ℓ μf) ≠ u := fun h => by
+          have := snd_eq h; simp only at this; omega
+        rw [hb, he, hn _ hv]
+        exact (hPL s (by omega) hst).1
+      · rw [hn _ hb]; exact (hle _).trans (hT.row_mono j s hs)
+    · intro j j' s s' hs hs' hjj hss
+      show lcode (Function.update T u x ⟨j, ⟨s, hs⟩⟩) ≤
+        lcode (Function.update T u x ⟨j', ⟨s', hs'⟩⟩)
+      by_cases hb : (⟨j', ⟨s', hs'⟩⟩ : Cell ℓ μf) = u
+      · have hj : u.1 = j' := (fst_eq hb).symm
+        subst hj
+        have hst : s' = u.2.val := by have := snd_eq hb; simpa using this
+        have hv : (⟨j, ⟨s, hs⟩⟩ : Cell ℓ μf) ≠ u := fun h => by
+          have := congrArg (fun w : Cell ℓ μf => w.1.val) h; simp only at this; omega
+        rw [hb, he, hn _ hv]
+        exact (hPU j s hs hjj (by omega)).1
+      · rw [hn _ hb]; exact (hle _).trans (hT.col_mono j j' s s' hs hs' hjj hss)
+    · intro j s s' hs hs' hss hp hp' habs
+      have hp1 : (Function.update T u x ⟨j, ⟨s, hs⟩⟩).2 = true := hp
+      have hp2 : (Function.update T u x ⟨j, ⟨s', hs'⟩⟩).2 = true := hp'
+      have habs' : (Function.update T u x ⟨j, ⟨s, hs⟩⟩).1.val + 1 =
+          (Function.update T u x ⟨j, ⟨s', hs'⟩⟩).1.val + 1 := habs
+      have hlet : Function.update T u x ⟨j, ⟨s, hs⟩⟩ = Function.update T u x ⟨j, ⟨s', hs'⟩⟩ :=
+        Prod.ext (Fin.ext (by omega)) (hp1.trans hp2.symm)
+      by_cases hb : (⟨j, ⟨s', hs'⟩⟩ : Cell ℓ μf) = u
+      · have hj : u.1 = j := (fst_eq hb).symm
+        subst hj
+        have hst : s' = u.2.val := by have := snd_eq hb; simpa using this
+        have hva : (⟨u.1, ⟨s, hs⟩⟩ : Cell ℓ μf) ≠ u := fun h => by
+          have := snd_eq h; simp only at this; omega
+        rw [hb, he, hn _ hva] at hlet
+        rw [hb, he] at hp2
+        have hc : s' - 1 < μf u.1 := by omega
+        have hPLc := hPL (s' - 1) hc (by omega)
+        have ch := row_chain_q T hT u.1 (s' - 1) hc s (by omega)
+        have hcd : lcode (T ⟨u.1, ⟨s' - 1, hc⟩⟩) = lcode x :=
+          le_antisymm hPLc.1 (by rw [← hlet]; exact ch)
+        have hTc := lcode_inj_q hcd
+        exact hPLc.2 (by rw [hTc]; exact hp2) hTc
+      · by_cases ha : (⟨j, ⟨s, hs⟩⟩ : Cell ℓ μf) = u
+        · have hj : u.1 = j := (fst_eq ha).symm
+          subst hj
+          have hst : s = u.2.val := by have := snd_eq ha; simpa using this
+          rw [ha, he, hn _ hb] at hlet
+          rw [ha, he] at hp1
+          have ch := row_chain_q T hT u.1 s' hs' u.2.val (by omega)
+          have hcd : lcode (T u) = lcode x := le_antisymm (by rw [hlet]; exact ch) hx
+          have hTu := lcode_inj_q hcd
+          exact hT.primed_row u.1 u.2.val s' u.2.isLt hs' (by omega)
+            (by show (T u).2 = true; rw [hTu]; exact hp1)
+            (by show (T ⟨u.1, ⟨s', hs'⟩⟩).2 = true; rw [← hlet]; exact hp1)
+            (by show (T u).1.val + 1 = (T ⟨u.1, ⟨s', hs'⟩⟩).1.val + 1; rw [hTu, hlet])
+        · rw [hn _ ha, hn _ hb] at hlet
+          rw [hn _ ha] at hp1
+          rw [hn _ hb] at hp2
+          exact hT.primed_row j s s' hs hs' hss hp1 hp2
+            (by show (T ⟨j, ⟨s, hs⟩⟩).1.val + 1 = (T ⟨j, ⟨s', hs'⟩⟩).1.val + 1; rw [hlet])
+    · intro j j' s s' hs hs' hjj hss hp hp' habs
+      have hp1 : (Function.update T u x ⟨j, ⟨s, hs⟩⟩).2 = false := hp
+      have hp2 : (Function.update T u x ⟨j', ⟨s', hs'⟩⟩).2 = false := hp'
+      have habs' : (Function.update T u x ⟨j, ⟨s, hs⟩⟩).1.val + 1 =
+          (Function.update T u x ⟨j', ⟨s', hs'⟩⟩).1.val + 1 := habs
+      have hlet : Function.update T u x ⟨j, ⟨s, hs⟩⟩ = Function.update T u x ⟨j', ⟨s', hs'⟩⟩ :=
+        Prod.ext (Fin.ext (by omega)) (hp1.trans hp2.symm)
+      have hjlt := Fin.lt_def.mp hjj
+      by_cases hb : (⟨j', ⟨s', hs'⟩⟩ : Cell ℓ μf) = u
+      · have hj : u.1 = j' := (fst_eq hb).symm
+        subst hj
+        have hst : s' = u.2.val := by have := snd_eq hb; simpa using this
+        have hva : (⟨j, ⟨s, hs⟩⟩ : Cell ℓ μf) ≠ u := fun h => by
+          have := congrArg (fun w : Cell ℓ μf => w.1.val) h; simp only at this; omega
+        rw [hb, he, hn _ hva] at hlet
+        rw [hb, he] at hp2
+        have hi'l : u.1.val - 1 < ℓ := by have := u.1.isLt; omega
+        have hi' : (⟨u.1.val - 1, hi'l⟩ : Fin ℓ).val + 1 = u.1.val := by simp only; omega
+        have hc' : u.2.val + 1 < μf ⟨u.1.val - 1, hi'l⟩ := by
+          have := hsh ⟨u.1.val - 1, hi'l⟩ u.1 hi'; have := u.2.isLt; omega
+        have hPUc := hPU ⟨u.1.val - 1, hi'l⟩ (u.2.val + 1) hc' hi' rfl
+        have ch := col_chain_q hsh T hT (u.1.val - 1 - j.val) j ⟨u.1.val - 1, hi'l⟩ s (u.2.val + 1)
+          hs hc' (by simp only; omega) (by simp only; omega)
+        have hcd : lcode (T ⟨⟨u.1.val - 1, hi'l⟩, ⟨u.2.val + 1, hc'⟩⟩) = lcode x :=
+          le_antisymm hPUc.1 (by rw [← hlet]; exact ch)
+        have hTc := lcode_inj_q hcd
+        exact hPUc.2 (by rw [hTc]; exact hp2) hTc
+      · by_cases ha : (⟨j, ⟨s, hs⟩⟩ : Cell ℓ μf) = u
+        · have hj : u.1 = j := (fst_eq ha).symm
+          subst hj
+          have hst : s = u.2.val := by have := snd_eq ha; simpa using this
+          rw [ha, he, hn _ hb] at hlet
+          rw [ha, he] at hp1
+          have ch := col_chain_q hsh T hT (j'.val - u.1.val) u.1 j' u.2.val s' u.2.isLt hs'
+            (by omega) (by omega)
+          have hcd : lcode (T u) = lcode x := le_antisymm (by rw [hlet]; exact ch) hx
+          have hTu := lcode_inj_q hcd
+          exact hT.unprimed_col u.1 j' u.2.val s' u.2.isLt hs' hjj (by omega)
+            (by show (T u).2 = false; rw [hTu]; exact hp1)
+            (by show (T ⟨j', ⟨s', hs'⟩⟩).2 = false; rw [← hlet]; exact hp1)
+            (by show (T u).1.val + 1 = (T ⟨j', ⟨s', hs'⟩⟩).1.val + 1; rw [hTu, hlet])
+        · rw [hn _ ha, hn _ hb] at hlet
+          rw [hn _ ha] at hp1
+          rw [hn _ hb] at hp2
+          exact hT.unprimed_col j j' s s' hs hs' hjj hss hp1 hp2
+            (by show (T ⟨j, ⟨s, hs⟩⟩).1.val + 1 = (T ⟨j', ⟨s', hs'⟩⟩).1.val + 1; rw [hlet])
+    · intro j h0
+      show (Function.update T u x ⟨j, ⟨0, h0⟩⟩).2 = false
+      by_cases hb : (⟨j, ⟨0, h0⟩⟩ : Cell ℓ μf) = u
+      · rw [hb, he]; exact hPD (by have := snd_eq hb; simpa using this.symm)
+      · rw [hn _ hb]; exact hT.diag j h0
+
+/-- The set `I_T(u)` in terms of the two neighbours. -/
+theorem mem_ISet_iff_q (hsh : ∀ i i' : Fin ℓ, i.val + 1 = i'.val → μf i' + 1 ≤ μf i)
+    (T : Filling n ℓ μf) (hT : IsMSTP T) (u : Cell ℓ μf) (x : Fin n × Bool) :
+    x ∈ ISet T u ↔
+      lcode x ≤ lcode (T u) ∧ PLq T u x ∧ PUq T u x ∧ (u.2.val = 0 → x.2 = false) := by
+  classical
+  unfold ISet
+  simp only [mem_filter, mem_univ, true_and]
+  have hTu : lcode (T u) ∈ (univ.filter fun y => lcode y ≤ lcode (T u) ∧
+      IsMSTP (Function.update T u y)).image lcode :=
+    mem_image.mpr ⟨T u, mem_filter.mpr ⟨mem_univ _, le_rfl, by
+      rw [Function.update_eq_self]; exact hT⟩, rfl⟩
+  constructor
+  · rintro ⟨hm, hle, hd⟩
+    have hmem := untopD_min_mem_q (d := lcode (T u)) ⟨_, hTu⟩
+    obtain ⟨y, hy, hym⟩ := mem_image.mp hmem
+    rw [mem_filter] at hy
+    obtain ⟨hPL, hPU, _⟩ := (update_mstp_iff_q hsh T hT u y hy.2.1).mp hy.2.2
+    rw [← hym] at hm
+    exact ⟨hle, PLq_mono hPL hm, PUq_mono hPU hm, hd⟩
+  · rintro ⟨hle, hPL, hPU, hd⟩
+    refine ⟨?_, hle, hd⟩
+    apply untopD_min_le_q
+    exact mem_image.mpr ⟨x, mem_filter.mpr ⟨mem_univ _, hle,
+      (update_mstp_iff_q hsh T hT u x hle).mpr ⟨hPL, hPU, hd⟩⟩, rfl⟩
+
+/-- Lemma (collapse), first statement, on a shifted shape. -/
+theorem fiber_iff_q (hsh : ∀ i i' : Fin ℓ, i.val + 1 = i'.val → μf i' + 1 ≤ μf i)
+    (T : Filling n ℓ μf) (hT : IsMSTP T) (S : Cell ℓ μf → Finset (Fin n × Bool)) :
+    (IsSetValued S ∧ ∀ u, T u ∈ S u ∧ ∀ x ∈ S u, lcode x ≤ lcode (T u)) ↔
+      ∀ u, T u ∈ S u ∧ S u ⊆ ISet T u := by
+  constructor
+  · rintro ⟨⟨_, h2, h3, h4, h5, h6⟩, hmax⟩ u
+    refine ⟨(hmax u).1, fun x hx => (mem_ISet_iff_q hsh T hT u x).mpr
+      ⟨(hmax u).2 x hx, ?_, ?_, fun h0 => h6 u h0 x hx⟩⟩
+    · intro c hc hcu
+      have hlt : c + 1 < μf u.1 := by have := u.2.isLt; omega
+      have hu : (⟨u.1, ⟨c + 1, hlt⟩⟩ : Cell ℓ μf) = u := by
+        obtain ⟨i, ⟨t, ht⟩⟩ := u
+        simp only at hcu; subst hcu; rfl
+      have hx' : x ∈ S ⟨u.1, ⟨c + 1, hlt⟩⟩ := by rw [hu]; exact hx
+      refine ⟨h2 u.1 c hlt _ (hmax _).1 x hx', fun hp hTx => ?_⟩
+      exact h5 u.1 c (c + 1) hc hlt (by omega) x (by rw [← hTx]; exact hp)
+        ⟨by rw [← hTx]; exact (hmax _).1, hx'⟩
+    · intro i' c hc hi' hct
+      have hx' : x ∈ S ⟨u.1, ⟨u.2.val, u.2.isLt⟩⟩ := hx
+      refine ⟨h3 i' u.1 c u.2.val hc u.2.isLt hi' (by omega) _ (hmax _).1 x hx', fun hp hTx => ?_⟩
+      exact h4 i' u.1 c u.2.val hc u.2.isLt (Fin.lt_def.mpr (by omega)) (by omega) x
+        (by rw [← hTx]; exact hp) ⟨by rw [← hTx]; exact (hmax _).1, hx'⟩
+  · intro h
+    have I := fun u x (hx : x ∈ S u) => (mem_ISet_iff_q hsh T hT u x).mp ((h u).2 hx)
+    refine ⟨⟨fun u => ⟨_, (h u).1⟩, ?_, ?_, ?_, ?_, fun u h0 x hx => (I u x hx).2.2.2 h0⟩,
+      fun u => ⟨(h u).1, fun x hx => (I u x hx).1⟩⟩
+    · intro i t ht x hx y hy
+      exact (I _ x hx).1.trans ((I ⟨i, ⟨t + 1, ht⟩⟩ y hy).2.1 t (show t < μf i by omega) rfl).1
+    · intro i i' t t' ht ht' hi hs x hx y hy
+      exact (I _ x hx).1.trans
+        ((I ⟨i', ⟨t', ht'⟩⟩ y hy).2.2.1 i t ht hi (by show t = t' + 1; omega)).1
+    · intro i i' t t' ht ht' hii hs x hxu hx
+      have hlt := Fin.lt_def.mp hii
+      have hi'l : i'.val - 1 < ℓ := by have := i'.isLt; omega
+      have hi' : (⟨i'.val - 1, hi'l⟩ : Fin ℓ).val + 1 = i'.val := by simp only; omega
+      have hc' : t' + 1 < μf ⟨i'.val - 1, hi'l⟩ := by
+        have := hsh ⟨i'.val - 1, hi'l⟩ i' hi'; omega
+      have hPUc := (I ⟨i', ⟨t', ht'⟩⟩ x hx.2).2.2.1 ⟨i'.val - 1, hi'l⟩ (t' + 1) hc' hi' rfl
+      have ch := col_chain_q hsh T hT (i'.val - 1 - i.val) i ⟨i'.val - 1, hi'l⟩ t (t' + 1)
+        ht hc' (by simp only; omega) (by simp only; omega)
+      have hcd : lcode (T ⟨⟨i'.val - 1, hi'l⟩, ⟨t' + 1, hc'⟩⟩) = lcode x :=
+        le_antisymm hPUc.1 ((I _ x hx.1).1.trans ch)
+      have hTc := lcode_inj_q hcd
+      exact hPUc.2 (by rw [hTc]; exact hxu) hTc
+    · intro i t t' ht ht' htt x hxp hx
+      have hc : t' - 1 < μf i := by omega
+      have hPLc := (I ⟨i, ⟨t', ht'⟩⟩ x hx.2).2.1 (t' - 1) hc (by show t' - 1 + 1 = t'; omega)
+      have ch := row_chain_q T hT i (t' - 1) hc t (by omega)
+      have hcd : lcode (T ⟨i, ⟨t' - 1, hc⟩⟩) = lcode x :=
+        le_antisymm hPLc.1 ((I _ x hx.1).1.trans ch)
+      have hTc := lcode_inj_q hcd
+      exact hPLc.2 (by rw [hTc]; exact hxp) hTc
+
+/-- Lemma (collapse), second statement: `max S` is a `P`-tableau. -/
+theorem exists_max_q (S : Cell ℓ μf → Finset (Fin n × Bool)) (hS : IsSetValued S) :
+    ∃ T : Filling n ℓ μf, IsMSTP T ∧ ∀ u, T u ∈ S u ∧ ∀ x ∈ S u, lcode x ≤ lcode (T u) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hS
+  choose T hTmem hTmax using fun u => Finset.exists_max_image (S u) lcode (h1 u)
+  refine ⟨T, ⟨?_, ?_, ?_, ?_, ?_⟩, fun u => ⟨hTmem u, hTmax u⟩⟩
+  · intro i t h; exact h2 i t h _ (hTmem _) _ (hTmem _)
+  · intro i i' t t' ht ht' hi hs; exact h3 i i' t t' ht ht' hi hs _ (hTmem _) _ (hTmem _)
+  · intro i t t' ht ht' htt hp hp' habs
+    have habs' : (T ⟨i, ⟨t, ht⟩⟩).1.val + 1 = (T ⟨i, ⟨t', ht'⟩⟩).1.val + 1 := habs
+    have hp1 : (T ⟨i, ⟨t, ht⟩⟩).2 = true := hp
+    have hp2 : (T ⟨i, ⟨t', ht'⟩⟩).2 = true := hp'
+    have hlet : T ⟨i, ⟨t, ht⟩⟩ = T ⟨i, ⟨t', ht'⟩⟩ :=
+      Prod.ext (Fin.ext (by omega)) (hp1.trans hp2.symm)
+    exact h5 i t t' ht ht' htt _ hp1 ⟨hTmem _, by rw [hlet]; exact hTmem _⟩
+  · intro i i' t t' ht ht' hii hs hp hp' habs
+    have habs' : (T ⟨i, ⟨t, ht⟩⟩).1.val + 1 = (T ⟨i', ⟨t', ht'⟩⟩).1.val + 1 := habs
+    have hp1 : (T ⟨i, ⟨t, ht⟩⟩).2 = false := hp
+    have hp2 : (T ⟨i', ⟨t', ht'⟩⟩).2 = false := hp'
+    have hlet : T ⟨i, ⟨t, ht⟩⟩ = T ⟨i', ⟨t', ht'⟩⟩ :=
+      Prod.ext (Fin.ext (by omega)) (hp1.trans hp2.symm)
+    exact h4 i i' t t' ht ht' hii hs _ hp1 ⟨hTmem _, by rw [hlet]; exact hTmem _⟩
+  · intro i h; exact h6 ⟨i, ⟨0, h⟩⟩ rfl _ (hTmem _)
+
+theorem cell_sum_q {α R : Type*} [DecidableEq α] [CommRing R] (I : Finset α) (a : α) (ha : a ∈ I)
+    (ω : α → R) :
+    ∑ s ∈ I.powerset.filter (fun s => a ∈ s), (-1) ^ (s.card - 1) * ∏ x ∈ s, ω x =
+      ω a * ∏ x ∈ I.erase a, (1 - ω x) := by
+  have h1 : ∏ x ∈ I.erase a, (1 - ω x) = ∑ t ∈ (I.erase a).powerset, ∏ x ∈ t, (-ω x) := by
+    simp only [sub_eq_add_neg]; exact Finset.prod_one_add _
+  have himg : I.powerset.filter (fun s => a ∈ s) = (I.erase a).powerset.image (insert a) := by
+    ext s
+    simp only [mem_filter, mem_powerset, mem_image]
+    constructor
+    · rintro ⟨hs, has⟩; exact ⟨s.erase a, erase_subset_erase a hs, insert_erase has⟩
+    · rintro ⟨t, ht, rfl⟩
+      exact ⟨insert_subset ha (ht.trans (erase_subset _ _)), mem_insert_self _ _⟩
+  have hnot : ∀ t ∈ (I.erase a).powerset, a ∉ t := fun t ht h =>
+    (mem_erase.mp (mem_powerset.mp ht h)).1 rfl
+  rw [h1, mul_sum, himg, sum_image]
+  · refine sum_congr rfl fun t ht => ?_
+    have hat := hnot t ht
+    rw [card_insert_of_notMem hat, Nat.add_sub_cancel, prod_insert hat, Finset.prod_neg]; ring
+  · intro t ht t' ht' h
+    rw [← erase_insert (hnot t ht), ← erase_insert (hnot t' ht'), h]
+
+open Classical in
+/-- The set-valued tableaux with `max S = T`. -/
+noncomputable def fibq (T : Filling n ℓ μf) : Finset (Cell ℓ μf → Finset (Fin n × Bool)) :=
+  Fintype.piFinset fun u => (ISet T u).powerset.filter (fun s => T u ∈ s)
+
+open Classical in
+/-- Lemma (collapse), the identity, on a shifted shape. -/
+theorem collapse_shifted_q {R : Type*} [CommRing R]
+    (hsh : ∀ i i' : Fin ℓ, i.val + 1 = i'.val → μf i' + 1 ≤ μf i)
+    (ω : Cell ℓ μf → Fin n × Bool → R) :
+    ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := μf)),
+        ∏ u, (-1) ^ ((S u).card - 1) * ∏ x ∈ S u, ω u x =
+      ∑ T' ∈ MSTP n ℓ μf,
+        ∏ u, (ω u (T' u) * ∏ x ∈ (ISet T' u).filter (fun x => lcode x < lcode (T' u)),
+          (1 - ω u x)) := by
+  have hmemfib : ∀ (T : Filling n ℓ μf) S, S ∈ fibq T ↔ ∀ u, T u ∈ S u ∧ S u ⊆ ISet T u := by
+    intro T S
+    simp only [fibq, Fintype.mem_piFinset, mem_filter, mem_powerset]
+    exact forall_congr' fun u => and_comm
+  have hMS : ∀ T : Filling n ℓ μf, T ∈ MSTP n ℓ μf ↔ IsMSTP T := by intro T; simp [MSTP]
+  have hcover : univ.filter (IsSetValued (n := n) (μf := μf)) = (MSTP n ℓ μf).biUnion fibq := by
+    ext S
+    simp only [mem_filter, mem_univ, true_and, mem_biUnion, hmemfib, hMS]
+    constructor
+    · intro hS
+      obtain ⟨T, hT, hmax⟩ := exists_max_q S hS
+      exact ⟨T, hT, (fiber_iff_q hsh T hT S).mp ⟨hS, hmax⟩⟩
+    · rintro ⟨T, hT, h⟩; exact ((fiber_iff_q hsh T hT S).mpr h).1
+  have hdisj : ((MSTP n ℓ μf : Finset (Filling n ℓ μf)) : Set (Filling n ℓ μf)).PairwiseDisjoint
+      fibq := by
+    intro T hT T' hT' hne
+    show Disjoint (fibq T) (fibq T')
+    rw [Finset.disjoint_left]
+    intro S hS hS'
+    apply hne
+    have h1 := ((fiber_iff_q hsh T ((hMS T).mp hT) S).mpr ((hmemfib T S).mp hS)).2
+    have h2 := ((fiber_iff_q hsh T' ((hMS T').mp hT') S).mpr ((hmemfib T' S).mp hS')).2
+    funext u
+    exact lcode_inj_q (le_antisymm ((h2 u).2 _ (h1 u).1) ((h1 u).2 _ (h2 u).1))
+  rw [hcover, sum_biUnion hdisj]
+  refine sum_congr rfl fun T hT => ?_
+  have hTM := (hMS T).mp hT
+  unfold fibq
+  refine (Finset.prod_univ_sum (fun u => (ISet T u).powerset.filter (fun s => T u ∈ s))
+    (fun u s => (-1 : R) ^ (s.card - 1) * ∏ x ∈ s, ω u x)).symm.trans ?_
+  refine prod_congr rfl fun u _ => ?_
+  have hTu : T u ∈ ISet T u := (mem_ISet_iff_q hsh T hTM u (T u)).mpr
+    ⟨le_rfl, (update_mstp_iff_q hsh T hTM u (T u) le_rfl).mp
+      (by rw [Function.update_eq_self]; exact hTM)⟩
+  rw [cell_sum_q _ _ hTu]
+  congr 2
+  ext x
+  simp only [mem_erase, mem_filter]
+  constructor
+  · rintro ⟨hne, hx⟩
+    refine ⟨hx, lt_of_le_of_ne ((mem_ISet_iff_q hsh T hTM u x).mp hx).1 fun h => hne (lcode_inj_q h)⟩
+  · rintro ⟨hx, hlt⟩
+    exact ⟨fun h => by rw [h] at hlt; exact lt_irrefl _ hlt, hx⟩
+
 /-! ## `K`-theoretic factorial `GP`-functions -/
 
 section GP
@@ -956,7 +1407,7 @@ theorem in13_setvalued_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n →
 
 open Classical in
 /-- Lemma (collapse), the identity, on a shifted shape `μ` (the paper's setting).
-  NOT YET FORMALIZED (the statement `lem_collapse` for arbitrary `μf` is false). -/
+  (The statement `lem_collapse` for an arbitrary `μf` is false.) -/
 theorem collapse_strict_q {R : Type*} [CommRing R] (n : ℕ) (μ : SP)
     (ω : Cell μ.parts.length (fun i => μ.parts.get i) → Fin n × Bool → R) :
     ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := fun i => μ.parts.get i)),
@@ -964,7 +1415,10 @@ theorem collapse_strict_q {R : Type*} [CommRing R] (n : ℕ) (μ : SP)
       ∑ T' ∈ SP.MSTPL n μ.parts,
         ∏ u, (ω u (T' u) * ∏ x ∈ (ISet T' u).filter (fun x => lcode x < lcode (T' u)),
           (1 - ω u x)) := by
-  sorry
+  refine collapse_shifted_q (fun i i' h => ?_) ω
+  have g := gap_q μ 1 i.val (by have := i'.isLt; simp only [SP.len]; omega)
+  show μ.parts.get i' + 1 ≤ μ.parts.get i
+  rw [get_eq_part_q, get_eq_part_q, ← h]; exact g
 
 /-- `GPt` is symmetric in `x`. -/
 theorem GPt_perm_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
