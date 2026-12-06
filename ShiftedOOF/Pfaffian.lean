@@ -27,12 +27,6 @@ noncomputable def W (n : ℕ) (l : List ℕ) (w : ℕ → Bool → ℕ → R) : 
 noncomputable def W2 (n : ℕ) (w : ℕ → Bool → ℕ → R) (a b : ℕ) : R :=
   if b = 0 then W n [a] w else W n [a, b] w
 
-/-- **Theorem 7 (thm:pf).** Content-weighted Schur Pfaffian. Proof in the note:
-  `lem_bij` + Stembridge's theorem (not formalized) on the reversed graph `Γ_n`. -/
-theorem thm_pf (n : ℕ) (μ : SP) (hμ : μ.len ≤ n) (w : ℕ → Bool → ℕ → R) :
-    W n μ.parts w = pfParts (W2 n w) μ.parts := by
-  sorry
-
 /-- The flag weight of Corollary 8: `w(v, c) = 1` if `λ_{n+1-|v|} > c`, else `0`. -/
 def flagWeight (la : SP) (k : ℕ) (_p : Bool) (c : ℕ) : ℤ :=
   if c < la.toStrictPart.lam (la.len + 1 - k) then 1 else 0
@@ -95,19 +89,6 @@ theorem soot_zero_card (la : SP) : (SP.SOOTL la [0]).card = 1 := by
     · have := hz i; omega
   have : SP.SOOTL la [0] = univ := Finset.eq_univ_of_forall hall
   rw [this, Finset.card_univ, Fintype.card_fun, Fintype.card_eq_zero_iff.mpr hempty, pow_zero]
-
-/-- **Corollary 8 (cor:pf).** `|SOOT(λ/μ)| = Pf[|SOOT(λ/(μ_i, μ_j))|]`. -/
-theorem cor_pf (la μ : SP) (h : μ.Subset la) :
-    (SP.sootCard la μ : ℤ) = pfParts (fun a b => (SP.T la a b : ℤ)) μ.parts := by
-  unfold SP.sootCard
-  rw [← W_flag_eq_soot la μ.parts, thm_pf la.len μ h.1 (flagWeight la)]
-  congr 1
-  funext a b
-  unfold W2 SP.T SP.R
-  split_ifs with hb ha
-  · subst ha; rw [W_flag_eq_soot, soot_zero_card]
-  · rw [W_flag_eq_soot]
-  · rw [W_flag_eq_soot]
 
 /-! ## The lattice-path model `Γ_n` -/
 
@@ -2014,7 +1995,11 @@ end Main
 end PathPf
 
 /-- **Lemma 11 (lem:bij).** Tableaux in `MST_P(μ, n)` ↔ families of pairwise vertex-disjoint
-  paths `P_i : s_{y_i} → e_{μ_i}`, weight-preserving, with `y_1 < ⋯ < y_ℓ`. -/
+  paths `P_i : s_{y_i} → e_{μ_i}`, weight-preserving, with `y_1 < ⋯ < y_ℓ`.
+
+  NOTE: false as stated (left as `sorry`). `Step.next` allows `H` at height `0`, so e.g. for
+  `μ = (1)`, `n = 1` there are two families (`(0, [H, V])` and `(1, [H])`) but one tableau.
+  The corrected statement, with `1 ≤ (P i).1`, is `PathPf.lem_bij_pf` below. -/
 theorem lem_bij (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
     ∃ e : SP.MSTPL n μ.parts ≃
         {P : Fin μ.len → ℕ × List Step //
@@ -2033,11 +2018,396 @@ noncomputable def pRow (n a : ℕ) (w : ℕ → Bool → ℕ → R) (y : ℕ) : 
   ∑ T ∈ (SP.MSTPL n [a]).filter (fun T => ∀ h : 0 < a, T.absv ⟨⟨0, by simp⟩, ⟨0, by simpa using h⟩⟩ = y),
     ∏ u, w (T.absv u) (T.pr u) (content u)
 
+/-! ### Assembly: `W` as a signed sum over path families, and the Pfaffian -/
+
+namespace PathPf
+
+section Assemble
+
+variable {R : Type*} [CommRing R]
+
+lemma pf_congr_pf (A A' : ℕ → ℕ → R) : ∀ (k : ℕ) (l : List ℕ), l.length = k →
+    l.Pairwise (fun a b => A a b = A' a b) → pf A l = pf A' l := by
+  intro k
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+  intro l hl hp
+  match l with
+  | [] => simp [pf]
+  | [a] => simp [pf]
+  | a :: b :: rest =>
+    rw [pf_cons_cons_pf, pf_cons_cons_pf]
+    rw [List.pairwise_cons] at hp
+    apply sum_congr rfl
+    intro j _
+    rw [hp.1 _ (List.get_mem _ j)]
+    congr 1
+    exact ih rest.length (by simp at hl; omega) _
+      (by rw [List.length_eraseIdx_of_lt j.2]; rfl) (hp.2.sublist (List.eraseIdx_sublist _ _))
+
+lemma pf_two_pf (A : ℕ → ℕ → R) (a b : ℕ) : pf A [a, b] = A a b := by
+  rw [pf_cons_cons_pf]; simp [pf]
+
+lemma PS_le_pf {n a : ℕ} {p : ℕ × List Step} (hp : p ∈ PS_pf n a) : 1 ≤ p.1 ∧ p.1 ≤ n := by
+  simp only [PS_pf, mem_filter, mem_product, mem_Icc] at hp
+  exact hp.1.1
+
+/-- Generating function of the paths `s_y → e_a`. -/
+noncomputable def gfun_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) (a y : ℕ) : R :=
+  ∑ p ∈ (PS_pf n a).filter (fun p => p.1 = y), pathWeight w (0, p.1) p.2
+
+lemma gfun_zero_pf {n : ℕ} (w : ℕ → Bool → ℕ → R) (a : ℕ) {y : ℕ} (hy : ¬ (1 ≤ y ∧ y ≤ n)) :
+    gfun_pf n w a y = 0 := by
+  apply sum_eq_zero
+  intro p hp
+  rw [mem_filter] at hp
+  have := PS_le_pf hp.1
+  omega
+
+/-- Row vectors: path generating functions, and the indicator of the top column for `a = 0`. -/
+noncomputable def rho_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) (a : ℕ) (y : Fin (n + 2)) : R :=
+  if a = 0 then (if y.val = n + 1 then 1 else 0) else gfun_pf n w a y
+
+theorem fam_eq_Gf_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) (l : List ℕ) (hl : ∀ a ∈ l, a ≠ 0) :
+    ∑ P ∈ Fam_pf n (fun i : Fin l.length => l.get i),
+      (eps_pf (List.ofFn fun k => (P k).1) : R) * ∏ k, pathWeight w (0, (P k).1) (P k).2 =
+    Gf_pf (n + 2) (rho_pf n w) l := by
+  classical
+  unfold Gf_pf
+  rw [← Finset.sum_fiberwise_of_maps_to (t := univ)
+    (g := fun P : Fin l.length → ℕ × List Step =>
+      (fun t => (⟨(P t).1 % (n + 2), Nat.mod_lt _ (by omega)⟩ : Fin (n + 2))))
+    (fun _ _ => mem_univ _)]
+  apply sum_congr rfl
+  intro g _
+  have hρ : ∀ t, rho_pf n w (l.get t) (g t) = ∑ p ∈ (PS_pf n (l.get t)).filter
+      (fun p => p.1 = (g t).val), pathWeight w (0, p.1) p.2 := by
+    intro t
+    rw [rho_pf, if_neg (hl _ (List.get_mem _ t))]; rfl
+  simp_rw [hρ]
+  rw [Finset.prod_univ_sum, mul_sum]
+  apply sum_congr
+  · ext P
+    simp only [mem_filter, Fam_pf, Fintype.mem_piFinset]
+    constructor
+    · rintro ⟨h1, h2⟩ t
+      refine ⟨h1 t, ?_⟩
+      have := congrArg Fin.val (congrFun h2 t)
+      simp only at this
+      rw [Nat.mod_eq_of_lt (by have := PS_le_pf (h1 t); omega)] at this
+      exact this
+    · intro h
+      refine ⟨fun t => (h t).1, ?_⟩
+      funext t
+      apply Fin.ext
+      simp only
+      rw [(h t).2, Nat.mod_eq_of_lt (g t).2]
+  · intro P hP
+    rw [Fintype.mem_piFinset] at hP
+    have : (fun k => (P k).1) = fun t => ((g t : Fin (n + 2)) : ℕ) := by
+      funext t; exact (mem_filter.1 (hP t)).2
+    rw [this]
+
+theorem W_eq_Gf_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) (l : List ℕ) (hs : l.Pairwise (· > ·))
+    (hp : ∀ p ∈ l, 0 < p) : W n l w = Gf_pf (n + 2) (rho_pf n w) l := by
+  rw [← fam_eq_Gf_pf n w l (fun a ha => (hp a ha).ne')]
+  unfold W
+  exact main_sum_pf w (fun i => hp _ (List.get_mem _ i))
+    (fun i j hij => List.pairwise_iff_get.1 hs i j hij)
+
+lemma rho_top_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) {a : ℕ} (ha : a ≠ 0) {y : Fin (n + 2)}
+    (hy : y.val = n + 1) : rho_pf n w a y = 0 := by
+  rw [rho_pf, if_neg ha]
+  exact gfun_zero_pf w a (by omega)
+
+theorem Gf_snoc_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) (l : List ℕ) (hl : ∀ a ∈ l, a ≠ 0) :
+    Gf_pf (n + 2) (rho_pf n w) (l ++ [0]) = Gf_pf (n + 2) (rho_pf n w) l := by
+  rw [Gf_pf_len (n + 2) _ (l ++ [0]) (k := l.length + 1) (by simp),
+    Gf_pf_len (n + 2) _ l rfl]
+  rw [← (Fin.snocEquiv fun _ => Fin (n + 2)).sum_comp, Fintype.sum_prod_type, sum_comm]
+  apply sum_congr rfl
+  intro g _
+  have hterm : ∀ x : Fin (n + 2),
+      (eps_pf (List.ofFn fun t => (((Fin.snocEquiv fun _ => Fin (n + 2)) (x, g)) t : ℕ)) : R) *
+        ∏ t : Fin (l.length + 1), rho_pf n w ((l ++ [0]).getD t 0)
+          (((Fin.snocEquiv fun _ => Fin (n + 2)) (x, g)) t) =
+      if x.val = n + 1 then (eps_pf (List.ofFn fun t => (g t : ℕ)) : R) *
+        ∏ t : Fin l.length, rho_pf n w (l.getD t 0) (g t) else 0 := by
+    intro x
+    rw [Fin.prod_univ_castSucc]
+    have h1 : ∀ t : Fin l.length, (l ++ [0]).getD (t.castSucc : Fin (l.length + 1)) 0 =
+        l.getD t 0 := by
+      intro t
+      simp [List.getD_eq_getElem?_getD, List.getElem?_append_left t.2]
+    have h2 : (l ++ [0]).getD ((Fin.last l.length : Fin (l.length + 1)) : ℕ) 0 = 0 := by
+      simp [List.getD_eq_getElem?_getD]
+    simp only [Fin.snocEquiv_apply, Fin.snoc_castSucc, Fin.snoc_last, h1, h2]
+    split_ifs with hx
+    · rw [rho_pf, if_pos rfl, if_pos hx, mul_one]
+      by_cases hg : ∃ t, (g t).val = n + 1
+      · obtain ⟨t, ht⟩ := hg
+        have hz : ∏ t : Fin l.length, rho_pf n w (l.getD t 0) (g t) = 0 := by
+          apply prod_eq_zero (mem_univ t)
+          apply rho_top_pf n w _ ht
+          apply hl
+          rw [List.getD_eq_getElem _ _ t.2]
+          exact List.getElem_mem _
+        rw [hz, mul_zero, mul_zero]
+      · congr 2
+        rw [List.ofFn_succ']
+        simp only [Fin.snoc_castSucc, Fin.snoc_last, List.concat_eq_append]
+        rw [eps_pf_append_single]
+        have : ((List.ofFn fun t => ((g t : Fin (n + 2)) : ℕ)).map
+            fun y => sgn_pf y (x : ℕ)).prod = 1 := by
+          apply List.prod_eq_one
+          intro z hz
+          rw [List.mem_map] at hz
+          obtain ⟨y, hy, rfl⟩ := hz
+          rw [List.mem_ofFn] at hy
+          obtain ⟨t, rfl⟩ := hy
+          apply sgn_pf_of_lt
+          have := (g t).2
+          have : (g t).val ≠ n + 1 := fun h => hg ⟨t, h⟩
+          omega
+        rw [this, mul_one]
+    · rw [rho_pf, if_pos rfl, if_neg hx, mul_zero, mul_zero]
+  simp_rw [hterm]
+  rw [Finset.sum_eq_single (⟨n + 1, by omega⟩ : Fin (n + 2))]
+  · simp
+  · intro x _ hx
+    rw [if_neg (fun h => hx (Fin.ext h))]
+  · intro h; exact absurd (mem_univ _) h
+
+/-- The entries of the Pfaffian are the bilinear form `Q` of the row vectors. -/
+theorem W2_eq_Qf_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) {a b : ℕ} (hab : b < a) :
+    W2 n w a b = Qf_pf (n + 2) (rho_pf n w) a b := by
+  unfold W2
+  split_ifs with hb
+  · subst hb
+    rw [W_eq_Gf_pf n w [a] (List.pairwise_singleton _ _)
+        (fun p hp => by rw [List.mem_singleton] at hp; omega),
+      ← Gf_snoc_pf n w [a] (fun p hp => by rw [List.mem_singleton] at hp; omega),
+      ← pf_Qf_pf (n + 2) _ 2 _ rfl rfl]
+    exact pf_two_pf _ _ _
+  · rw [W_eq_Gf_pf n w [a, b] (List.pairwise_pair.2 hab)
+        (fun p hp => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; omega),
+      ← pf_Qf_pf (n + 2) _ 2 _ rfl rfl]
+    exact pf_two_pf _ _ _
+
+lemma padEven_even_pf (l : List ℕ) : (padEven l).length % 2 = 0 := by
+  unfold padEven
+  split_ifs with h
+  · rw [List.length_append, List.length_singleton]; omega
+  · omega
+
+theorem thm_pf_core_pf (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
+    W n μ.parts w = pfParts (W2 n w) μ.parts := by
+  have hpos0 : ∀ a ∈ μ.parts, a ≠ 0 := fun a ha => (μ.pos a ha).ne'
+  have hpw : (padEven μ.parts).Pairwise (· > ·) := by
+    unfold padEven
+    split_ifs
+    · rw [List.pairwise_append]
+      exact ⟨μ.strict, by simp, fun a ha b hb => by simp at hb; subst hb; exact μ.pos a ha⟩
+    · exact μ.strict
+  unfold pfParts
+  simp only
+  set p := padEven μ.parts with hp
+  -- entries
+  have h1 : pf (fun i j => W2 n w (p.getD i 0) (p.getD j 0)) (List.range p.length) =
+      pf (Qf_pf (n + 2) fun i => rho_pf n w (p.getD i 0)) (List.range p.length) := by
+    apply pf_congr_pf _ _ _ _ rfl
+    rw [List.pairwise_iff_getElem]
+    intro i j hi hj hij
+    simp only [List.length_range] at hi hj
+    simp only [List.getElem_range]
+    rw [W2_eq_Qf_pf n w]
+    · rfl
+    · rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
+      exact List.pairwise_iff_getElem.1 hpw i j hi hj hij
+  rw [h1, pf_Qf_pf _ _ _ _ rfl (by rw [List.length_range]; exact padEven_even_pf _)]
+  -- back to the list of parts
+  have h2 : Gf_pf (n + 2) (fun i => rho_pf n w (p.getD i 0)) (List.range p.length) =
+      Gf_pf (n + 2) (rho_pf n w) p := by
+    rw [Gf_pf_len _ _ (List.range p.length) (k := p.length) (by simp), Gf_pf_len _ _ p rfl]
+    apply sum_congr rfl; intro g _
+    congr 1
+    apply prod_congr rfl; intro t _
+    simp [List.getD_eq_getElem?_getD]
+  rw [h2, W_eq_Gf_pf n w μ.parts μ.strict μ.pos]
+  rw [hp]
+  unfold padEven
+  split_ifs
+  · rw [Gf_snoc_pf n w _ hpos0]
+  · rfl
+
+
+/-- `p_a(y)` is the generating function of the paths `s_y → e_a`. -/
+theorem pRow_eq_gfun_pf (n : ℕ) (w : ℕ → Bool → ℕ → R) {a : ℕ} (ha : 0 < a) (y : ℕ) :
+    pRow n a w y = gfun_pf n w a y := by
+  classical
+  haveI : Subsingleton (Fin [a].length) := inferInstanceAs (Subsingleton (Fin 1))
+  have hpos : ∀ i : Fin [a].length, 0 < [a].get i := by
+    intro i; have := List.get_mem [a] i; rw [List.mem_singleton] at this; rw [this]; exact ha
+  have hstr : ∀ i j : Fin [a].length, i < j → [a].get j < [a].get i := by
+    intro i j hij; exact absurd (Subsingleton.elim i j) hij.ne
+  let i0 : Fin [a].length := ⟨0, by simp⟩
+  have key := good_sum_pf (n := n) w hpos hstr (fun s => if s i0 = y then 1 else 0)
+  simp only [ite_mul, one_mul, zero_mul] at key
+  rw [← sum_filter, ← sum_filter] at key
+  have hL : pRow n a w y = ∑ T ∈ (MSTP n [a].length fun i => [a].get i).filter
+      (fun T => T.absv ⟨i0, ⟨0, hpos i0⟩⟩ = y), ∏ u, w (T.absv u) (T.pr u) (content u) := by
+    unfold pRow
+    apply sum_congr _ (fun _ _ => rfl)
+    apply filter_congr
+    intro T _
+    exact ⟨fun h => h ha, fun h _ => h⟩
+  rw [hL, key]
+  unfold gfun_pf
+  refine Finset.sum_bij (fun P _ => P i0) ?_ ?_ ?_ ?_
+  · intro P hP
+    simp only [mem_filter, mem_Fam_pf] at hP ⊢
+    exact ⟨mem_PS_pf.2 (hP.1.1 i0), hP.2⟩
+  · intro P _ P' _ h
+    funext i; rw [Subsingleton.elim i i0]; exact h
+  · intro p hp
+    rw [mem_filter, mem_PS_pf] at hp
+    refine ⟨fun _ => p, ?_, rfl⟩
+    simp only [mem_filter, mem_Fam_pf]
+    refine ⟨⟨fun i => by rw [Subsingleton.elim i i0]; exact hp.1, ?_⟩, hp.2⟩
+    rw [Sset_eq_empty_iff_pf]
+    intro i j hij; exact absurd (Subsingleton.elim i j) hij
+  · intro P _
+    exact Fintype.prod_eq_single i0 (fun j hj => absurd (Subsingleton.elim j i0) hj)
+
+theorem W_one_pf (n a : ℕ) (ha : 0 < a) (w : ℕ → Bool → ℕ → R) :
+    W n [a] w = ∑ y ∈ Icc 1 n, pRow n a w y := by
+  classical
+  unfold W pRow
+  have hc : (0 : ℕ) < [a].get ⟨0, by simp⟩ := by simpa using ha
+  rw [← Finset.sum_fiberwise_of_maps_to (t := Icc 1 n)
+    (g := fun T : Filling n [a].length (fun i => [a].get i) => T.absv ⟨⟨0, by simp⟩, ⟨0, hc⟩⟩)]
+  · apply sum_congr rfl
+    intro y _
+    apply sum_congr _ (fun _ _ => rfl)
+    apply filter_congr
+    intro T _
+    exact ⟨fun h _ => h, fun h => h ha⟩
+  · intro T _
+    have := (T ⟨⟨0, by simp⟩, ⟨0, hc⟩⟩).1.isLt
+    simp only [mem_Icc, Filling.absv]; omega
+
+lemma sum_fin_Icc_pf (n : ℕ) (F : ℕ → R) (hF : ∀ y, ¬ (1 ≤ y ∧ y ≤ n) → F y = 0) :
+    ∑ x : Fin (n + 2), F x = ∑ y ∈ Icc 1 n, F y := by
+  rw [Fin.sum_univ_eq_sum_range F (n + 2)]
+  symm
+  apply sum_subset
+  · intro y hy; rw [mem_Icc] at hy; rw [mem_range]; omega
+  · intro y _ hy; rw [mem_Icc] at hy; exact hF y hy
+
+theorem W_two_pf (n a b : ℕ) (hab : b < a) (hb : 1 ≤ b) (w : ℕ → Bool → ℕ → R) :
+    W n [a, b] w = ∑ y ∈ Icc 1 n, ∑ y' ∈ Icc 1 n,
+      if y < y' then pRow n a w y * pRow n b w y' - pRow n a w y' * pRow n b w y else 0 := by
+  have h1 : W n [a, b] w = W2 n w a b := by unfold W2; rw [if_neg (by omega)]
+  have hra : ∀ x : Fin (n + 2), rho_pf n w a x = pRow n a w x := by
+    intro x; rw [rho_pf, if_neg (by omega), pRow_eq_gfun_pf n w (by omega)]
+  have hrb : ∀ x : Fin (n + 2), rho_pf n w b x = pRow n b w x := by
+    intro x; rw [rho_pf, if_neg (by omega), pRow_eq_gfun_pf n w (by omega)]
+  have hza : ∀ y, ¬ (1 ≤ y ∧ y ≤ n) → pRow n a w y = 0 := fun y hy => by
+    rw [pRow_eq_gfun_pf n w (by omega)]; exact gfun_zero_pf w a hy
+  have hzb : ∀ y, ¬ (1 ≤ y ∧ y ≤ n) → pRow n b w y = 0 := fun y hy => by
+    rw [pRow_eq_gfun_pf n w (by omega)]; exact gfun_zero_pf w b hy
+  rw [h1, W2_eq_Qf_pf n w hab]
+  unfold Qf_pf
+  simp_rw [hra, hrb]
+  rw [sum_fin_Icc_pf n (fun x => ∑ y : Fin (n + 2), (sgn_pf x y : R) * pRow n a w x * pRow n b w y)
+    (fun x hx => by simp [hza x hx])]
+  have hin : ∀ x : ℕ, ∑ y : Fin (n + 2), (sgn_pf x y : R) * pRow n a w x * pRow n b w y =
+      ∑ y ∈ Icc 1 n, (sgn_pf x y : R) * pRow n a w x * pRow n b w y := fun x =>
+    sum_fin_Icc_pf n (fun y => (sgn_pf x y : R) * pRow n a w x * pRow n b w y)
+      (fun y hy => by simp [hzb y hy])
+  simp_rw [hin]
+  have hsplit : ∑ y ∈ Icc 1 n, ∑ y' ∈ Icc 1 n,
+      (if y < y' then pRow n a w y * pRow n b w y' - pRow n a w y' * pRow n b w y else 0) =
+      ∑ y ∈ Icc 1 n, ∑ y' ∈ Icc 1 n, (if y < y' then pRow n a w y * pRow n b w y' else 0) -
+      ∑ y ∈ Icc 1 n, ∑ y' ∈ Icc 1 n, (if y' < y then pRow n a w y * pRow n b w y' else 0) := by
+    have hc : ∑ y ∈ Icc 1 n, ∑ y' ∈ Icc 1 n,
+        (if y' < y then pRow n a w y * pRow n b w y' else 0) =
+        ∑ y ∈ Icc 1 n, ∑ y' ∈ Icc 1 n, (if y < y' then pRow n a w y' * pRow n b w y else 0) :=
+      Finset.sum_comm
+    rw [hc, ← sum_sub_distrib]
+    apply sum_congr rfl; intro y _
+    rw [← sum_sub_distrib]
+    apply sum_congr rfl; intro y' _
+    split_ifs <;> simp
+  rw [hsplit, ← sum_sub_distrib]
+  apply sum_congr rfl; intro y _
+  rw [← sum_sub_distrib]
+  apply sum_congr rfl; intro y' _
+  unfold sgn_pf
+  split_ifs <;> first | omega | (push_cast; ring)
+
+/-- **Lemma 11 with the missing hypothesis `1 ≤ y_i`** (the formal `lem_bij` allows paths
+  starting at height `0`, which are not rows of tableaux). -/
+theorem lem_bij_pf (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
+    ∃ e : SP.MSTPL n μ.parts ≃
+        {P : Fin μ.len → ℕ × List Step //
+          (∀ i, 1 ≤ (P i).1 ∧ IsPath n (0, (P i).1) (μ.part i, n) (P i).2) ∧
+          ∀ i j, i ≠ j →
+            List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2)},
+      ∀ T, StrictMono (fun i => ((e T).1 i).1) ∧
+        ∏ i, pathWeight w (0, ((e T).1 i).1) ((e T).1 i).2 =
+          ∏ u, w (T.1.absv u) (T.1.pr u) (content u) := by
+  have hpos : ∀ i : Fin μ.parts.length, 0 < μ.parts.get i := fun i => μ.pos _ (List.get_mem _ i)
+  have hstr : ∀ i j : Fin μ.parts.length, i < j → μ.parts.get j < μ.parts.get i :=
+    fun i j hij => List.pairwise_iff_get.1 μ.strict i j hij
+  have hpart : ∀ i : Fin μ.parts.length, μ.part i = μ.parts.get i := by
+    intro i; simp [SP.part, List.getD_eq_getElem?_getD]
+  obtain ⟨e, he⟩ := bij_core_pf (n := n) w hpos hstr
+  refine ⟨e.trans (Equiv.subtypeEquivRight fun P => ?_), ?_⟩
+  · constructor
+    · rintro ⟨h1, h2⟩
+      exact ⟨fun i => ⟨(h1 i).1, by rw [hpart i]; exact (h1 i).2⟩, h2⟩
+    · rintro ⟨h1, h2⟩
+      exact ⟨fun i => ⟨(h1 i).1, by rw [← hpart i]; exact (h1 i).2⟩, h2⟩
+  · intro T
+    have hmem := (e T).2
+    refine ⟨?_, ?_⟩
+    · exact starts_strictMono_pf (m := fun i : Fin μ.parts.length => μ.parts.get i) hstr
+        (mem_Fam_pf.2 hmem.1) (Sset_eq_empty_iff_pf.2 hmem.2)
+    · rw [Fintype.prod_sigma]
+      apply prod_congr rfl
+      intro i _
+      exact (he T).2 i
+
+end Assemble
+
+end PathPf
+
+/-- **Theorem 7 (thm:pf).** Content-weighted Schur Pfaffian. Proof in the note:
+  the bijection `lem_bij_pf`, the tail-swap cancellation `bad_sum_zero_pf` (Stembridge /
+  Lindström–Gessel–Viennot) and the minor summation `pf_Qf_pf`. -/
+theorem thm_pf (n : ℕ) (μ : SP) (hμ : μ.len ≤ n) (w : ℕ → Bool → ℕ → R) :
+    W n μ.parts w = pfParts (W2 n w) μ.parts :=
+  PathPf.thm_pf_core_pf n μ w
+
+/-- **Corollary 8 (cor:pf).** `|SOOT(λ/μ)| = Pf[|SOOT(λ/(μ_i, μ_j))|]`. -/
+theorem cor_pf (la μ : SP) (h : μ.Subset la) :
+    (SP.sootCard la μ : ℤ) = pfParts (fun a b => (SP.T la a b : ℤ)) μ.parts := by
+  unfold SP.sootCard
+  rw [← W_flag_eq_soot la μ.parts, thm_pf la.len μ h.1 (flagWeight la)]
+  congr 1
+  funext a b
+  unfold W2 SP.T SP.R
+  split_ifs with hb ha
+  · subst ha; rw [W_flag_eq_soot, soot_zero_card]
+  · rw [W_flag_eq_soot]
+  · rw [W_flag_eq_soot]
+
 /-- `W_{(a)} = ∑_y p_a(y)` and `W_{(a,b)} = ∑_{y<y'} (p_a(y)p_b(y') - p_a(y')p_b(y))`. -/
 theorem W_explicit (n a b : ℕ) (hab : b < a) (hb : 1 ≤ b) (w : ℕ → Bool → ℕ → R) :
     W n [a] w = ∑ y ∈ Icc 1 n, pRow n a w y ∧
       W n [a, b] w = ∑ y ∈ Icc 1 n, ∑ y' ∈ Icc 1 n,
-        if y < y' then pRow n a w y * pRow n b w y' - pRow n a w y' * pRow n b w y else 0 := by
-  sorry
+        if y < y' then pRow n a w y * pRow n b w y' - pRow n a w y' * pRow n b w y else 0 :=
+  ⟨PathPf.W_one_pf n a (by omega) w, PathPf.W_two_pf n a b hab hb w⟩
 
 end ShiftedOOF
