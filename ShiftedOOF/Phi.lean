@@ -1142,6 +1142,171 @@ theorem card_soot_ev (la μ : SP) :
       exact ⟨setMarks_mem_ev la c hc.1 A, can_setMarks_ev c hc.2 A⟩
   rw [this, card_image_of_injOn (setMarks_injOn_ev c), card_powerset]
 
+/-! ### The paper's form of Lemma (canon)(b): single mark changes -/
+
+open Classical in
+/-- Change the mark at the cell `u`. -/
+noncomputable def flip_ev (T : FlEv n μ) (u : ClEv μ) : FlEv n μ :=
+  Function.update T u ((T u).1, !(T u).2)
+
+open Classical in
+theorem flip_fst_ev (T : FlEv n μ) (u v : ClEv μ) : (flip_ev T u v).1 = (T v).1 := by
+  unfold flip_ev
+  by_cases h : v = u
+  · subst h; simp
+  · rw [Function.update_of_ne h]
+
+/-- Changing marks on off-diagonal first occurrences stays in `MST_P`. -/
+theorem change_mstp_ev (T T' : FlEv n μ) (hT : IsMSTP T) (habs : ∀ u, (T' u).1 = (T u).1)
+    (hoff : ∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → T' u = T u) : IsMSTP T' := by
+  refine markchange_ev T T' hT habs (fun u hu => by rw [hoff u (fun h => hu h.1)]) ?_
+  intro i h
+  have := hoff ⟨i, ⟨0, h⟩⟩ (fun h' => h'.2 rfl)
+  unfold Filling.pr; rw [this]; exact hT.diag i h
+
+open Classical in
+theorem flip_off_ev (T : FlEv n μ) (u : ClEv μ) (hu : FO_ev T u ∧ u.2.val ≠ 0) (v : ClEv μ)
+    (hv : ¬ (FO_ev T v ∧ v.2.val ≠ 0)) : flip_ev T u v = T v := by
+  have : v ≠ u := fun h => hv (h ▸ hu)
+  unfold flip_ev; rw [Function.update_of_ne this]
+
+/-- (b), first claim: changing the mark of an off-diagonal first occurrence stays in `MST_P`. -/
+theorem flip_mstp_ev (T : FlEv n μ) (hT : IsMSTP T) (u : ClEv μ) (hu : FO_ev T u)
+    (h0 : u.2.val ≠ 0) : IsMSTP (flip_ev T u) :=
+  change_mstp_ev T _ hT (flip_fst_ev T u) (flip_off_ev T u ⟨hu, h0⟩)
+
+theorem can_off_ev (T : FlEv n μ) (hT : IsMSTP T) (u : ClEv μ)
+    (hu : ¬ (FO_ev T u ∧ u.2.val ≠ 0)) : can_ev T u = T u := by
+  unfold can_ev
+  split_ifs with hf
+  · have h0 : u.2.val = 0 := by by_contra h0; exact hu ⟨hf, h0⟩
+    obtain ⟨i, ⟨t, ht⟩⟩ := u
+    simp only at h0; subst h0
+    have := hT.diag i ht
+    unfold Filling.pr at this
+    exact Prod.ext rfl this.symm
+  · rfl
+
+theorem can_canF_ev (T : FlEv n μ) : CanF_ev (can_ev T) := by
+  intro u hu
+  rw [FO_congr_ev T (can_ev T) (can_fst_ev T)] at hu
+  unfold Filling.pr can_ev; simp [hu]
+
+/-- (b), second claim: every `T` comes from exactly one canonical tableau by changing marks of
+  off-diagonal first occurrences. -/
+theorem canon_unique_ev (T : FlEv n μ) (hT : IsMSTP T) :
+    ∃! c : FlEv n μ, IsMSTP c ∧ CanF_ev c ∧ (∀ u, (c u).1 = (T u).1) ∧
+      ∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → c u = T u := by
+  refine ⟨can_ev T, ⟨change_mstp_ev T _ hT (can_fst_ev T) (can_off_ev T hT), can_canF_ev T,
+    can_fst_ev T, can_off_ev T hT⟩, ?_⟩
+  rintro c ⟨_, hc, habs, hoff⟩
+  funext u
+  by_cases hu : FO_ev T u ∧ u.2.val ≠ 0
+  · have h1 := hc u ((FO_congr_ev T c habs u).mpr hu.1)
+    unfold Filling.pr at h1
+    unfold can_ev; simp only [hu.1, ite_true]
+    exact Prod.ext (habs u) h1
+  · rw [hoff u hu, can_off_ev T hT u hu]
+
+open Classical in
+/-- A set closed under single mark changes is closed under simultaneous ones. -/
+theorem closed_ev (X : Finset (FlEv n μ))
+    (hX : ∀ T ∈ X, ∀ u, FO_ev T u → u.2.val ≠ 0 → flip_ev T u ∈ X) :
+    ∀ (k : ℕ) (T T' : FlEv n μ), T ∈ X → (∀ u, (T' u).1 = (T u).1) →
+      (∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → T' u = T u) →
+      (univ.filter fun u => T' u ≠ T u).card = k → T' ∈ X := by
+  intro k
+  induction k with
+  | zero =>
+    intro T T' hT _ _ hk
+    have : T' = T := by
+      funext u
+      by_contra hne
+      have hmem : u ∈ univ.filter fun u => T' u ≠ T u := by simp [hne]
+      rw [Finset.card_eq_zero.mp hk] at hmem
+      simp at hmem
+    rw [this]; exact hT
+  | succ k ih =>
+    intro T T' hT habs hoff hk
+    obtain ⟨u, hu⟩ : ∃ u, u ∈ univ.filter fun u => T' u ≠ T u := by
+      apply Finset.card_pos.mp; omega
+    have hne : T' u ≠ T u := (mem_filter.mp hu).2
+    have hfo : FO_ev T u ∧ u.2.val ≠ 0 := by
+      by_contra h; exact hne (hoff u h)
+    have hflip : flip_ev T u u = T' u := by
+      unfold flip_ev; rw [Function.update_self]
+      apply Prod.ext
+      · exact (habs u).symm
+      · have h2 : (T' u).2 ≠ (T u).2 := fun h2 => hne (Prod.ext (habs u) h2)
+        show (!(T u).2) = (T' u).2
+        revert h2
+        cases (T u).2 <;> cases (T' u).2 <;> simp
+    refine ih (flip_ev T u) T' (hX T hT u hfo.1 hfo.2) (fun v => by rw [habs, flip_fst_ev]) ?_ ?_
+    · intro v hv
+      rw [FO_congr_ev T (flip_ev T u) (flip_fst_ev T u)] at hv
+      by_cases hvu : v = u
+      · subst hvu; exact hflip.symm
+      · rw [hoff v hv]; unfold flip_ev; rw [Function.update_of_ne hvu]
+    · have : (univ.filter fun v => T' v ≠ flip_ev T u v) =
+          (univ.filter fun v => T' v ≠ T v).erase u := by
+        ext v
+        simp only [mem_filter, mem_univ, true_and, mem_erase]
+        by_cases hvu : v = u
+        · subst hvu; simp [hflip]
+        · unfold flip_ev; rw [Function.update_of_ne hvu]; simp [hvu]
+      rw [this, Finset.card_erase_of_mem hu, hk]; rfl
+
+theorem eq_setMarks_mstp_ev (T : FlEv n μ) (hM : IsMSTP T) :
+    T = setMarks_ev (can_ev T) ((offFO_ev (can_ev T)).filter fun u => T.pr u = true) := by
+  have hoff := offFO_congr_ev T (can_ev T) (can_fst_ev T)
+  funext u
+  unfold setMarks_ev
+  split_ifs with hu
+  · rw [can_fst_ev]
+    have : decide (u ∈ (offFO_ev (can_ev T)).filter fun u => T.pr u = true) = (T u).2 := by
+      have hmem : u ∈ (offFO_ev (can_ev T)).filter (fun u => T.pr u = true) ↔ (T u).2 = true := by
+        exact ⟨fun h => (mem_filter.mp h).2, fun h => mem_filter.mpr ⟨hu, h⟩⟩
+      cases hp : (T u).2
+      · exact decide_eq_false_iff_not.mpr (by rw [hmem, hp]; simp)
+      · exact decide_eq_true_iff.mpr (by rw [hmem, hp])
+    rw [this]
+  · rw [hoff] at hu
+    exact (can_off_ev T hM u (by simpa [offFO_ev] using hu)).symm
+
+open Classical in
+/-- (b), third claim: `|X| = ∑_{T ∈ X canonical} 2^{f(T)}` for every set `X ⊆ MST_P(μ, n)` closed
+  under changing the mark of an off-diagonal first occurrence. -/
+theorem card_closed_ev (X : Finset (FlEv n μ)) (hM : ∀ T ∈ X, IsMSTP T)
+    (hX : ∀ T ∈ X, ∀ u, FO_ev T u → u.2.val ≠ 0 → flip_ev T u ∈ X) :
+    X.card = ∑ c ∈ X.filter CanF_ev, 2 ^ (offFO_ev c).card := by
+  have hcl : ∀ T ∈ X, ∀ T', (∀ u, (T' u).1 = (T u).1) →
+      (∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → T' u = T u) → T' ∈ X :=
+    fun T hT T' h1 h2 => closed_ev X hX _ T T' hT h1 h2 rfl
+  rw [Finset.card_eq_sum_card_fiberwise (f := can_ev) (t := X.filter CanF_ev)
+    (fun T hT => by
+      have h1 := hcl T hT (can_ev T) (can_fst_ev T) (can_off_ev T (hM T hT))
+      have h2 := can_canF_ev T
+      simp [h1, h2])]
+  refine Finset.sum_congr rfl fun c hc => ?_
+  rw [mem_filter] at hc
+  have : X.filter (fun T => can_ev T = c) = (offFO_ev c).powerset.image (setMarks_ev c) := by
+    ext T
+    simp only [mem_filter, mem_image, mem_powerset]
+    constructor
+    · rintro ⟨hT, rfl⟩
+      exact ⟨_, filter_subset _ _, (eq_setMarks_mstp_ev T (hM T hT)).symm⟩
+    · rintro ⟨A, _, rfl⟩
+      refine ⟨hcl c hc.1 _ (setMarks_fst_ev c A) ?_, can_setMarks_ev c hc.2 A⟩
+      intro u hu
+      unfold setMarks_ev
+      rw [ite_eq_right (by simpa [offFO_ev] using hu)]
+  rw [this, card_image_of_injOn (setMarks_injOn_ev c), card_powerset]
+
+/-- `SOOT(λ/μ)` is closed under changing the mark of an off-diagonal first occurrence. -/
+theorem soot_closed_ev (la : SP) (T : FlEv la.len μ) (hT : T ∈ SP.SOOTL la μ.parts)
+    (u : ClEv μ) (hu : FO_ev T u) (h0 : u.2.val ≠ 0) : flip_ev T u ∈ SP.SOOTL la μ.parts :=
+  soot_of_mstp_ev la T _ hT (flip_mstp_ev T (mstp_of_soot_ev la T hT) u hu h0) (flip_fst_ev T u)
+
 /-! ### List tableaux -/
 
 
@@ -1493,23 +1658,52 @@ theorem lem_canon_b_ev (la μ : SP) :
 
 end CanonEv
 
-/-- **Lemma (lem:canon).** (a) diagonal cells are first occurrences; (b) counting by canonical
-  forms: `|SOOT| = ∑_{T canonical} 2^{f(T)}`. -/
+open Classical in
+/-- **Lemma (lem:canon).**
+  (a) Every diagonal cell is the first occurrence of its letter.
+  (b) Changing the mark of an off-diagonal first occurrence stays in `MST_P(μ, n)` and keeps
+  `|T|`; every `T` is obtained in exactly one way from a canonical tableau by such changes;
+  hence `|X| = ∑_{T ∈ X^can} 2^{f(T)}` for every set `X` closed under these changes. `SOOT(λ/μ)`
+  is such a set, which gives the last clause (stated for list tableaux, with `fOff`). -/
 theorem lem_canon (la μ : SP) (h : μ.Subset la) :
     (∀ T, InMSTP la.len μ.parts T → ∀ e ∈ cellsOf T, e.1.1 = e.1.2 →
       ∀ f ∈ cellsOf T, f.2.1 = e.2.1 →
         readPos ((cellsOf T).map (·.1)) e.1 ≤ readPos ((cellsOf T).map (·.1)) f.1) ∧
+    (∀ (n : ℕ) (T : CanonEv.FlEv n μ), IsMSTP T → ∀ u, CanonEv.FO_ev T u → u.2.val ≠ 0 →
+      IsMSTP (CanonEv.flip_ev T u) ∧ ∀ v, (CanonEv.flip_ev T u v).1 = (T v).1) ∧
+    (∀ (n : ℕ) (T : CanonEv.FlEv n μ), IsMSTP T →
+      ∃! c : CanonEv.FlEv n μ, IsMSTP c ∧ CanonEv.CanF_ev c ∧ (∀ u, (c u).1 = (T u).1) ∧
+        ∀ u, ¬ (CanonEv.FO_ev T u ∧ u.2.val ≠ 0) → c u = T u) ∧
+    (∀ (n : ℕ) (X : Finset (CanonEv.FlEv n μ)), (∀ T ∈ X, IsMSTP T) →
+      (∀ T ∈ X, ∀ u, CanonEv.FO_ev T u → u.2.val ≠ 0 → CanonEv.flip_ev T u ∈ X) →
+      X.card = ∑ c ∈ X.filter CanonEv.CanF_ev, 2 ^ (CanonEv.offFO_ev c).card) ∧
+    (∀ T ∈ SP.SOOTL la μ.parts, ∀ u, CanonEv.FO_ev T u → u.2.val ≠ 0 →
+      CanonEv.flip_ev T u ∈ SP.SOOTL la μ.parts) ∧
     (∃ C : Finset STab, (∀ T ∈ C, InSOOT la μ.parts T ∧ IsCanonical T) ∧
       (∀ T, InSOOT la μ.parts T → IsCanonical T → T ∈ C) ∧
       SP.sootCard la μ = ∑ T ∈ C, 2 ^ fOff T) :=
-  ⟨fun T hT => CanonEv.lem_canon_a_ev la.len μ T hT, CanonEv.lem_canon_b_ev la μ⟩
+  ⟨fun T hT => CanonEv.lem_canon_a_ev la.len μ T hT,
+    fun _ T hT u hu h0 => ⟨CanonEv.flip_mstp_ev T hT u hu h0, CanonEv.flip_fst_ev T u⟩,
+    fun _ T hT => CanonEv.canon_unique_ev T hT,
+    fun _ X hM hX => CanonEv.card_closed_ev X hM hX,
+    fun T hT u hu h0 => CanonEv.soot_closed_ev la T hT u hu h0,
+    CanonEv.lem_canon_b_ev la μ⟩
+
+/-- Standardization `st(T)` of a marked tableau, as rows of labels `1..|μ|`. -/
+def stdRows (T : STab) : OTab := rowsOf (stdMarked (cellsOf T)) T.length
+
+/-- Standard shifted evacuation `ev(S)` of a standard shifted tableau `S` on `[M]`: Worley's
+  evacuation with `n = M` (all letters distinct, so the canonical form is unprimed). -/
+def evStd (S : OTab) : OTab :=
+  absRows (shiftedEvac (S.map List.length).sum (unprimedSTab S))
 
 /-- **Lemma (lem:evacinv).** `E` maps canonical `MST_P(μ, n)` to itself, reverses the weight,
-  and is an involution. Proof in the note uses Haiman [Prop. 8.7, Cor. 6.3, Cor. 5.5,
-  pp. 198–199] (cited). -/
+  satisfies `st(E(T)) = ev(st(T))`, and is an involution. Proof in the note uses Haiman
+  [Prop. 8.7, Cor. 6.3, Cor. 5.5, pp. 198–199] (cited). -/
 theorem lem_evacinv (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (hc : IsCanonical T) :
     InMSTP n μ.parts (shiftedEvac n T) ∧ IsCanonical (shiftedEvac n T) ∧
       (∀ k, 1 ≤ k → k ≤ n → wtL (absRows (shiftedEvac n T)) k = wtL (absRows T) (n + 1 - k)) ∧
+      stdRows (shiftedEvac n T) = evStd (stdRows T) ∧
       shiftedEvac n (shiftedEvac n T) = T := by
   sorry
 
@@ -1640,7 +1834,9 @@ theorem evac_soot_ev (T : STab) (hT : InMSTP la.len μ.parts T)
 
 end EvacEv
 
-/-- **Theorem (thm:evac).** -/
+/-- **Theorem (thm:evac).** (a) `E` maps `𝒮(λ/μ) ≅ E^B` injectively into canonical `SOOT`;
+  (b) `T ∈ E(𝒮)` iff `T` is canonical and `E(T) ∈ 𝒮`; (c) `|E^D| ≤ |E^B| ≤ |SOOT^can| ≤ |SOOT|`
+  and the formula for `|SOOT| - |E^B|`. -/
 theorem thm_evac (la μ : SP) (h : μ.Subset la) :
     (∀ F ∈ EB la μ, InSOOT la μ.parts (shiftedEvac la.len (unprimedSTab (arrayRows F))) ∧
         IsCanonical (shiftedEvac la.len (unprimedSTab (arrayRows F)))) ∧
@@ -1651,7 +1847,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
         IsCanonical T ∧ ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T)) ∧
     (∃ C : Finset STab, (∀ T ∈ C, InSOOT la μ.parts T ∧ IsCanonical T) ∧
       (∀ T, InSOOT la μ.parts T → IsCanonical T → T ∈ C) ∧
-      (EB la μ).card ≤ C.card ∧
+      (ED la μ).card ≤ (EB la μ).card ∧ (EB la μ).card ≤ C.card ∧ C.card ≤ SP.sootCard la μ ∧
       (SP.sootCard la μ : ℤ) - (EB la μ).card =
         ∑ T ∈ C, ((2 : ℤ) ^ fOff T - 1) +
           (C.filter fun T => ¬ ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T).card) := by
@@ -1666,7 +1862,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
     · obtain ⟨hM, hC⟩ := EvacEv.arr_inMSTP_ev F (hB F hF) hn
       have hev := lem_evacinv la.len μ _ hM hC
       exact ⟨EvacEv.evac_soot_ev _ hev.1 (fun k hk => lem_hook la μ h F hF k hk), hev.2.1,
-        hev.2.2.2⟩
+        hev.2.2.2.2⟩
     · have hμ : μ.parts.length = 0 :=
           (by have := h.1; have hn2 := hn; unfold SP.len at this hn2; omega)
       rw [EvacEv.arr_nil_ev F hμ, EvacEv.evac_nil_ev, EvacEv.evac_nil_ev]
@@ -1696,7 +1892,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
       · have hM : InMSTP la.len μ.parts T :=
           ⟨hn, hT.1, hT.2.1, Finset.mem_of_mem_filter _ (hT.2.2 hn)⟩
         rw [hEq]
-        exact (lem_evacinv la.len μ T hM hc).2.2.2
+        exact (lem_evacinv la.len μ T hM hc).2.2.2.2
       · have hμ : μ.parts.length = 0 :=
           (by have := h.1; have hn2 := hn; unfold SP.len at this hn2; omega)
         have hT0 : T = [] := List.length_eq_zero_iff.mp (by
@@ -1705,7 +1901,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
         subst hT0
         rw [EvacEv.arr_nil_ev F hμ, EvacEv.evac_nil_ev]
   refine ⟨fun F hF => ⟨(core F hF).1, (core F hF).2.1⟩, inj, part3, ?_⟩
-  obtain ⟨C, hC1, hC2, hC3⟩ := (lem_canon la μ h).2
+  obtain ⟨C, hC1, hC2, hC3⟩ := (lem_canon la μ h).2.2.2.2.2
   refine ⟨C, hC1, hC2, ?_⟩
   have himg : (EB la μ).image (fun (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) =>
       shiftedEvac la.len (unprimedSTab (arrayRows F))) =
@@ -1722,7 +1918,9 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
     rw [← himg, card_image_of_injOn inj]
   have hsplit := Finset.card_filter_add_card_filter_not (s := C)
     (fun T => ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T)
-  refine ⟨by rw [hcard]; exact card_filter_le _ _, ?_⟩
+  refine ⟨prop_EDEB la μ, by rw [hcard]; exact card_filter_le _ _, ?_, ?_⟩
+  · rw [hC3, Finset.card_eq_sum_ones]
+    exact Finset.sum_le_sum fun T _ => Nat.one_le_two_pow
   rw [hC3, Finset.sum_sub_distrib]
   simp only [sum_const, nsmul_eq_mul, mul_one]
   push_cast
