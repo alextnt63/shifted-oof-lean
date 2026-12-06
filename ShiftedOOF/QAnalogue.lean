@@ -345,15 +345,6 @@ theorem lem_point (la : SP) :
           (-1) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A)) := by
   sorry
 
-/-- **Lemma (rpprec).** Proof: Naruse–Okada [NO, proof of Thm 5.2] (argument reproduced). -/
-theorem lem_rpprec (la μ : SP) (h : μ.Subset la) (hs : μ.size < la.size) :
-    (1 - X ^ (la.size - μ.size)) * rppL la μ.parts =
-      ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
-        (-1) ^ (A.card - 1) * rppL la (addBoxes μ.parts A) := by
-  sorry
-
-/-! ## Proof of Theorem (thm:q) and of the corollary -/
-
 /-! ### List facts for `addBoxes`, `minRows` and sizes -/
 
 theorem list_sum_eq_range_q : ∀ (l : List ℕ) (N : ℕ), l.length ≤ N →
@@ -530,6 +521,371 @@ theorem addBoxes_sp_q (la μ : SP) (h : μ.Subset la) (A : Finset ℕ) (hA : A �
     simp only [Nat.cast_id] at this ⊢
     rw [this]; simp only [SP.part]
     have := hne.card_pos; omega
+
+
+/-! ### Lemma (rpprec): cells, minimal cells -/
+
+theorem mem_skew_q (la : SP) (l : List ℕ) (u : ℕ × ℕ) :
+    u ∈ skewCellsL la l ↔ u.1 < la.len ∧ u.2 < la.part u.1 ∧ l.getD u.1 0 ≤ u.2 := by
+  simp only [skewCellsL, SP.cells, mem_filter, mem_product, mem_range]
+  constructor
+  · rintro ⟨⟨⟨h1, _⟩, h3⟩, h4⟩; exact ⟨h1, h3, h4⟩
+  · rintro ⟨h1, h3, h4⟩
+    have := gap_q la u.1 0 (by omega)
+    simp only [Nat.zero_add] at this
+    exact ⟨⟨⟨h1, by omega⟩, h3⟩, h4⟩
+
+theorem card_skew_q (la μ : SP) (h : μ.Subset la) :
+    (skewCellsL la μ.parts).card = la.size - μ.size := by
+  rw [size_eq_range_q μ la.len h.1, size_eq_range_q la la.len le_rfl,
+    ← sum_tsub_distrib _ (fun i _ => h.2 i),
+    card_eq_sum_card_fiberwise (f := Prod.fst) (t := range la.len)
+      (fun u hu => mem_range.mpr ((mem_skew_q la μ.parts u).mp hu).1)]
+  refine sum_congr rfl fun i hi => ?_
+  have : (skewCellsL la μ.parts).filter (fun u => u.1 = i) =
+      (Ico (μ.part i) (la.part i)).image (fun c => (i, c)) := by
+    ext u
+    simp only [mem_filter, mem_skew_q, mem_image, mem_Ico, SP.part]
+    constructor
+    · rintro ⟨⟨_, h2, h3⟩, rfl⟩; exact ⟨u.2, ⟨h3, h2⟩, rfl⟩
+    · rintro ⟨c, ⟨h3, h2⟩, rfl⟩; exact ⟨⟨mem_range.mp hi, h2, h3⟩, rfl⟩
+  rw [this, card_image_of_injective _ (fun a b hab => by simpa using hab), Nat.card_Ico]
+
+theorem getD_bump_q (l : List ℕ) (i : ℕ) (hi : i ≤ l.length) (j : ℕ) :
+    (bump l i).getD j 0 = l.getD j 0 + if j = i then 1 else 0 := by
+  have := getD_addBoxes_q l {i} (by simp; omega) j
+  simp only [mem_singleton] at this
+  rw [← this]
+  congr 1
+  unfold bump addBoxes
+  apply List.ext_getElem?
+  intro m
+  by_cases hlt : i < l.length
+  · simp only [hlt, if_true, mem_singleton, show l.length ≠ i by omega, if_false, List.append_nil,
+      List.getElem?_set, List.getElem?_map, List.getElem?_range]
+    by_cases hm : m < l.length
+    · simp only [List.getElem?_range hm, Option.map_some, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem hm, List.getElem?_eq_getElem hlt, Option.getD_some]
+      by_cases hmi : i = m
+      · subst hmi; simp [hlt]
+      · simp [hmi, Ne.symm hmi]
+    · have hmi : i ≠ m := by omega
+      simp [hmi, List.getElem?_eq_none (show l.length ≤ m by omega), hm]
+  · have hie : i = l.length := by omega
+    subst hie
+    simp only [lt_irrefl, if_false, mem_singleton, if_true]
+    by_cases hm : m < l.length
+    · rw [List.getElem?_append_left hm, List.getElem?_append_left (by simpa using hm)]
+      simp [List.getElem?_range hm, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hm,
+        show m ≠ l.length by omega]
+    · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by simp; omega)]
+      simp
+
+theorem length_bump_q (l : List ℕ) (i : ℕ) :
+    (bump l i).length = l.length + if i < l.length then 0 else 1 := by
+  unfold bump; split_ifs <;> simp
+
+theorem minRows_of_q (la μ : SP) {i : ℕ} (h1 : i ≤ μ.len) (h2 : μ.part i + 1 ≤ la.part i)
+    (h3 : 0 < i → μ.part i + 1 < μ.part (i - 1)) : i ∈ minRows la μ.parts := by
+  simp only [minRows, mem_filter, mem_range]
+  refine ⟨by simp only [SP.len] at h1; omega, ?_, h2⟩
+  rw [List.pairwise_iff_getElem]
+  intro a b ha hb hab
+  rw [← List.getD_eq_getElem _ 0, ← List.getD_eq_getElem _ 0, getD_bump_q _ _ h1, getD_bump_q _ _ h1]
+  have hbl : b ≤ μ.len := by
+    rw [length_bump_q] at hb; simp only [SP.len] at h1 ⊢; split_ifs at hb <;> omega
+  have g := gap_q μ (b - a) a (by omega)
+  rw [show a + (b - a) = b by omega] at g
+  simp only [SP.part] at g h3
+  by_cases hb2 : b = a + 1
+  · subst hb2
+    by_cases hbi : a + 1 = i
+    · subst hbi
+      have := h3 (by omega)
+      simp only [Nat.add_sub_cancel] at this
+      split_ifs <;> omega
+    · split_ifs <;> omega
+  · split_ifs <;> omega
+
+/-! ### Lemma (rpprec): counting -/
+
+/-- Reverse plane partitions of `λ/l` with sum `k`. -/
+abbrev RP (la : SP) (l : List ℕ) (k : ℕ) :=
+  {π : skewCellsL la l → Fin (k + 1) // IsRPP la l (fun u => (π u).val) ∧ ∑ u, (π u).val = k}
+
+open Classical in
+/-- The coefficient of `q^k` in `rpp_{λ/l}`. -/
+noncomputable def rppCount (la : SP) (l : List ℕ) (k : ℕ) : ℕ := Fintype.card (RP la l k)
+
+theorem coeff_rppL_q (la : SP) (l : List ℕ) (k : ℕ) :
+    coeff k (rppL la l) = (rppCount la l k : ℚ) := by
+  simp only [rppL, coeff_mk, rppCount]
+
+theorem sum_subtype_eq_q (s : Finset (ℕ × ℕ)) (f : s → ℕ) :
+    ∑ u, f u = ∑ x ∈ s, if h : x ∈ s then f ⟨x, h⟩ else 0 := by
+  rw [← Finset.sum_coe_sort s]
+  refine sum_congr rfl fun u _ => ?_
+  simp
+
+open Classical in
+/-- Reverse plane partitions vanishing outside an up-set are those of the up-set. -/
+theorem zero_ext_card_q (la : SP) (l l' : List ℕ) (k : ℕ)
+    (hsub : skewCellsL la l' ⊆ skewCellsL la l)
+    (hup : ∀ u v : ℕ × ℕ, u ∈ skewCellsL la l' → v ∈ skewCellsL la l →
+      (v.1 = u.1 ∧ v.2 = u.2 + 1) ∨ (v.1 = u.1 + 1 ∧ v.2 + 1 = u.2) → v ∈ skewCellsL la l') :
+    Fintype.card {π : RP la l k //
+        ∀ u : skewCellsL la l, u.1 ∉ skewCellsL la l' → (π.1 u).val = 0} = rppCount la l' k := by
+  apply Fintype.card_congr
+  refine ⟨fun π => ⟨fun u => π.1.1 ⟨u.1, hsub u.2⟩, ⟨?_, ?_⟩, ?_⟩,
+    fun π' => ⟨⟨fun u => if h : u.1 ∈ skewCellsL la l' then π'.1 ⟨u.1, h⟩ else 0, ⟨?_, ?_⟩, ?_⟩, ?_⟩,
+    ?_, ?_⟩
+  · intro u v h1 h2; exact π.1.2.1.1 ⟨u.1, hsub u.2⟩ ⟨v.1, hsub v.2⟩ h1 h2
+  · intro u v h1 h2; exact π.1.2.1.2 ⟨u.1, hsub u.2⟩ ⟨v.1, hsub v.2⟩ h1 h2
+  · have hs := π.1.2.2
+    rw [sum_subtype_eq_q] at hs ⊢
+    refine Eq.trans ?_ hs
+    rw [← sum_subset hsub (fun x hx hx' => by rw [dif_pos hx]; exact π.2 ⟨x, hx⟩ hx')]
+    refine sum_congr rfl fun x hx => ?_
+    rw [dif_pos hx, dif_pos (hsub hx)]
+  · intro u v h1 h2
+    by_cases hu : u.1 ∈ skewCellsL la l'
+    · have hv := hup u.1 v.1 hu v.2 (Or.inl ⟨h1, h2⟩)
+      simp only [dif_pos hu, dif_pos hv]
+      exact π'.2.1.1 ⟨u.1, hu⟩ ⟨v.1, hv⟩ h1 h2
+    · simp [dif_neg hu]
+  · intro u v h1 h2
+    by_cases hu : u.1 ∈ skewCellsL la l'
+    · have hv := hup u.1 v.1 hu v.2 (Or.inr ⟨h1, h2⟩)
+      simp only [dif_pos hu, dif_pos hv]
+      exact π'.2.1.2 ⟨u.1, hu⟩ ⟨v.1, hv⟩ h1 h2
+    · simp [dif_neg hu]
+  · have hs := π'.2.2
+    rw [sum_subtype_eq_q] at hs ⊢
+    refine Eq.trans ?_ hs
+    rw [← sum_subset hsub (fun x hx hx' => by rw [dif_pos hx]; simp [dif_neg hx'])]
+    refine sum_congr rfl fun x hx => ?_
+    rw [dif_pos (hsub hx), dif_pos hx]; simp [dif_pos hx]
+  · intro u hu; simp [dif_neg hu]
+  · intro π
+    apply Subtype.ext; apply Subtype.ext; funext u
+    by_cases hu : u.1 ∈ skewCellsL la l'
+    · simp [dif_pos hu]
+    · simp only [dif_neg hu]
+      exact (Fin.ext (by rw [π.2 u hu]; rfl)).symm
+  · intro π'
+    apply Subtype.ext; funext u
+    simp [dif_pos u.2]
+
+open Classical in
+/-- Subtracting `1` from every entry. -/
+theorem shift_card_q (la : SP) (l : List ℕ) (k N : ℕ) (hN : (skewCellsL la l).card = N) :
+    Fintype.card {π : RP la l k // ∀ u, 1 ≤ (π.1 u).val} =
+      if N ≤ k then rppCount la l (k - N) else 0 := by
+  have hcard : (univ : Finset (skewCellsL la l)).card = N := by rw [card_univ, Fintype.card_coe, hN]
+  have hsum : ∀ π : RP la l k, (∀ u, 1 ≤ (π.1 u).val) →
+      ∑ u, ((π.1 u).val - 1) + N = k := by
+    intro π hπ
+    rw [← hcard, card_eq_sum_ones, ← sum_add_distrib]
+    exact (sum_congr rfl fun u _ => Nat.sub_add_cancel (hπ u)).trans π.2.2
+  split_ifs with hk
+  · apply Fintype.card_congr
+    refine ⟨fun π => ⟨fun u => ⟨(π.1.1 u).val - 1, ?_⟩, ⟨?_, ?_⟩, ?_⟩,
+      fun π' => ⟨⟨fun u => ⟨(π'.1 u).val + 1, ?_⟩, ⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_, ?_⟩
+    · have h1 := hsum π.1 π.2
+      have h2 : (π.1.1 u).val - 1 ≤ ∑ v, ((π.1.1 v).val - 1) :=
+        single_le_sum (f := fun v => (π.1.1 v).val - 1) (fun _ _ => Nat.zero_le _) (mem_univ u)
+      omega
+    · intro u v h1 h2
+      have h : (π.1.1 u).val ≤ (π.1.1 v).val := π.1.2.1.1 u v h1 h2
+      show (π.1.1 u).val - 1 ≤ (π.1.1 v).val - 1; omega
+    · intro u v h1 h2
+      have h : (π.1.1 u).val ≤ (π.1.1 v).val := π.1.2.1.2 u v h1 h2
+      show (π.1.1 u).val - 1 ≤ (π.1.1 v).val - 1; omega
+    · have h1 := hsum π.1 π.2; simp only; omega
+    · have h2 : (π'.1 u).val ≤ ∑ v, (π'.1 v).val :=
+        single_le_sum (f := fun v => (π'.1 v).val) (fun _ _ => Nat.zero_le _) (mem_univ u)
+      have h3 := π'.2.2
+      have hpos : 0 < N := by rw [← hN]; exact card_pos.mpr ⟨u.1, u.2⟩
+      omega
+    · intro u v h1 h2
+      have h : (π'.1 u).val ≤ (π'.1 v).val := π'.2.1.1 u v h1 h2
+      show (π'.1 u).val + 1 ≤ (π'.1 v).val + 1; omega
+    · intro u v h1 h2
+      have h : (π'.1 u).val ≤ (π'.1 v).val := π'.2.1.2 u v h1 h2
+      show (π'.1 u).val + 1 ≤ (π'.1 v).val + 1; omega
+    · simp only [sum_add_distrib, π'.2.2, sum_const, hcard, smul_eq_mul, mul_one]; omega
+    · intro u; simp
+    · intro π
+      apply Subtype.ext; apply Subtype.ext; funext u
+      apply Fin.ext; simp only; have := π.2 u; omega
+    · intro π'
+      apply Subtype.ext; funext u
+      apply Fin.ext; simp
+  · rw [Fintype.card_eq_zero_iff]
+    exact ⟨fun π => by have := hsum π.1 π.2; omega⟩
+
+/-- No zero at a minimal cell implies no zero at all. -/
+theorem min_zero_q (la μ : SP) (k : ℕ) (π : RP la μ.parts k)
+    (hmin : ∀ i ∈ minRows la μ.parts,
+      ¬ ∀ u : skewCellsL la μ.parts, u.1 = (i, μ.parts.getD i 0) → (π.1 u).val = 0) :
+    ∀ u, 1 ≤ (π.1 u).val := by
+  have key : ∀ m i c (hu : (i, c) ∈ skewCellsL la μ.parts), 2 * i + c = m →
+      1 ≤ (π.1 ⟨(i, c), hu⟩).val := by
+    intro m
+    induction m using Nat.strong_induction_on with
+    | _ m ih =>
+      intro i c hu hm
+      obtain ⟨hi, hc, hμc⟩ := (mem_skew_q la μ.parts (i, c)).mp hu
+      simp only at hi hc hμc
+      rcases Nat.lt_or_ge (μ.parts.getD i 0) c with hlt | hge
+      · have hv : (i, c - 1) ∈ skewCellsL la μ.parts :=
+          (mem_skew_q _ _ _).mpr ⟨hi, by simp only; omega, by simp only; omega⟩
+        have h1 := ih (2 * i + (c - 1)) (by omega) i (c - 1) hv rfl
+        have h2 : (π.1 ⟨(i, c - 1), hv⟩).val ≤ (π.1 ⟨(i, c), hu⟩).val :=
+          π.2.1.1 ⟨(i, c - 1), hv⟩ ⟨(i, c), hu⟩ rfl (by simp only; omega)
+        omega
+      · have hce : c = μ.parts.getD i 0 := by omega
+        by_cases hmr : i ∈ minRows la μ.parts
+        · have hex := hmin i hmr
+          push_neg at hex
+          obtain ⟨u, hu1, hu2⟩ := hex
+          subst hce
+          have hue : u = ⟨(i, μ.parts.getD i 0), hu⟩ := Subtype.ext hu1
+          rw [← hue]; omega
+        · have hi0 : 0 < i ∧ μ.part (i - 1) ≤ μ.part i + 1 := by
+            by_contra hcon
+            apply hmr
+            by_cases hil : i ≤ μ.len
+            · exact minRows_of_q la μ hil (by have : μ.part i = μ.parts.getD i 0 := rfl; omega)
+                (fun hp => by by_contra h'; exact hcon ⟨hp, by omega⟩)
+            · exfalso; apply hcon
+              refine ⟨by omega, ?_⟩
+              rw [part_eq_zero_q μ (i := i - 1) (by omega)]; omega
+          obtain ⟨hpos, hup⟩ := hi0
+          have hg := gap_q la 1 (i - 1) (by omega)
+          rw [show i - 1 + 1 = i by omega] at hg
+          have hv : (i - 1, c + 1) ∈ skewCellsL la μ.parts :=
+            (mem_skew_q _ _ _).mpr ⟨by simp only; omega, by simp only; omega,
+              by simp only [SP.part] at hup ⊢; omega⟩
+          have h1 := ih (2 * (i - 1) + (c + 1)) (by omega) (i - 1) (c + 1) hv rfl
+          have h2 : (π.1 ⟨(i - 1, c + 1), hv⟩).val ≤ (π.1 ⟨(i, c), hu⟩).val :=
+            π.2.1.2 ⟨(i - 1, c + 1), hv⟩ ⟨(i, c), hu⟩ (by simp only; omega) (by simp only)
+          omega
+  intro u; exact key _ u.1.1 u.1.2 u.2 rfl
+
+theorem rpprec_count_q (la μ : SP) (h : μ.Subset la) (k : ℕ) :
+    (rppCount la μ.parts k : ℤ) -
+        (if la.size - μ.size ≤ k then (rppCount la μ.parts (k - (la.size - μ.size)) : ℤ) else 0) =
+      ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1) ^ (A.card - 1) * (rppCount la (addBoxes μ.parts A) k : ℤ) := by
+  classical
+  set S : ℕ → Finset (RP la μ.parts k) := fun i => univ.filter (fun π =>
+    ∀ u : skewCellsL la μ.parts, u.1 = (i, μ.parts.getD i 0) → (π.1 u).val = 0) with hS
+  have hIE := Finset.inclusion_exclusion_card_inf_compl (minRows la μ.parts) S
+  have hL : ((minRows la μ.parts).inf fun i => (S i)ᶜ).card =
+      if la.size - μ.size ≤ k then rppCount la μ.parts (k - (la.size - μ.size)) else 0 := by
+    rw [← shift_card_q la μ.parts k _ (card_skew_q la μ h), Fintype.card_subtype]
+    congr 1; ext π
+    simp only [Finset.mem_inf, mem_compl, hS, mem_filter, mem_univ, true_and]
+    constructor
+    · exact min_zero_q la μ k π
+    · intro hall i hi hz
+      obtain ⟨_, h2, _⟩ := minRows_spec_q la μ.parts hi
+      have hil : i < la.len := by
+        by_contra hc; rw [part_eq_zero_q la (by omega)] at h2; omega
+      have hu : (i, μ.parts.getD i 0) ∈ skewCellsL la μ.parts :=
+        (mem_skew_q _ _ _).mpr ⟨hil, by simp only; omega, le_rfl⟩
+      have h3 := hall ⟨_, hu⟩
+      have h4 := hz ⟨_, hu⟩ rfl
+      omega
+  have hR : ∀ t ∈ (minRows la μ.parts).powerset, t.Nonempty →
+      (t.inf S).card = rppCount la (addBoxes μ.parts t) k := by
+    intro t ht hne
+    rw [mem_powerset] at ht
+    obtain ⟨ν, hν, hνla, _⟩ := addBoxes_sp_q la μ h t ht hne
+    have hD := getD_addBoxes_q μ.parts t (ht.trans (minRows_sub_q la μ.parts))
+    have hsub : skewCellsL la (addBoxes μ.parts t) ⊆ skewCellsL la μ.parts := by
+      intro u hu
+      rw [mem_skew_q] at hu ⊢; rw [hD] at hu
+      exact ⟨hu.1, hu.2.1, by omega⟩
+    rw [← zero_ext_card_q la μ.parts (addBoxes μ.parts t) k hsub ?_, Fintype.card_subtype]
+    · congr 1; ext π
+      simp only [Finset.mem_inf, hS, mem_filter, mem_univ, true_and]
+      constructor
+      · intro hz u hu
+        have hu2 := (mem_skew_q _ _ _).mp u.2
+        rw [mem_skew_q, hD] at hu
+        have hut : u.1.1 ∈ t := by
+          by_contra hc
+          simp only [hc, if_false, add_zero] at hu
+          exact hu ⟨hu2.1, hu2.2.1, hu2.2.2⟩
+        simp only [hut, if_true] at hu
+        refine hz _ hut u (Prod.ext rfl ?_)
+        simp only
+        by_contra hc
+        exact hu ⟨hu2.1, hu2.2.1, by omega⟩
+      · intro hz i hi u hu
+        apply hz u
+        rw [mem_skew_q, hD, hu]
+        simp only [hi, if_true]; omega
+    · intro u v hu hv hrel
+      rw [mem_skew_q] at hu hv ⊢
+      refine ⟨hv.1, hv.2.1, ?_⟩
+      rw [← hν] at hu ⊢
+      rcases hrel with ⟨h1, h2⟩ | ⟨h1, h2⟩
+      · rw [h1, h2]; omega
+      · by_cases hl : u.1 + 1 ≤ ν.len
+        · have := gap_q ν 1 u.1 hl
+          simp only [SP.part] at this; rw [h1]; omega
+        · have := part_eq_zero_q ν (i := u.1 + 1) (by omega)
+          simp only [SP.part] at this; rw [h1, this]; omega
+  rw [← Finset.sum_filter_add_sum_filter_not _ (·.Nonempty)] at hIE
+  have hE : (minRows la μ.parts).powerset.filter (fun t => ¬ t.Nonempty) = {∅} := by
+    ext t
+    simp only [mem_filter, mem_powerset, not_nonempty_iff_eq_empty, mem_singleton]
+    exact ⟨fun h => h.2, fun h => ⟨by rw [h]; exact empty_subset _, h⟩⟩
+  rw [hE, sum_singleton, hL] at hIE
+  simp only [card_empty, pow_zero, one_mul, Finset.inf_empty, Finset.top_eq_univ, card_univ] at hIE
+  have hT : (Fintype.card (RP la μ.parts k) : ℤ) = rppCount la μ.parts k := rfl
+  rw [hT] at hIE
+  have hsum : ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1) ^ (A.card - 1) * (rppCount la (addBoxes μ.parts A) k : ℤ) =
+      - ∑ t ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1 : ℤ) ^ t.card * ((t.inf S).card : ℤ) := by
+    rw [← sum_neg_distrib]
+    refine sum_congr rfl fun t ht => ?_
+    rw [mem_filter] at ht
+    rw [hR t ht.1 ht.2]
+    obtain ⟨m, hm⟩ : ∃ m, t.card = m + 1 := ⟨t.card - 1, by have := ht.2.card_pos; omega⟩
+    rw [hm]; simp [pow_succ]
+  rw [hsum]
+  push_cast at hIE ⊢
+  linarith
+
+theorem lem_rpprec_q (la μ : SP) (h : μ.Subset la) (hs : μ.size < la.size) :
+    (1 - X ^ (la.size - μ.size)) * rppL la μ.parts =
+      ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1) ^ (A.card - 1) * rppL la (addBoxes μ.parts A) := by
+  ext k
+  have hneg : ∀ (m : ℕ) (f : ℚ⟦X⟧), coeff k ((-1) ^ m * f) = (-1) ^ m * coeff k f := by
+    intro m
+    induction m with
+    | zero => intro f; simp
+    | succ m ih => intro f; rw [pow_succ, mul_assoc, ih, neg_one_mul, map_neg, pow_succ]; ring
+  rw [sub_mul, one_mul, map_sub, coeff_X_pow_mul', map_sum]
+  simp only [hneg, coeff_rppL_q]
+  have := congrArg (Int.cast : ℤ → ℚ) (rpprec_count_q la μ h k)
+  push_cast at this
+  exact this
+
+/-- **Lemma (rpprec).** Proof: Naruse–Okada [NO, proof of Thm 5.2] (argument reproduced). -/
+theorem lem_rpprec (la μ : SP) (h : μ.Subset la) (hs : μ.size < la.size) :
+    (1 - X ^ (la.size - μ.size)) * rppL la μ.parts =
+      ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1) ^ (A.card - 1) * rppL la (addBoxes μ.parts A) :=
+  lem_rpprec_q la μ h hs
+
+/-! ## Proof of Theorem (thm:q) and of the corollary -/
 
 /-! ### Uniqueness for the recursion of Lemma (point)(iii) -/
 
