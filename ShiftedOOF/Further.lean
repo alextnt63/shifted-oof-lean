@@ -14,13 +14,131 @@ open Finset Filter Topology
 
 /-! ## Proposition (prop:bounds) -/
 
+theorem part_anti_fu (la : SP) {i j : ℕ} (hij : i ≤ j) : la.part j ≤ la.part i := by
+  rcases Nat.lt_or_ge j la.len with hj | hj
+  · rcases Nat.eq_or_lt_of_le hij with rfl | h
+    · exact le_rfl
+    · exact (SP.part_lt la h hj).le
+  · have : la.part j = 0 := by
+      simp only [SP.part, List.getD_eq_getElem?_getD]
+      rw [List.getElem?_eq_none (by unfold SP.len at hj; omega)]; rfl
+    omega
+
+/-- Iterated `lem_diag_b`: along the main diagonal `T(i,0)` grows by at least one per row. -/
+theorem diag_gap_fu {n : ℕ} (μ : SP) (T : Filling n μ.parts.length (fun i => μ.parts.get i))
+    (hT : IsMSTP T) (h0 : ∀ i : Fin μ.parts.length, 0 < μ.parts.get i) :
+    ∀ d (i j : Fin μ.parts.length), i.val + d = j.val →
+      (T ⟨i, ⟨0, h0 i⟩⟩).1.val + d ≤ (T ⟨j, ⟨0, h0 j⟩⟩).1.val := by
+  intro d
+  induction d with
+  | zero => intro i j h; rw [show i = j from Fin.ext (by omega)]; simp
+  | succ d ih =>
+    intro i j h
+    have hk : i.val + d < μ.parts.length := by omega
+    have h1 := ih i ⟨i.val + d, hk⟩ rfl
+    have h2 := lem_diag_b μ T hT ⟨i.val + d, hk⟩ j (by simp; omega) 0 (h0 _) (h0 j)
+    simp only [Filling.absv] at h2
+    omega
+
+theorem bounds_upper_fu (la μ : SP) (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (hT : T ∈ SP.SOOTL la μ.parts) (hpos : ∀ u, 1 ≤ factor la.toStrictPart.lam T u) :
+    ∏ u, factor la.toStrictPart.lam T u ≤
+      (∏ i ∈ range μ.len, (la.part i : ℚ)) *
+        ∏ u ∈ (SP.cells μ).filter (fun u => 0 < u.2), ((la.part 0 : ℚ) + u.2) := by
+  classical
+  have hM : IsMSTP T := by
+    have := Finset.mem_of_mem_filter _ hT
+    simpa [MSTP] using this
+  have h0 : ∀ i : Fin μ.parts.length, 0 < μ.parts.get i := fun i => μ.pos _ (List.get_mem _ _)
+  have hnn : ∀ u, 0 ≤ factor la.toStrictPart.lam T u := fun u => zero_le_one.trans (hpos u)
+  have hlam : ∀ r, (la.toStrictPart.lam r : ℚ) ≤ la.part 0 := by
+    intro r; simp only [SP.toStrictPart]; exact_mod_cast part_anti_fu la (Nat.zero_le _)
+  rw [← Finset.prod_filter_mul_prod_filter_not univ (fun u : Cell _ _ => content u = 0)]
+  apply mul_le_mul _ _ (prod_nonneg fun u _ => hnn u)
+    (prod_nonneg fun i _ => by positivity)
+  · -- diagonal cells
+    have hdiag : ∏ i : Fin μ.parts.length, factor la.toStrictPart.lam T ⟨i, ⟨0, h0 i⟩⟩ =
+        ∏ u ∈ univ.filter (fun u : Cell μ.parts.length (fun i => μ.parts.get i) =>
+        content u = 0), factor la.toStrictPart.lam T u := by
+      apply Finset.prod_bij (fun i _ => (⟨i, ⟨0, h0 i⟩⟩ : Cell _ _))
+      · intro i _; exact Finset.mem_filter.2 ⟨Finset.mem_univ _, rfl⟩
+      · intro i _ j _ h; exact (Sigma.mk.inj_iff.1 h).1
+      · rintro ⟨i, ⟨t, ht⟩⟩ hu
+        have hu' : t = 0 := (Finset.mem_filter.1 hu).2
+        subst hu'
+        exact ⟨i, mem_univ _, rfl⟩
+      · intro i _; rfl
+    have hlen : μ.len = μ.parts.length := rfl
+    rw [← hdiag, ← Finset.prod_range_reflect (fun i => (la.part i : ℚ)) μ.len,
+      ← Fin.prod_univ_eq_prod_range (fun i => (la.part (μ.len - 1 - i) : ℚ)) μ.len]
+    apply Finset.prod_le_prod₀ (fun i _ => hnn _)
+    intro i _
+    -- the diagonal factor is `λ_{r}` with `r - 1 ≥ ℓ - 1 - i`
+    have hfac : factor la.toStrictPart.lam T ⟨i, ⟨0, h0 i⟩⟩ =
+        (la.part (la.len - (T ⟨i, ⟨0, h0 i⟩⟩).1.val - 1) : ℚ) := by
+      simp [factor, content, SP.toStrictPart, Filling.r]
+    rw [hfac]
+    have hl : 0 < μ.parts.length := by have := i.isLt; omega
+    have g1 := diag_gap_fu μ T hM h0 (μ.parts.length - 1 - i.val) i
+      ⟨μ.parts.length - 1, by omega⟩ (by simp; omega)
+    have g2 := (T ⟨⟨μ.parts.length - 1, by omega⟩, ⟨0, h0 _⟩⟩).1.isLt
+    exact_mod_cast part_anti_fu la (by omega)
+  · -- off-diagonal cells
+    have hoff : ∏ u ∈ univ.filter (fun u : Cell μ.parts.length (fun i => μ.parts.get i) =>
+          ¬ content u = 0), ((la.part 0 : ℚ) + content u) =
+        ∏ u ∈ (SP.cells μ).filter (fun u => 0 < u.2), ((la.part 0 : ℚ) + u.2) := by
+      apply Finset.prod_bij (fun u _ => (u.1.val, u.2.val))
+      · rintro ⟨i, t⟩ hu
+        have hu' : ¬ t.val = 0 := (Finset.mem_filter.1 hu).2
+        have ht : t.val < μ.parts.get i := t.isLt
+        have hp : μ.part i.val = μ.parts.get i := getD_eq_get' _ _ i.isLt
+        have hp0 := part_anti_fu μ (Nat.zero_le i.val)
+        simp only [SP.cells, mem_filter, mem_product, mem_range, SP.len]
+        refine ⟨⟨⟨i.isLt, by omega⟩, by omega⟩, by omega⟩
+      · rintro ⟨i, t⟩ _ ⟨j, s⟩ _ h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨h1, h2⟩ := h
+        have : i = j := Fin.ext h1
+        subst this
+        have : t = s := Fin.ext h2
+        subst this; rfl
+      · rintro ⟨a, b⟩ hab
+        simp only [SP.cells, mem_filter, mem_product, mem_range, SP.len] at hab
+        obtain ⟨⟨⟨ha, -⟩, hb⟩, hb0⟩ := hab
+        have hp : μ.part a = μ.parts.get ⟨a, ha⟩ := getD_eq_get' _ _ ha
+        refine ⟨⟨⟨a, ha⟩, ⟨b, by show b < μ.parts.get ⟨a, ha⟩; rw [← hp]; exact hb⟩⟩, ?_, rfl⟩
+        exact Finset.mem_filter.2 ⟨Finset.mem_univ _, Nat.pos_iff_ne_zero.1 hb0⟩
+      · intro u _; rfl
+    rw [← hoff]
+    refine Finset.prod_le_prod₀ (fun u _ => hnn u) (fun u _ => ?_)
+    have := hlam (T.r u)
+    unfold factor
+    split_ifs <;> push_cast <;> linarith [(by positivity : (0 : ℚ) ≤ content u)]
+
+
 /-- **Proposition (prop:bounds)(a).** Universal two-sided bounds. -/
 theorem prop_bounds_a (la μ : SP) (h : μ.Subset la) :
     (SP.g la SP.empty : ℚ) / la.size.descFactorial μ.size * SP.sootCard la μ ≤ SP.g la μ ∧
       (SP.g la μ : ℚ) ≤ (SP.g la SP.empty : ℚ) / la.size.descFactorial μ.size * SP.sootCard la μ *
         (∏ i ∈ range μ.len, (la.part i : ℚ)) *
         ∏ u ∈ (SP.cells μ).filter (fun u => 0 < u.2), ((la.part 0 : ℚ) + u.2) := by
-  sorry
+  obtain ⟨hA, hpos⟩ := theorem_A_full la μ h
+  have hK : (0 : ℚ) ≤ (SP.g la SP.empty : ℚ) / la.size.descFactorial μ.size := by positivity
+  have hcard : (SP.sootCard la μ : ℚ) = ∑ _T ∈ SP.SOOTL la μ.parts, (1 : ℚ) := by
+    simp [SP.sootCard]
+  constructor
+  · rw [hA, hcard]
+    apply mul_le_mul_of_nonneg_left _ hK
+    apply Finset.sum_le_sum
+    intro T hT
+    calc (1 : ℚ) = ∏ _u : Cell μ.parts.length (fun i => μ.parts.get i), (1 : ℚ) := by simp
+      _ ≤ _ := Finset.prod_le_prod₀ (fun _ _ => zero_le_one) (fun u _ => hpos T hT u)
+  · rw [hA, mul_assoc, mul_assoc, hcard, Finset.sum_mul]
+    apply mul_le_mul_of_nonneg_left _ hK
+    apply Finset.sum_le_sum
+    intro T hT
+    rw [one_mul]
+    exact bounds_upper_fu la μ T hT (hpos T hT)
 
 /-- **Proposition (prop:bounds)(b).** Staircase asymptotics. -/
 theorem prop_bounds_b (μ : SP) (hμ : 0 < μ.len) :
@@ -139,3 +257,5 @@ theorem prop_typeD (la μ : SP) (h : μ.Subset la) (hμ : 0 < μ.len) :
   sorry
 
 end ShiftedOOF
+
+#print axioms ShiftedOOF.prop_bounds_a
