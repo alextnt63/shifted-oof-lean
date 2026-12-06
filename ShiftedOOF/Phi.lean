@@ -2831,6 +2831,110 @@ theorem thm_EBSOOT (la μ : SP) (h : μ.Subset la) :
 
 /-! ## The cases of equality -/
 
+/-- `wt(Φ(S))_k = wt(S)_{n+1-k}` for any list tableau `S` (from `lem_trunc` (a)). -/
+theorem weight_PhiRows_eb (n : ℕ) (S : OTab) (k : ℕ) (hk1 : 1 ≤ k) (hk2 : k ≤ n) :
+    wtL (absRows (PhiRows n S)) k = wtL S (n + 1 - k) := by
+  unfold PhiRows
+  rw [(lem_trunc (revComp n (readingWord S)) 0).1 k]
+  unfold revComp readingWord wtL
+  rw [List.count_reverse, List.count_eq_countP, List.countP_map, ← List.sum_reverse,
+    ← List.map_reverse, ← List.count_flatten, List.count_eq_countP]
+  apply List.countP_congr
+  intro x _
+  simp only [Function.comp, beq_iff_eq]
+  constructor <;> intro hx <;> omega
+
+/-- The absolute values of a list tableau, read off its filling. -/
+theorem absRows_toFilling_eb (n : ℕ) (hn : 0 < n) (l : List ℕ) (T : STab) (h1 : shapeOf T = l)
+    (e1 : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) :
+    absRows T = List.ofFn fun i : Fin l.length => List.ofFn fun t : Fin (l.get i) =>
+      (toFilling n hn l T).absv ⟨i, t⟩ := by
+  have hl1 : T.length = l.length := by rw [← h1]; simp [shapeOf]
+  apply List.ext_getElem (by simp [absRows, hl1])
+  intro i hi1 hi2
+  have hi : i < T.length := by simpa [absRows] using hi1
+  have hr1 : T[i].length = l[i]'(by omega) := by
+    have : (shapeOf T)[i]'(by simp [shapeOf]; omega) = l[i]'(by omega) := by simp [h1]
+    simpa [shapeOf] using this
+  simp only [absRows, List.getElem_map, List.getElem_ofFn]
+  apply List.ext_getElem (by simp [hr1])
+  intro t ht1 ht2
+  have ht : t < T[i].length := by simpa using ht1
+  simp only [List.getElem_map, List.getElem_ofFn, Filling.absv, toFilling]
+  rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ ht]
+  have b1 := e1 _ (List.getElem_mem hi) _ (List.getElem_mem ht)
+  rw [Nat.mod_eq_of_lt (by omega)]
+  omega
+
+/-- Number of cells of the filling with `|T| = k`. -/
+theorem card_toFilling_eb (n : ℕ) (hn : 0 < n) (l : List ℕ) (T : STab) (h1 : shapeOf T = l)
+    (e1 : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) (k : ℕ) :
+    (univ.filter fun u : Cell l.length (fun i => l.get i) =>
+      (toFilling n hn l T).absv u = k).card = wtL (absRows T) k := by
+  rw [absRows_toFilling_eb n hn l T h1 e1, card_filter, Fintype.sum_sigma]
+  simp only [wtL, List.map_ofFn, List.sum_ofFn, Function.comp, count_ofFn]
+
+open Classical in
+/-- **Lemma (lem:weightclass)**, second part, with the weight condition on `S` restricted to the
+  letters `1..n` (the form used in `thm_strict`). -/
+theorem weightclass_strict_eb (la μ : SP) (h : μ.Subset la)
+    (ha : ∃ a : ℕ → ℕ,
+      ((EB la μ).filter fun F => ∀ k, 1 ≤ k → k ≤ la.len → wtL (arrayRows F) k = a k).card <
+      ((SP.SOOTL la μ.parts).filter fun (T : Filling la.len μ.parts.length
+          (fun i => μ.parts.get i)) =>
+        ∀ k, 1 ≤ k → k ≤ la.len →
+          ((univ.filter fun u => T.absv u = k).card = a (la.len + 1 - k))).card) :
+    (EB la μ).card < SP.sootCard la μ := by
+  obtain ⟨a, ha⟩ := ha
+  obtain ⟨hmem, hinj⟩ := thm_EBSOOT_phi la μ h
+  rcases Finset.eq_empty_or_nonempty (EB la μ) with he | ⟨F0, hF0⟩
+  · rw [he] at ha ⊢
+    simp only [Finset.filter_empty, Finset.card_empty] at ha ⊢
+    obtain ⟨T, hT⟩ := Finset.card_pos.mp ha
+    simp only [Finset.mem_filter] at hT
+    exact Finset.card_pos.mpr ⟨T, hT.1⟩
+  obtain ⟨hn, -, -, -⟩ := hmem F0 hF0
+  by_contra hcon
+  have hmaps : ∀ F ∈ EB la μ, toFilling la.len hn μ.parts (Phi F) ∈ SP.SOOTL la μ.parts := by
+    intro F hF
+    obtain ⟨_, -, -, hT⟩ := hmem F hF
+    exact hT
+  have hinj' : Set.InjOn (fun F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len =>
+      toFilling la.len hn μ.parts (Phi F)) ↑(EB la μ) := by
+    intro F1 hF1 F2 hF2 hEq
+    obtain ⟨_, s1, b1, -⟩ := hmem F1 hF1
+    obtain ⟨_, s2, b2, -⟩ := hmem F2 hF2
+    exact hinj hF1 hF2 (toFilling_inj_eb la.len hn μ.parts _ _ s1 s2 b1 b2 hEq)
+  have himg : (EB la μ).image (fun F => toFilling la.len hn μ.parts (Phi F)) =
+      SP.SOOTL la μ.parts := by
+    apply Finset.eq_of_subset_of_card_le
+    · intro T hT
+      obtain ⟨F, hF, rfl⟩ := Finset.mem_image.mp hT
+      exact hmaps F hF
+    · rw [Finset.card_image_of_injOn hinj']
+      unfold SP.sootCard at hcon; omega
+  have hsub : ((SP.SOOTL la μ.parts).filter fun (T : Filling la.len μ.parts.length
+        (fun i => μ.parts.get i)) => ∀ k, 1 ≤ k → k ≤ la.len →
+          ((univ.filter fun u => T.absv u = k).card = a (la.len + 1 - k))) ⊆
+      ((EB la μ).filter fun F => ∀ k, 1 ≤ k → k ≤ la.len → wtL (arrayRows F) k = a k).image
+        (fun F => toFilling la.len hn μ.parts (Phi F)) := by
+    intro T hT
+    simp only [Finset.mem_filter] at hT
+    obtain ⟨hT1, hT2⟩ := hT
+    rw [← himg] at hT1
+    obtain ⟨F, hF, rfl⟩ := Finset.mem_image.mp hT1
+    simp only [Finset.mem_image, Finset.mem_filter]
+    refine ⟨F, ⟨hF, fun k hk1 hk2 => ?_⟩, rfl⟩
+    obtain ⟨_, s1, b1, -⟩ := hmem F hF
+    have h3 := hT2 (la.len + 1 - k) (by omega) (by omega)
+    rw [card_toFilling_eb la.len hn μ.parts _ s1 b1] at h3
+    have h4 := weight_PhiRows_eb la.len (arrayRows F) (la.len + 1 - k) (by omega) (by omega)
+    rw [show la.len + 1 - (la.len + 1 - k) = k by omega] at h3 h4
+    unfold Phi at h3
+    omega
+  have := (Finset.card_le_card hsub).trans Finset.card_image_le
+  omega
+
 open Classical in
 /-- **Lemma (lem:weightclass).** `wt(Φ(S))_k = wt(S)_{n+1-k}`; hence a strictly smaller weight
   class forces `|E^B| < |SOOT|`. -/
@@ -2843,6 +2947,11 @@ theorem lem_weightclass (la μ : SP) (h : μ.Subset la) :
           ∀ k, 1 ≤ k → k ≤ la.len →
             ((univ.filter fun u => T.absv u = k).card = a (la.len + 1 - k))).card) →
       (EB la μ).card < SP.sootCard la μ) := by
+  refine ⟨fun F _ k hk1 hk2 => weight_PhiRows_eb la.len (arrayRows F) k hk1 hk2, ?_⟩
+  -- This second part is false as stated: the filter on `E^B` asks `wtL (arrayRows F) k = a k`
+  -- for *all* `k`, including `k = 0` and `k > n`, where the weight is always `0`. With
+  -- `λ = μ = (1)`, `a 0 = a 1 = 1` the hypothesis holds (`0 < 1`) but `|E^B| = |SOOT| = 1`.
+  -- The corrected statement (condition only for `1 ≤ k ≤ n`) is `weightclass_strict_eb`.
   sorry
 
 /-- **Lemma (lem:ground).** Cells of `T_0 = Φ(S_0)` with `|T_0| ≤ n+1-p` form the shifted diagram
