@@ -1531,10 +1531,11 @@ noncomputable def Xmat (la μ : SP) :
     else if s.val = la.len then -1 else 0
 
 open Classical in
-/-- Minor-summation form of Corollary 17. Not proved: it needs `cor_tworow` (`T = Xᵀ J X`) and the
-  Ishikawa–Wakayama minor summation formula `Pf(Xᵀ J X) = ∑_S Pf(J_S) det X_S` (cited, not in
-  Mathlib). -/
-theorem cor_closed_minor_fu (la μ : SP) (h : μ.Subset la) :
+/-- 📚 **Cited (Ishikawa–Wakayama).** Minor-summation form of Corollary 17, kept as `sorry`.
+  It is the Ishikawa–Wakayama minor summation formula `Pf(Xᵀ J X) = ∑_S Pf(J_S) det X_S` (not in
+  Mathlib) applied to `T = Xᵀ J X`, which follows from `cor_tworow`. Neither the formula nor this
+  application step is formalized here. -/
+theorem cor_closed_minor_IW_cited (la μ : SP) (h : μ.Subset la) :
     (SP.sootCard la μ : ℤ) = (-1) ^ ((padEven μ.parts).length / 2) *
         ∑ S : {S : Finset (Fin (la.len + 1)) //
             S.card = (padEven μ.parts).length ∧ IsDomino S},
@@ -1543,14 +1544,15 @@ theorem cor_closed_minor_fu (la μ : SP) (h : μ.Subset la) :
 
 open Classical in
 /-- **Corollary 17 (cor:closed).** Pfaffian form and minor-summation form. The Pfaffian form is
-  `cor_pf` (Theorem (Pfaffian)); the minor-summation form is `cor_closed_minor_fu`. -/
+  `cor_pf` (Theorem (Pfaffian)); the minor-summation form is `cor_closed_minor_IW_cited`, which
+  rests on the cited Ishikawa–Wakayama formula. -/
 theorem cor_closed (la μ : SP) (h : μ.Subset la) :
     (SP.sootCard la μ : ℤ) = pfParts (fun a b => (SP.T la a b : ℤ)) μ.parts ∧
       (SP.sootCard la μ : ℤ) = (-1) ^ ((padEven μ.parts).length / 2) *
         ∑ S : {S : Finset (Fin (la.len + 1)) //
             S.card = (padEven μ.parts).length ∧ IsDomino S},
           ((Xmat la μ).submatrix (S.1.orderEmbOfFin S.2.1) id).det :=
-  ⟨cor_pf la μ h, cor_closed_minor_fu la μ h⟩
+  ⟨cor_pf la μ h, cor_closed_minor_IW_cited la μ h⟩
 
 end ShiftedOOF
 

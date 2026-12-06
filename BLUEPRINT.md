@@ -61,7 +61,9 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Lemma (firstrow) | `lem_firstrow` | ClosedFormula | ✅ | `flag_remark`, `col_up`, `lt_part_iff_le_f` |
 | Thm (onerow) | `thm_onerow` | ClosedFormula | ✅ | `OneRow.main_rec` (generating series), Cramer's rule |
 | Cor. (onerow) | `cor_onerow` | ClosedFormula | ✅ | `thm_onerow`, `lem_firstrow`, `OneRow.soot_row_card` |
-| Cor. tworow, closed | `cor_tworow`, `cor_closed` | ClosedFormula | ⬜ | Stembridge, Ishikawa–Wakayama 📚 |
+| Cor. (tworow) | `cor_tworow` | ClosedFormula | ✅ | `W_explicit` |
+| Cor. (closed) | `cor_closed` | ClosedFormula | 🔗 | `cor_pf` (Pfaffian form, ✅); `cor_closed_minor_IW_cited` (minor form) |
+| Ishikawa–Wakayama minor summation, applied to `T = Xᵀ J X` | `cor_closed_minor_IW_cited` | ClosedFormula | 📚 | `cor_tworow`; the application step is not formalized either |
 | Prop. (schroder) (a)(b) | `prop_schroder_a/b` | Staircase | ⬜ | `lem_firstrow` |
 | Prop. (schroder) (c), reflection | `prop_schroder_c` | Staircase | ✅ | `Mult_pascal`, `Gpaths` (first-step recursion) |
 | **Thm (stpoly)**, binomial form | `thm_stpoly_binom` | Staircase | ✅ | `soot_all_cells`, `stair_fiber_card` (relabelling bijection) |
