@@ -2784,10 +2784,50 @@ theorem thm_EBSOOT_phi (la μ : SP) (h : μ.Subset la) :
     (∀ F ∈ EB la μ, InSOOT la μ.parts (Phi F)) ∧ Set.InjOn (Phi (la := la) (μ := μ)) ↑(EB la μ) := by
   sorry
 
+/-- Entries of a list tableau of shape `l` are recovered from its filling. -/
+theorem toFilling_inj_eb (n : ℕ) (hn : 0 < n) (l : List ℕ) (T1 T2 : STab)
+    (h1 : shapeOf T1 = l) (h2 : shapeOf T2 = l)
+    (e1 : ∀ row ∈ T1, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) (e2 : ∀ row ∈ T2, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (h : toFilling n hn l T1 = toFilling n hn l T2) : T1 = T2 := by
+  have hl1 : T1.length = l.length := by rw [← h1]; simp [shapeOf]
+  have hl2 : T2.length = l.length := by rw [← h2]; simp [shapeOf]
+  apply List.ext_getElem (by omega)
+  intro i hi1 hi2
+  have hr1 : T1[i].length = l[i]'(by omega) := by
+    have : (shapeOf T1)[i]'(by simp [shapeOf]; omega) = l[i]'(by omega) := by simp [h1]
+    simpa [shapeOf] using this
+  have hr2 : T2[i].length = l[i]'(by omega) := by
+    have : (shapeOf T2)[i]'(by simp [shapeOf]; omega) = l[i]'(by omega) := by simp [h2]
+    simpa [shapeOf] using this
+  apply List.ext_getElem (by omega)
+  intro t ht1 ht2
+  have hc := congrFun h ⟨⟨i, by omega⟩, ⟨t, by simp only [List.get_eq_getElem]; omega⟩⟩
+  simp only [toFilling, Prod.mk.injEq, Fin.mk.injEq] at hc
+  rw [List.getD_eq_getElem _ _ hi1, List.getD_eq_getElem _ _ hi2,
+    List.getD_eq_getElem _ _ ht1, List.getD_eq_getElem _ _ ht2] at hc
+  have b1 := e1 _ (List.getElem_mem hi1) _ (List.getElem_mem ht1)
+  have b2 := e2 _ (List.getElem_mem hi2) _ (List.getElem_mem ht2)
+  obtain ⟨hc1, hc2⟩ := hc
+  rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hc1
+  exact Prod.ext (by omega) hc2
+
 /-- **Theorem 23**, counting part `|E^D| ≤ |E^B| ≤ |SOOT|`. -/
 theorem thm_EBSOOT (la μ : SP) (h : μ.Subset la) :
     (ED la μ).card ≤ (EB la μ).card ∧ (EB la μ).card ≤ SP.sootCard la μ := by
-  sorry
+  refine ⟨prop_EDEB la μ, ?_⟩
+  obtain ⟨hmem, hinj⟩ := thm_EBSOOT_phi la μ h
+  rcases Finset.eq_empty_or_nonempty (EB la μ) with he | ⟨F0, hF0⟩
+  · rw [he]; simp
+  · obtain ⟨hn, -, -, -⟩ := hmem F0 hF0
+    unfold SP.sootCard
+    apply Finset.card_le_card_of_injOn (fun F => toFilling la.len hn μ.parts (Phi F))
+    · intro F hF
+      obtain ⟨_, -, -, hT⟩ := hmem F hF
+      exact hT
+    · intro F1 hF1 F2 hF2 hEq
+      obtain ⟨_, s1, b1, -⟩ := hmem F1 hF1
+      obtain ⟨_, s2, b2, -⟩ := hmem F2 hF2
+      exact hinj hF1 hF2 (toFilling_inj_eb la.len hn μ.parts _ _ s1 s2 b1 b2 hEq)
 
 /-! ## The cases of equality -/
 
