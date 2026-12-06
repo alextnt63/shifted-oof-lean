@@ -594,6 +594,1275 @@ theorem lem_Q (μ : SP) (w : List ℕ) (hw : w.Perm (List.range' 1 μ.size)) (hC
     Qmix w = superstandard μ.parts := by
   sorry
 
+/-! ### Helpers for `lem_trunc`: mixed insertion, one step at a time -/
+
+/-- Outcome of one step of `mixedInsertAux`. -/
+inductive StepR_eb
+  | done (P : STab) (r : ℕ)
+  | cont (P : STab) (v : ML) (m : Mode) (idx : ℕ)
+
+/-- One step of `mixedInsertAux`. -/
+def step_eb (P : STab) (val : ML) : Mode → ℕ → StepR_eb
+  | .row, i =>
+    if P.length ≤ i then .done (P ++ [[val]]) i else
+    let row := P.getD i []
+    match row.findIdx? (fun y => decide (val.1 < y.1)) with
+    | none => .done (P.set i (row ++ [val])) i
+    | some pos =>
+      let y := row.getD pos (0, false)
+      let P' := P.set i (row.set pos val)
+      if !y.2 && pos == 0 then .cont P' (y.1, true) .col (i + 1)
+      else if !y.2 then .cont P' y .row (i + 1)
+      else .cont P' y .col (i + pos + 1)
+  | .col, c =>
+    let rs := colRows P c
+    match (rs.filter fun r => decide (val.1 < (getE P r c).1)).head? with
+    | none =>
+      let rNew := match rs.getLast? with
+        | some r => r + 1
+        | none => 0
+      .done (appendAt P rNew val) rNew
+    | some r =>
+      let z := getE P r c
+      let P' := P.set r ((P.getD r []).set (c - r) val)
+      if z.2 then .cont P' z .col (c + 1)
+      else .cont P' z .row (r + 1)
+
+def runR_eb (f : ℕ) : StepR_eb → STab × ℕ
+  | .done P r => (P, r)
+  | .cont P v m i => mixedInsertAux f P v m i
+
+theorem mixedInsertAux_succ_eb (f : ℕ) (P : STab) (val : ML) (m : Mode) (i : ℕ) :
+    mixedInsertAux (f + 1) P val m i = runR_eb f (step_eb P val m i) := by
+  cases m with
+  | row =>
+    simp only [mixedInsertAux, step_eb]
+    by_cases h : P.length ≤ i
+    · simp [h, runR_eb]
+    · rw [if_neg h, if_neg h]
+      cases hf : (P.getD i []).findIdx? (fun y => decide (val.1 < y.1)) with
+      | none => rfl
+      | some pos => simp only; split_ifs <;> rfl
+  | col =>
+    simp only [mixedInsertAux, step_eb]
+    cases hf : (List.filter (fun r => decide (val.1 < (getE P r i).1)) (colRows P i)).head? with
+    | none => rfl
+    | some r => simp only; split_ifs <;> rfl
+
+/-! ## Content -/
+
+/-- Absolute values of the entries, row by row. -/
+def ents_eb (P : STab) : List ℕ := (P.map fun r => r.map (·.1)).flatten
+
+theorem ents_append_eb (P Q : STab) : ents_eb (P ++ Q) = ents_eb P ++ ents_eb Q := by
+  simp [ents_eb]
+
+theorem ents_set_eb (P : STab) (i : ℕ) (r : List ML) (hi : i < P.length) :
+    (ents_eb (P.set i r) ++ (P.getD i []).map (·.1)).Perm (ents_eb P ++ r.map (·.1)) := by
+  have e1 : P = P.take i ++ (P.getD i []) :: P.drop (i + 1) := by
+    rw [List.getD_eq_getElem _ _ hi]; simp
+  have e2 : P.set i r = P.take i ++ r :: P.drop (i + 1) := by
+    rw [List.set_eq_take_append_cons_drop, ite_cond_eq_true _ _ (eq_true hi)]
+  rw [e2]
+  conv_rhs => rw [e1]
+  rw [List.perm_iff_count]; intro a
+  simp only [ents_eb, List.map_append, List.map_cons, List.flatten_append, List.flatten_cons,
+    List.count_append]
+  omega
+
+theorem row_set_perm_eb (row : List ML) (pos : ℕ) (v : ML) (hp : pos < row.length) :
+    ((row.set pos v).map (·.1) ++ [(row.getD pos (0, false)).1]).Perm
+      (row.map (·.1) ++ [v.1]) := by
+  have e1 : row = row.take pos ++ (row.getD pos (0, false)) :: row.drop (pos + 1) := by
+    rw [List.getD_eq_getElem _ _ hp]; simp
+  have e2 : row.set pos v = row.take pos ++ v :: row.drop (pos + 1) := by
+    rw [List.set_eq_take_append_cons_drop, ite_cond_eq_true _ _ (eq_true hp)]
+  rw [e2]
+  conv_rhs => rw [e1]
+  rw [List.perm_iff_count]; intro a
+  simp only [List.map_append, List.map_cons, List.count_append, List.count_cons, List.map_nil,
+    List.count_nil]
+  omega
+
+
+theorem findIdx_some_eb {row : List ML} {p : ML → Bool} {pos : ℕ}
+    (h : row.findIdx? p = some pos) :
+    pos < row.length ∧ p (row.getD pos (0, false)) = true ∧
+      ∀ j < pos, p (row.getD j (0, false)) = false := by
+  obtain ⟨hl, hp, hj⟩ := List.findIdx?_eq_some_iff_getElem.mp h
+  refine ⟨hl, by rw [List.getD_eq_getElem _ _ hl]; exact hp, fun j hjp => ?_⟩
+  rw [List.getD_eq_getElem _ _ (by omega)]
+  simpa using hj j hjp
+
+theorem findIdx_none_eb {row : List ML} {p : ML → Bool} (h : row.findIdx? p = none) :
+    ∀ x ∈ row, p x = false := List.findIdx?_eq_none_iff.mp h
+
+theorem getD_mem_eb {α : Type*} (l : List α) (d : α) (t : ℕ) (h : t < l.length) :
+    l.getD t d ∈ l := by
+  rw [List.getD_eq_getElem _ _ h]; exact List.getElem_mem h
+
+theorem mem_ents_eb {P : STab} {i : ℕ} {e : ML} (hi : i < P.length) (he : e ∈ P.getD i []) :
+    e.1 ∈ ents_eb P := by
+  simp only [ents_eb, List.mem_flatten, List.mem_map]
+  exact ⟨_, ⟨P.getD i [], getD_mem_eb _ _ _ hi, rfl⟩, List.mem_map_of_mem (f := fun x : ML => x.1) he⟩
+
+theorem ents_appendAt_eb (P : STab) (r : ℕ) (v : ML) :
+    (ents_eb (appendAt P r v)).Perm (ents_eb P ++ [v.1]) := by
+  unfold appendAt
+  split_ifs with h
+  · have := ents_set_eb P r (P.getD r [] ++ [v]) h
+    rw [List.perm_iff_count] at this ⊢
+    intro a; have := this a
+    simp only [List.map_append, List.count_append, List.map_cons, List.map_nil] at this ⊢
+    omega
+  · rw [ents_append_eb]; simp [ents_eb]
+
+theorem mem_colRows_eb {P : STab} {c r : ℕ} (h : r ∈ colRows P c) :
+    r < P.length ∧ r ≤ c ∧ c < r + (P.getD r []).length := by
+  simp only [colRows, List.mem_filter, List.mem_range, decide_eq_true_eq] at h
+  exact ⟨h.1, h.2.1, h.2.2⟩
+
+theorem head_filter_some_eb {l : List ℕ} {p : ℕ → Bool} {r : ℕ} (h : (l.filter p).head? = some r) :
+    r ∈ l ∧ p r = true := by
+  have hm : r ∈ l.filter p := List.mem_of_mem_head? h
+  simpa using hm
+
+/-- Content bookkeeping for one step. -/
+theorem step_content_eb (P : STab) (val : ML) (m : Mode) (i : ℕ) :
+    (∀ P' r, step_eb P val m i = .done P' r → (ents_eb P').Perm (ents_eb P ++ [val.1])) ∧
+    (∀ P' v m' i', step_eb P val m i = .cont P' v m' i' →
+      (ents_eb P' ++ [v.1]).Perm (ents_eb P ++ [val.1]) ∧ val.1 < v.1 ∧ v.1 ∈ ents_eb P) := by
+  cases m with
+  | row =>
+    simp only [step_eb]
+    by_cases h : P.length ≤ i
+    · simp only [h, if_true]
+      refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => by cases hc⟩
+      cases hd; rw [ents_append_eb]; simp [ents_eb]
+    · simp only [h, if_false]
+      have hi : i < P.length := by omega
+      cases hf : (P.getD i []).findIdx? (fun y => decide (val.1 < y.1)) with
+      | none =>
+        refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => by cases hc⟩
+        cases hd
+        have := ents_set_eb P i (P.getD i [] ++ [val]) hi
+        rw [List.perm_iff_count] at this ⊢
+        intro a; have := this a
+        simp only [List.map_append, List.count_append, List.map_cons, List.map_nil] at this ⊢
+        omega
+      | some pos =>
+        obtain ⟨hpl, hpv, -⟩ := findIdx_some_eb hf
+        simp only [decide_eq_true_eq] at hpv
+        have hmem := mem_ents_eb hi (getD_mem_eb _ (0, false) pos hpl)
+        have key : (ents_eb (P.set i ((P.getD i []).set pos val)) ++
+            [((P.getD i []).getD pos (0, false)).1]).Perm (ents_eb P ++ [val.1]) := by
+          have h1 := ents_set_eb P i ((P.getD i []).set pos val) hi
+          have h2 := row_set_perm_eb (P.getD i []) pos val hpl
+          rw [List.perm_iff_count] at h1 h2 ⊢
+          intro a; have h1 := h1 a; have h2 := h2 a
+          simp only [List.count_append] at h1 h2 ⊢
+          omega
+        refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => ?_⟩
+        · simp only at hd; split_ifs at hd
+        · simp only at hc
+          split_ifs at hc <;> cases hc <;> exact ⟨key, hpv, hmem⟩
+  | col =>
+    simp only [step_eb]
+    cases hf : (List.filter (fun r => decide (val.1 < (getE P r i).1)) (colRows P i)).head? with
+    | none =>
+      refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => by cases hc⟩
+      cases hd; exact ents_appendAt_eb _ _ _
+    | some r =>
+      obtain ⟨hr, hz⟩ := head_filter_some_eb hf
+      simp only [decide_eq_true_eq] at hz
+      obtain ⟨hrl, hrc, hcl⟩ := mem_colRows_eb hr
+      have hpl : i - r < (P.getD r []).length := by omega
+      have hmem := mem_ents_eb hrl (getD_mem_eb _ (0, false) (i - r) hpl)
+      have key : (ents_eb (P.set r ((P.getD r []).set (i - r) val)) ++
+          [(getE P r i).1]).Perm (ents_eb P ++ [val.1]) := by
+        have h1 := ents_set_eb P r ((P.getD r []).set (i - r) val) hrl
+        have h2 := row_set_perm_eb (P.getD r []) (i - r) val hpl
+        rw [List.perm_iff_count] at h1 h2 ⊢
+        intro a; have h1 := h1 a; have h2 := h2 a
+        simp only [List.count_append, getE] at h1 h2 ⊢
+        omega
+      refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => ?_⟩
+      · simp only at hd; split_ifs at hd
+      · simp only at hc
+        split_ifs at hc <;> cases hc <;> exact ⟨key, hz, hmem⟩
+
+/-- With enough fuel, mixed insertion adds exactly the letter `val` to the content. -/
+theorem run_content_eb (B : ℕ) : ∀ (f : ℕ) (P : STab) (val : ML) (m : Mode) (i : ℕ),
+    (∀ e ∈ ents_eb P, e ≤ B) → val.1 ≤ B → B - val.1 < f →
+    (ents_eb (mixedInsertAux f P val m i).1).Perm (ents_eb P ++ [val.1]) := by
+  intro f
+  induction f with
+  | zero => intro P val m i _ _ h; omega
+  | succ f ih =>
+    intro P val m i hB hv hf
+    rw [mixedInsertAux_succ_eb]
+    obtain ⟨hd, hc⟩ := step_content_eb P val m i
+    cases hs : step_eb P val m i with
+    | done P' r => exact hd P' r hs
+    | cont P' v m' i' =>
+      obtain ⟨hp, hlt, hmem⟩ := hc P' v m' i' hs
+      have hvB := hB _ hmem
+      have hB' : ∀ e ∈ ents_eb P', e ≤ B := by
+        intro e he
+        have : e ∈ ents_eb P ++ [val.1] := hp.subset (List.mem_append_left _ he)
+        simp only [List.mem_append, List.mem_singleton] at this
+        rcases this with h | h
+        · exact hB e h
+        · omega
+      have := ih P' v m' i' hB' hvB (by omega)
+      simpa only [runR_eb] using this.trans hp
+
+
+/-- One insertion of an unprimed letter into row `0`, tableau only. -/
+def insF_eb (f : ℕ) (P : STab) (x : ℕ) : STab := (mixedInsertAux f P (x, false) .row 0).1
+
+theorem foldl_fst_eb (f : ℕ) : ∀ (l : List (ℕ × ℕ)) (PQ : STab × OTab),
+    (l.foldl (fun (PQ : STab × OTab) (xt : ℕ × ℕ) =>
+      let r := mixedInsertAux f PQ.1 (xt.1, false) .row 0
+      (r.1, appendAt PQ.2 r.2 (xt.2 + 1))) PQ).1 = (l.map Prod.fst).foldl (insF_eb f) PQ.1 := by
+  intro l
+  induction l with
+  | nil => intro PQ; rfl
+  | cons a l ih => intro PQ; simp only [List.foldl_cons, List.map_cons]; rw [ih]; rfl
+
+theorem mixedPQ_fst_eb (w : List ℕ) :
+    (mixedPQ w).1 = w.foldl (insF_eb (4 * w.length + 4)) [] := by
+  unfold mixedPQ
+  rw [foldl_fst_eb, List.zipIdx_map_fst]
+
+theorem fold_content_eb (B f : ℕ) (hf : B < f) : ∀ (l : List ℕ) (P : STab),
+    (∀ e ∈ ents_eb P, e ≤ B) → (∀ x ∈ l, x ≤ B) →
+    (ents_eb (l.foldl (insF_eb f) P)).Perm (ents_eb P ++ l) := by
+  intro l
+  induction l with
+  | nil => intro P _ _; simp
+  | cons x l ih =>
+    intro P hP hl
+    simp only [List.foldl_cons]
+    have h1 := run_content_eb B f P (x, false) .row 0 hP (hl x (by simp)) (by simp; omega)
+    have hP' : ∀ e ∈ ents_eb (insF_eb f P x), e ≤ B := by
+      intro e he
+      have := h1.subset he
+      simp only [List.mem_append, List.mem_singleton] at this
+      rcases this with h | h
+      · exact hP e h
+      · rw [h]; exact hl x (by simp)
+    have h2 := ih (insF_eb f P x) hP' (fun y hy => hl y (by simp [hy]))
+    refine h2.trans ?_
+    have : (ents_eb (insF_eb f P x) ++ l).Perm (ents_eb P ++ [x] ++ l) := h1.append_right l
+    simpa using this
+
+theorem standardize_length_eb (w : List ℕ) : (standardize w).length = w.length := by
+  simp [standardize]
+
+theorem standardize_le_eb (w : List ℕ) : ∀ x ∈ standardize w, x ≤ w.length + 1 := by
+  intro x hx
+  simp only [standardize, List.mem_map, List.mem_range] at hx
+  obtain ⟨k, hk, rfl⟩ := hx
+  have := List.length_filter_le (fun j => decide (w.getD j 0 < w.getD k 0 ∨
+    (w.getD j 0 = w.getD k 0 ∧ j < k))) (List.range w.length)
+  simp only [List.length_range] at this
+  omega
+
+theorem standardize_nodup_eb (w : List ℕ) : (standardize w).Nodup := by
+  rw [List.nodup_iff_injective_getElem]
+  intro ⟨a, ha⟩ ⟨b, hb⟩ hab
+  simp only at hab
+  rw [standardize_length_eb] at ha hb
+  have ga : (standardize w)[a]'(by rw [standardize_length_eb]; exact ha) =
+      (standardize w).getD a 0 := (List.getD_eq_getElem _ _ _).symm
+  have gb : (standardize w)[b]'(by rw [standardize_length_eb]; exact hb) =
+      (standardize w).getD b 0 := (List.getD_eq_getElem _ _ _).symm
+  rw [ga, gb] at hab
+  apply Fin.ext
+  simp only
+  by_contra hne
+  rcases Nat.lt_or_gt_of_ne hne with h | h
+  · rcases Nat.lt_or_ge (w.getD b 0) (w.getD a 0) with h' | h'
+    · have := PhiElem.st_lt w b a hb ha (Or.inl h'); omega
+    · have := PhiElem.st_lt w a b ha hb (by omega); omega
+  · rcases Nat.lt_or_ge (w.getD a 0) (w.getD b 0) with h' | h'
+    · have := PhiElem.st_lt w a b ha hb (Or.inl h'); omega
+    · have := PhiElem.st_lt w b a hb ha (by omega); omega
+
+theorem map_idxOf_eb (u : List ℕ) :
+    (standardize u).map (fun e => u.getD ((standardize u).idxOf e) 0) = u := by
+  apply List.ext_getElem (by simp [standardize_length_eb])
+  intro j h1 h2
+  simp only [List.getElem_map]
+  rw [(standardize_nodup_eb u).idxOf_getElem, List.getD_eq_getElem _ _ h2]
+
+theorem ents_Pmix_eb (u : List ℕ) : (ents_eb (Pmix u)).Perm u := by
+  have e1 : ents_eb (Pmix u) = (ents_eb (mixedPQ (standardize u)).1).map
+      (fun e => u.getD ((standardize u).idxOf e) 0) := by
+    simp [ents_eb, Pmix, List.map_flatten, Function.comp_def]
+  rw [e1]
+  have h := fold_content_eb (u.length + 1) (4 * (standardize u).length + 4)
+    (by rw [standardize_length_eb]; omega) (standardize u) [] (by simp [ents_eb])
+    (by intro x hx; have := standardize_le_eb u x hx; omega)
+  rw [← mixedPQ_fst_eb] at h
+  simp only [ents_eb, List.map_nil, List.flatten_nil, List.nil_append] at h
+  have := h.map (fun e => u.getD ((standardize u).idxOf e) 0)
+  rw [map_idxOf_eb] at this
+  exact this
+
+theorem wtL_absRows_eb (T : STab) (x : ℕ) : wtL (absRows T) x = (ents_eb T).count x := by
+  simp [wtL, absRows, ents_eb, List.count_flatten, Function.comp_def]
+
+theorem lem_trunc_a_eb (u : List ℕ) (x : ℕ) : wtL (absRows (Pmix u)) x = u.count x := by
+  rw [wtL_absRows_eb]; exact (ents_Pmix_eb u).count_eq x
+
+
+/-! ## Validity of shifted tableaux under mixed insertion -/
+
+theorem getD_set_eb {α : Type*} (l : List α) (i j : ℕ) (a d : α) :
+    (l.set i a).getD j d = if i = j ∧ i < l.length then a else l.getD j d := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_set]
+  by_cases h1 : i = j
+  · subst h1
+    by_cases h2 : i < l.length
+    · simp [h2]
+    · simp [h2, List.getElem?_eq_none (by omega : l.length ≤ i)]
+  · simp [h1]
+
+theorem getD_concat_eb {α : Type*} (l : List α) (j : ℕ) (a d : α) :
+    (l ++ [a]).getD j d = if j = l.length then a else l.getD j d := by
+  simp only [List.getD_eq_getElem?_getD]
+  rcases Nat.lt_trichotomy j l.length with h | h | h
+  · rw [List.getElem?_append_left h]; simp [show j ≠ l.length by omega]
+  · subst h; simp
+  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]
+    simp [show j ≠ l.length by omega]
+
+def ln_eb (P : STab) (r : ℕ) : ℕ := (P.getD r []).length
+def ev_eb (P : STab) (r t : ℕ) : ℕ := ((P.getD r []).getD t (0, false)).1
+def In_eb (P : STab) (r c : ℕ) : Prop := r ≤ c ∧ c < r + ln_eb P r
+def cv_eb (P : STab) (r c : ℕ) : ℕ := ev_eb P r (c - r)
+
+structure Valid_eb (P : STab) : Prop where
+  pos : ∀ r < P.length, 0 < ln_eb P r
+  shape : ∀ r, r + 1 < P.length → ln_eb P (r + 1) < ln_eb P r
+  row : ∀ r t, t + 1 < ln_eb P r → ev_eb P r t < ev_eb P r (t + 1)
+  col : ∀ r t, t < ln_eb P (r + 1) → ev_eb P r (t + 1) < ev_eb P (r + 1) t
+
+theorem ln_ge_eb {P : STab} {r : ℕ} (h : P.length ≤ r) : ln_eb P r = 0 := by
+  simp [ln_eb, List.getD_eq_getElem?_getD, List.getElem?_eq_none h]
+
+theorem lt_len_of_ln_eb {P : STab} {r : ℕ} (h : 0 < ln_eb P r) : r < P.length := by
+  by_contra hc; rw [ln_ge_eb (by omega)] at h; omega
+
+theorem In_len_eb {P : STab} {r c : ℕ} (h : In_eb P r c) : r < P.length :=
+  lt_len_of_ln_eb (by unfold In_eb at h; omega)
+
+theorem ln_anti_eb {P : STab} (hV : Valid_eb P) :
+    ∀ d r, r + d < P.length → ln_eb P (r + d) + d ≤ ln_eb P r := by
+  intro d
+  induction d with
+  | zero => intro r _; simp
+  | succ d ih =>
+    intro r h
+    have := ih r (by omega)
+    have := hV.shape (r + d) (by omega)
+    rw [show r + (d + 1) = r + d + 1 by omega]; omega
+
+theorem In_up_eb {P : STab} (hV : Valid_eb P) {r r' c : ℕ} (h : In_eb P r' c) (hr : r ≤ r') :
+    In_eb P r c := by
+  have hl := In_len_eb h
+  have := ln_anti_eb hV (r' - r) r (by omega)
+  rw [show r + (r' - r) = r' by omega] at this
+  unfold In_eb at h ⊢; omega
+
+theorem ev_row_lt_eb {P : STab} (hV : Valid_eb P) (r : ℕ) :
+    ∀ d t, t + d + 1 < ln_eb P r → ev_eb P r t < ev_eb P r (t + d + 1) := by
+  intro d
+  induction d with
+  | zero => intro t h; exact hV.row r t h
+  | succ d ih =>
+    intro t h
+    have := ih t (by omega)
+    have := hV.row r (t + d + 1) (by omega)
+    rw [show t + (d + 1) + 1 = t + d + 1 + 1 by omega]; omega
+
+theorem row_lt_eb {P : STab} (hV : Valid_eb P) {r c c' : ℕ} (h : In_eb P r c') (hrc : r ≤ c)
+    (hcc : c < c') : cv_eb P r c < cv_eb P r c' := by
+  unfold cv_eb In_eb at *
+  have := ev_row_lt_eb hV r (c' - c - 1) (c - r) (by omega)
+  rw [show c - r + (c' - c - 1) + 1 = c' - r by omega] at this; exact this
+
+theorem col_step_eb {P : STab} (hV : Valid_eb P) {r c : ℕ} (h : In_eb P (r + 1) c) :
+    cv_eb P r c < cv_eb P (r + 1) c := by
+  unfold cv_eb In_eb at *
+  have := hV.col r (c - (r + 1)) (by omega)
+  rwa [show c - (r + 1) + 1 = c - r by omega] at this
+
+theorem col_lt_eb {P : STab} (hV : Valid_eb P) :
+    ∀ d r c, In_eb P (r + d + 1) c → cv_eb P r c < cv_eb P (r + d + 1) c := by
+  intro d
+  induction d with
+  | zero => intro r c h; exact col_step_eb hV h
+  | succ d ih =>
+    intro r c h
+    have h1 := ih r c (In_up_eb hV h (by omega))
+    have h2 := col_step_eb (r := r + d + 1) hV
+      (by rw [show r + d + 1 + 1 = r + (d + 1) + 1 by omega]; exact h)
+    rw [show r + (d + 1) + 1 = r + d + 1 + 1 by omega]; omega
+
+theorem col_lt'_eb {P : STab} (hV : Valid_eb P) {r r' c : ℕ} (h : In_eb P r' c) (hr : r < r') :
+    cv_eb P r c < cv_eb P r' c := by
+  have := col_lt_eb hV (r' - r - 1) r c (by rw [show r + (r' - r - 1) + 1 = r' by omega]; exact h)
+  rwa [show r + (r' - r - 1) + 1 = r' by omega] at this
+
+/-! ### Setting one cell -/
+
+theorem ln_set_eb (P : STab) (i p r : ℕ) (e : ML) :
+    ln_eb (P.set i ((P.getD i []).set p e)) r = ln_eb P r := by
+  unfold ln_eb
+  rw [getD_set_eb]
+  split_ifs with h
+  · obtain ⟨rfl, -⟩ := h; simp
+  · rfl
+
+theorem ev_set_eb (P : STab) (i p r t : ℕ) (e : ML) (hi : i < P.length)
+    (hp : p < ln_eb P i) :
+    ev_eb (P.set i ((P.getD i []).set p e)) r t = if r = i ∧ t = p then e.1 else ev_eb P r t := by
+  unfold ev_eb ln_eb at *
+  rw [getD_set_eb]
+  by_cases h : r = i
+  · subst h
+    rw [if_pos ⟨rfl, hi⟩, getD_set_eb]
+    by_cases ht : t = p
+    · subst ht; rw [if_pos ⟨rfl, hp⟩, if_pos ⟨rfl, rfl⟩]
+    · rw [if_neg (fun h => ht h.1.symm), if_neg (fun h => ht h.2)]
+  · rw [if_neg (fun h' => h h'.1.symm), if_neg (fun h' => h h'.1)]
+
+theorem length_set_eb (P : STab) (i : ℕ) (x : List ML) : (P.set i x).length = P.length := by
+  simp
+
+theorem set_valid_eb {P : STab} (hV : Valid_eb P) {i c : ℕ} (e : ML) (hin : In_eb P i c)
+    (hl : i < c → cv_eb P i (c - 1) < e.1)
+    (hr : In_eb P i (c + 1) → e.1 < cv_eb P i (c + 1))
+    (hu : 0 < i → cv_eb P (i - 1) c < e.1)
+    (hd : In_eb P (i + 1) c → e.1 < cv_eb P (i + 1) c) :
+    Valid_eb (P.set i ((P.getD i []).set (c - i) e)) := by
+  have hi := In_len_eb hin
+  have hp : c - i < ln_eb P i := by unfold In_eb at hin; omega
+  constructor
+  · intro r hr'; rw [ln_set_eb]; exact hV.pos r (by simpa using hr')
+  · intro r hr'; rw [ln_set_eb, ln_set_eb]; exact hV.shape r (by simpa using hr')
+  · intro r t ht
+    rw [ln_set_eb] at ht
+    rw [ev_set_eb P i _ r t e hi hp, ev_set_eb P i _ r (t + 1) e hi hp]
+    have := hV.row r t ht
+    by_cases h1 : r = i
+    · subst h1
+      by_cases h2 : t = c - r
+      · subst h2
+        rw [if_pos ⟨rfl, rfl⟩, if_neg (by omega)]
+        have := hr (by unfold In_eb at hin ⊢; omega)
+        unfold cv_eb at this; rwa [show c + 1 - r = c - r + 1 by unfold In_eb at hin; omega] at this
+      · by_cases h3 : t + 1 = c - r
+        · rw [if_neg (by omega), if_pos ⟨rfl, h3⟩]
+          have := hl (by omega)
+          unfold cv_eb at this; rwa [show c - 1 - r = t by omega] at this
+        · rw [if_neg (by omega), if_neg (by omega)]; exact this
+    · rw [if_neg (by omega), if_neg (by omega)]; exact this
+  · intro r t ht
+    rw [ln_set_eb] at ht
+    rw [ev_set_eb P i _ r (t + 1) e hi hp, ev_set_eb P i _ (r + 1) t e hi hp]
+    have := hV.col r t ht
+    by_cases h1 : r = i ∧ t + 1 = c - i
+    · obtain ⟨rfl, h2⟩ := h1
+      simp only [h2, and_self, if_true, show r + 1 ≠ r by omega, false_and, if_false]
+      have := hd (by unfold In_eb at hin ⊢; omega)
+      unfold cv_eb at this; rwa [show c - (r + 1) = t by omega] at this
+    · by_cases h3 : r + 1 = i ∧ t = c - i
+      · obtain ⟨h3, rfl⟩ := h3
+        subst h3
+        simp only [h1, if_false, and_self, if_true]
+        have := hu (by omega)
+        unfold cv_eb at this
+        simp only [Nat.add_sub_cancel] at this
+        rwa [show c - r = c - (r + 1) + 1 by unfold In_eb at hin; omega] at this
+      · simp only [h1, h3, if_false]; exact this
+
+
+theorem In_left_eb {P : STab} {r c c' : ℕ} (h : In_eb P r c') (h1 : r ≤ c) (h2 : c ≤ c') :
+    In_eb P r c := by unfold In_eb at *; omega
+
+theorem In_set_eb (P : STab) (i p r c : ℕ) (e : ML) :
+    In_eb (P.set i ((P.getD i []).set p e)) r c ↔ In_eb P r c := by
+  unfold In_eb; rw [ln_set_eb]
+
+theorem cv_set_eb (P : STab) (i c r c' : ℕ) (e : ML) (hin : In_eb P i c) :
+    cv_eb (P.set i ((P.getD i []).set (c - i) e)) r c' =
+      if r = i ∧ c' - r = c - i then e.1 else cv_eb P r c' := by
+  unfold cv_eb
+  exact ev_set_eb P i (c - i) r (c' - r) e (In_len_eb hin) (by unfold In_eb at hin; omega)
+
+theorem cv_mem_eb {P : STab} {r c : ℕ} (h : In_eb P r c) : cv_eb P r c ∈ ents_eb P :=
+  mem_ents_eb (In_len_eb h) (getD_mem_eb _ (0, false) (c - r) (by unfold In_eb ln_eb at h; omega))
+
+theorem shape_set_eb (P : STab) (i p : ℕ) (e : ML) :
+    shapeOf (P.set i ((P.getD i []).set p e)) = shapeOf P := by
+  unfold shapeOf
+  apply List.ext_getElem (by simp)
+  intro n h1 h2
+  simp only [List.getElem_map, List.getElem_set]
+  split_ifs with h
+  · subst h; simp [List.getElem?_eq_getElem (by simpa using h2)]
+  · rfl
+
+/-! ### Appending a cell -/
+
+theorem getD_appendAt_eb (P : STab) (i r : ℕ) (e : ML) (hi : i ≤ P.length) :
+    (appendAt P i e).getD r [] = if r = i then P.getD i [] ++ [e] else P.getD r [] := by
+  unfold appendAt
+  split_ifs with h1 h2 h2
+  · subst h2; rw [getD_set_eb, if_pos ⟨rfl, h1⟩]
+  · rw [getD_set_eb, if_neg (fun h => h2 h.1.symm)]
+  · subst h2
+    have : r = P.length := by omega
+    subst this
+    rw [getD_concat_eb, if_pos rfl]
+    simp [List.getD_eq_getElem?_getD]
+  · rw [getD_concat_eb, if_neg (by omega)]
+
+theorem ln_appendAt_eb (P : STab) (i r : ℕ) (e : ML) (hi : i ≤ P.length) :
+    ln_eb (appendAt P i e) r = ln_eb P r + if r = i then 1 else 0 := by
+  unfold ln_eb; rw [getD_appendAt_eb P i r e hi]
+  split_ifs with h
+  · subst h; simp
+  · simp
+
+theorem ev_appendAt_eb (P : STab) (i r t : ℕ) (e : ML) (hi : i ≤ P.length) :
+    ev_eb (appendAt P i e) r t = if r = i ∧ t = ln_eb P i then e.1 else ev_eb P r t := by
+  unfold ev_eb ln_eb; rw [getD_appendAt_eb P i r e hi]
+  by_cases h : r = i
+  · subst h; rw [if_pos rfl, getD_concat_eb]
+    by_cases ht : t = (P.getD r []).length
+    · rw [if_pos ht, if_pos ⟨rfl, ht⟩]
+    · rw [if_neg ht, if_neg (fun h => ht h.2)]
+  · rw [if_neg h, if_neg (fun h' => h h'.1)]
+
+theorem length_appendAt_eb (P : STab) (i : ℕ) (e : ML) (hi : i ≤ P.length) :
+    (appendAt P i e).length = if i < P.length then P.length else P.length + 1 := by
+  unfold appendAt; split_ifs <;> simp
+
+theorem append_valid_eb {P : STab} (hV : Valid_eb P) {i : ℕ} (e : ML) (hi : i ≤ P.length)
+    (hs : 0 < i → In_eb P (i - 1) (i + ln_eb P i))
+    (hl : 0 < ln_eb P i → ev_eb P i (ln_eb P i - 1) < e.1)
+    (hu : 0 < i → cv_eb P (i - 1) (i + ln_eb P i) < e.1) :
+    Valid_eb (appendAt P i e) := by
+  have hlen := length_appendAt_eb P i e hi
+  constructor
+  · intro r hr
+    rw [ln_appendAt_eb P i r e hi]
+    by_cases h : r = i
+    · simp [h]
+    · rw [if_neg h]; apply hV.pos; split_ifs at hlen <;> omega
+  · intro r hr
+    rw [ln_appendAt_eb P i r e hi, ln_appendAt_eb P i (r + 1) e hi]
+    by_cases h : r = i
+    · subst h
+      rw [if_pos rfl, if_neg (by omega)]
+      by_cases h2 : r + 1 < P.length
+      · have := hV.shape r h2; omega
+      · rw [ln_ge_eb (by omega)]; omega
+    · by_cases h3 : r + 1 = i
+      · subst h3
+        rw [if_neg h, if_pos rfl]
+        have := hs (by omega)
+        unfold In_eb at this; simp only [Nat.add_sub_cancel] at this; omega
+      · rw [if_neg h, if_neg h3]; apply hV.shape; split_ifs at hlen <;> omega
+  · intro r t ht
+    rw [ln_appendAt_eb P i r e hi] at ht
+    rw [ev_appendAt_eb P i r t e hi, ev_appendAt_eb P i r (t + 1) e hi]
+    by_cases h : r = i
+    · subst h
+      rw [if_pos rfl] at ht
+      by_cases h2 : t + 1 = ln_eb P r
+      · rw [if_neg (by omega), if_pos ⟨rfl, h2⟩]
+        have := hl (by omega); rwa [show ln_eb P r - 1 = t by omega] at this
+      · rw [if_neg (by omega), if_neg (by omega)]; exact hV.row r t (by omega)
+    · rw [if_neg (fun h' => h h'.1), if_neg (fun h' => h h'.1)]
+      rw [if_neg h] at ht; exact hV.row r t (by omega)
+  · intro r t ht
+    rw [ln_appendAt_eb P i (r + 1) e hi] at ht
+    rw [ev_appendAt_eb P i r (t + 1) e hi, ev_appendAt_eb P i (r + 1) t e hi]
+    by_cases h : r + 1 = i
+    · subst h
+      rw [if_pos rfl] at ht
+      rw [if_neg (by omega)]
+      by_cases h2 : t = ln_eb P (r + 1)
+      · rw [if_pos ⟨rfl, h2⟩]
+        have := hu (by omega)
+        unfold cv_eb at this; simp only [Nat.add_sub_cancel] at this
+        rwa [show r + 1 + ln_eb P (r + 1) - r = t + 1 by omega] at this
+      · rw [if_neg (fun h' => h2 h'.2)]; exact hV.col r t (by omega)
+    · rw [if_neg h] at ht
+      have e2 : ¬ (r + 1 = i ∧ t = ln_eb P i) := fun h' => h h'.1
+      rw [if_neg e2]
+      simp only [add_zero] at ht
+      by_cases h3 : r = i
+      · subst h3
+        have hp := lt_len_of_ln_eb (P := P) (r := r + 1) (by omega)
+        have := hV.shape r hp
+        have hne : ¬ (r = r ∧ t + 1 = ln_eb P r) := fun h' => by omega
+        rw [if_neg hne]; exact hV.col r t ht
+      · have e3 : ¬ (r = i ∧ t + 1 = ln_eb P i) := fun h' => h3 h'.1
+        rw [if_neg e3]; exact hV.col r t ht
+
+theorem shape_appendAt_eb (P : STab) (i : ℕ) (e : ML) :
+    shapeOf (appendAt P i e) = (if i < P.length then (shapeOf P).set i ((P.getD i []).length + 1)
+      else shapeOf P ++ [1]) := by
+  unfold appendAt shapeOf
+  split_ifs with h
+  · simp [List.map_set]
+  · simp
+
+/-! ### `colRows` is an initial segment -/
+
+theorem filter_range_prefix_eb (p : ℕ → Bool) (hp : ∀ r r', r' ≤ r → p r → p r') :
+    ∀ n, (List.range n).filter p = List.range ((List.range n).filter p).length := by
+  intro n
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [List.range_succ, List.filter_append]
+    by_cases h : p n
+    · have : (List.range n).filter p = List.range n := by
+        rw [List.filter_eq_self]; intro a ha; exact hp n a (by simp at ha; omega) h
+      simp [h, this, List.range_succ]
+    · simp only [List.filter_cons, h, List.filter_nil, List.append_nil]
+      simpa using ih
+
+theorem mem_colRows_iff_eb (P : STab) (r c : ℕ) : r ∈ colRows P c ↔ In_eb P r c := by
+  simp only [colRows, List.mem_filter, List.mem_range, decide_eq_true_eq, In_eb, ln_eb]
+  constructor
+  · rintro ⟨_, h⟩; exact h
+  · intro h; refine ⟨lt_len_of_ln_eb (P := P) (r := r) (by unfold ln_eb; omega), h⟩
+
+theorem colRows_range_eb {P : STab} (hV : Valid_eb P) (c : ℕ) :
+    colRows P c = List.range (colRows P c).length := by
+  unfold colRows
+  apply filter_range_prefix_eb
+  intro r r' hr h
+  simp only [decide_eq_true_eq] at h ⊢
+  have := In_up_eb hV (r := r') (r' := r) (c := c) (by unfold In_eb ln_eb; omega) hr
+  unfold In_eb ln_eb at this; omega
+
+theorem In_iff_lt_eb {P : STab} (hV : Valid_eb P) (r c : ℕ) :
+    In_eb P r c ↔ r < (colRows P c).length := by
+  rw [← mem_colRows_iff_eb]
+  conv_lhs => rw [colRows_range_eb hV c]
+  simp
+
+theorem head_filter_range_eb {m r : ℕ} {q : ℕ → Bool} (h : ((List.range m).filter q).head? = some r) :
+    r < m ∧ q r = true ∧ ∀ r' < r, q r' = false := by
+  have hm := List.mem_of_mem_head? h
+  simp only [List.mem_filter, List.mem_range] at hm
+  refine ⟨hm.1, hm.2, fun r' hr' => ?_⟩
+  by_contra hq
+  simp only [Bool.not_eq_false] at hq
+  have hs : ((List.range m).filter q).Pairwise (· < ·) :=
+    List.Pairwise.filter _ List.pairwise_lt_range
+  obtain ⟨l, hl⟩ : ∃ l, (List.range m).filter q = r :: l := by
+    cases hc : (List.range m).filter q with
+    | nil => rw [hc] at h; simp at h
+    | cons a l => rw [hc] at h; simp at h; subst h; exact ⟨l, rfl⟩
+  have hmem : r' ∈ (List.range m).filter q := by
+    simp only [List.mem_filter, List.mem_range]; exact ⟨by omega, hq⟩
+  rw [hl] at hmem hs
+  rcases List.mem_cons.mp hmem with h1 | h1
+  · omega
+  · have := List.rel_of_pairwise_cons hs h1; omega
+
+theorem getLast_range_eb (m : ℕ) :
+    (match (List.range m).getLast? with
+      | some r => r + 1
+      | none => 0) = m := by
+  cases m with
+  | zero => simp
+  | succ m => rw [List.getLast?_range]; simp
+
+
+/-! ### Preconditions along the bumping route -/
+
+def RowPre_eb (P : STab) (v i : ℕ) : Prop :=
+  i = 0 ∨ ∃ j0, i ≤ j0 ∧ In_eb P (i - 1) j0 ∧
+    (∀ c, i - 1 ≤ c → c ≤ j0 → cv_eb P (i - 1) c < v) ∧ (In_eb P i j0 → v < cv_eb P i j0)
+
+def ColPre_eb (P : STab) (v c : ℕ) : Prop :=
+  ∃ r0, r0 + 1 ≤ c ∧ In_eb P r0 (c - 1) ∧ (∀ r ≤ r0, cv_eb P r (c - 1) < v) ∧
+    (In_eb P r0 c → v < cv_eb P r0 c)
+
+def Pre_eb : Mode → STab → ℕ → ℕ → Prop
+  | .row => RowPre_eb
+  | .col => ColPre_eb
+
+theorem lt_of_le_ne_eb {a b : ℕ} (h1 : a ≤ b) (h2 : a ≠ b) : a < b := by omega
+
+/-- Validity is preserved by one step; the route conditions propagate. -/
+theorem step_valid_eb (P : STab) (val : ML) (m : Mode) (i : ℕ) (hV : Valid_eb P)
+    (hval : val.1 ∉ ents_eb P) (hpre : Pre_eb m P val.1 i) :
+    (∀ P' r, step_eb P val m i = .done P' r →
+      Valid_eb P' ∧ P' = appendAt P r val ∧ r ≤ P.length) ∧
+    (∀ P' v m' i', step_eb P val m i = .cont P' v m' i' →
+      Valid_eb P' ∧ Pre_eb m' P' v.1 i' ∧ shapeOf P' = shapeOf P) := by
+  have hne : ∀ r c, In_eb P r c → cv_eb P r c ≠ val.1 := fun r c h he =>
+    hval (he ▸ cv_mem_eb h)
+  cases m with
+  | row =>
+    simp only [Pre_eb, RowPre_eb] at hpre
+    simp only [step_eb]
+    by_cases h : P.length ≤ i
+    · simp only [h, if_true]
+      refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => by cases hc⟩
+      cases hd
+      have hiL : i = P.length := by
+        rcases hpre with h0 | ⟨j0, -, hin, -⟩
+        · omega
+        · have := In_len_eb hin; omega
+      have hln : ln_eb P i = 0 := ln_ge_eb h
+      have hA : P ++ [[val]] = appendAt P i val := by
+        unfold appendAt; rw [if_neg (by omega)]
+      rw [hA]
+      refine ⟨?_, rfl, by omega⟩
+      apply append_valid_eb hV val (by omega)
+      · intro hi0
+        rcases hpre with h0 | ⟨j0, hij, hin, -⟩
+        · omega
+        · rw [hln]; exact In_left_eb hin (by omega) (by omega)
+      · rw [hln]; intro h; omega
+      · intro hi0
+        rcases hpre with h0 | ⟨j0, hij, hin, hc, -⟩
+        · omega
+        · rw [hln]; exact hc i (by omega) (by omega)
+    · simp only [h, if_false]
+      have hi : i < P.length := by omega
+      cases hf : (P.getD i []).findIdx? (fun y => decide (val.1 < y.1)) with
+      | none =>
+        refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => by cases hc⟩
+        cases hd
+        have hall := findIdx_none_eb hf
+        have hlt : ∀ t, t < ln_eb P i → ev_eb P i t < val.1 := by
+          intro t ht
+          have := hall _ (getD_mem_eb _ (0, false) t ht)
+          simp only [decide_eq_false_iff_not, not_lt] at this
+          have h2 := hne i (i + t) ⟨by omega, by omega⟩
+          unfold cv_eb at h2; simp only [Nat.add_sub_cancel_left] at h2
+          exact lt_of_le_ne_eb this h2
+        have hA : P.set i (P.getD i [] ++ [val]) = appendAt P i val := by
+          unfold appendAt; rw [if_pos hi]
+        rw [hA]
+        refine ⟨?_, rfl, by omega⟩
+        have hj0 : ∀ j0, i ≤ j0 → In_eb P i j0 → val.1 < cv_eb P i j0 → False := by
+          intro j0 hij hin hv
+          have := hlt (j0 - i) (by unfold In_eb at hin; omega)
+          unfold cv_eb at hv; omega
+        apply append_valid_eb hV val (by omega)
+        · intro hi0
+          rcases hpre with h0 | ⟨j0, hij, hin, -, hlast⟩
+          · omega
+          · have : ¬ In_eb P i j0 := fun h' => hj0 j0 hij h' (hlast h')
+            exact In_left_eb hin (by omega) (by unfold In_eb at this; omega)
+        · intro hl; exact hlt _ (by omega)
+        · intro hi0
+          rcases hpre with h0 | ⟨j0, hij, hin, hc, hlast⟩
+          · omega
+          · have : ¬ In_eb P i j0 := fun h' => hj0 j0 hij h' (hlast h')
+            exact hc _ (by omega) (by unfold In_eb at this; omega)
+      | some pos =>
+        obtain ⟨hpl, hpv, hbef⟩ := findIdx_some_eb hf
+        simp only [decide_eq_true_eq] at hpv
+        have hpl' : pos < ln_eb P i := hpl
+        set c := i + pos with hc
+        have hin : In_eb P i c := ⟨by omega, by omega⟩
+        have hcp : c - i = pos := by omega
+        have hy : ((P.getD i []).getD pos (0, false)).1 = cv_eb P i c := by
+          unfold cv_eb ev_eb; rw [hcp]
+        have hbef' : ∀ c', i ≤ c' → c' < c → cv_eb P i c' < val.1 := by
+          intro c' h1 h2
+          have := hbef (c' - i) (by omega)
+          simp only [decide_eq_false_iff_not, not_lt] at this
+          exact lt_of_le_ne_eb (by unfold cv_eb ev_eb; exact this)
+            (hne i c' (In_left_eb hin h1 (by omega)))
+        have hset : P.set i ((P.getD i []).set pos val) =
+            P.set i ((P.getD i []).set (c - i) val) := by rw [hcp]
+        have hV' : Valid_eb (P.set i ((P.getD i []).set (c - i) val)) := by
+          apply set_valid_eb hV val hin
+          · intro h'; exact hbef' _ (by omega) (by omega)
+          · intro h'; have := row_lt_eb hV h' (by omega) (show c < c + 1 by omega); omega
+          · intro hi0
+            rcases hpre with h0 | ⟨j0, hij, hin0, hc0, hlast⟩
+            · omega
+            · have hcj : c ≤ j0 := by
+                by_contra hcon
+                have hj : In_eb P i j0 := In_left_eb hin hij (by omega)
+                have := hbef' j0 hij (by omega)
+                have := hlast hj; omega
+              exact hc0 c (by omega) hcj
+          · intro h'; have := col_step_eb hV h'; omega
+        have hcv' : ∀ r c', cv_eb (P.set i ((P.getD i []).set (c - i) val)) r c' =
+            if r = i ∧ c' - r = c - i then val.1 else cv_eb P r c' :=
+          fun r c' => cv_set_eb P i c r c' val hin
+        refine ⟨fun P' r hd => ?_, fun P' v m' i' hcn => ?_⟩
+        · simp only at hd; split_ifs at hd
+        · simp only at hcn
+          rw [hset] at hcn
+          split_ifs at hcn with h1 h2
+          · -- unprimed, diagonal
+            cases hcn
+            simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at h1
+            have hp0 : pos = 0 := h1.2
+            have hci : c = i := by omega
+            refine ⟨hV', ?_, shape_set_eb _ _ _ _⟩
+            simp only [Pre_eb, ColPre_eb]
+            refine ⟨i, by omega, ?_, ?_, ?_⟩
+            · rw [In_set_eb]; rw [show i + 1 - 1 = c by omega]; exact hin
+            · intro r hr
+              rw [show i + 1 - 1 = c by omega, hcv', hy]
+              by_cases hri : r = i
+              · subst hri; rw [if_pos ⟨rfl, rfl⟩]; exact hpv.trans_eq hy
+              · rw [if_neg (fun h' => hri h'.1)]
+                exact col_lt'_eb hV hin (by omega)
+            · intro h'
+              rw [In_set_eb] at h'
+              rw [hcv', if_neg (by omega), hy]
+              exact row_lt_eb hV h' (by omega) (by omega)
+          · -- unprimed, off the diagonal
+            cases hcn
+            simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, not_and] at h1 h2
+            have hp0 : pos ≠ 0 := h1 h2
+            refine ⟨hV', ?_, shape_set_eb _ _ _ _⟩
+            simp only [Pre_eb, RowPre_eb]
+            right
+            refine ⟨c, by omega, ?_, ?_, ?_⟩
+            · rw [In_set_eb, show i + 1 - 1 = i by omega]; exact hin
+            · intro c' h1' h2'
+              rw [show i + 1 - 1 = i by omega] at h1' ⊢
+              rw [hcv', hy]
+              by_cases hcc : c' = c
+              · subst hcc; rw [if_pos ⟨rfl, rfl⟩]; exact hpv.trans_eq hy
+              · rw [if_neg (by omega)]; exact row_lt_eb hV hin h1' (by omega)
+            · intro h'
+              rw [In_set_eb] at h'
+              rw [hcv', if_neg (by omega), hy]
+              exact col_step_eb hV h'
+          · -- primed
+            cases hcn
+            refine ⟨hV', ?_, shape_set_eb _ _ _ _⟩
+            simp only [Pre_eb, ColPre_eb]
+            refine ⟨i, by omega, ?_, ?_, ?_⟩
+            · rw [In_set_eb, show i + pos + 1 - 1 = c by omega]; exact hin
+            · intro r hr
+              rw [show i + pos + 1 - 1 = c by omega, hcv', hy]
+              by_cases hri : r = i
+              · subst hri; rw [if_pos ⟨rfl, rfl⟩]; exact hpv.trans_eq hy
+              · rw [if_neg (fun h' => hri h'.1)]
+                exact col_lt'_eb hV hin (by omega)
+            · intro h'
+              rw [In_set_eb] at h'
+              rw [hcv', if_neg (by omega), hy]
+              exact row_lt_eb hV h' (by omega) (by omega)
+  | col =>
+    simp only [Pre_eb, ColPre_eb] at hpre
+    obtain ⟨r0, hr0c, hin0, hc0, hlast0⟩ := hpre
+    simp only [step_eb]
+    have hcr := colRows_range_eb hV i
+    set m := (colRows P i).length with hm
+    have hiff := In_iff_lt_eb hV (c := i)
+    rw [← hm] at hiff
+    cases hf : (List.filter (fun r => decide (val.1 < (getE P r i).1)) (colRows P i)).head? with
+    | none =>
+      refine ⟨fun P' r hd => ?_, fun P' v m' i' hc => by cases hc⟩
+      cases hd
+      have hall : ∀ r, In_eb P r i → cv_eb P r i < val.1 := by
+        intro r hr
+        have hmem : r ∈ colRows P i := (mem_colRows_iff_eb P r i).mpr hr
+        have := (List.head?_eq_none_iff.mp hf)
+        have h2 : r ∉ List.filter (fun r => decide (val.1 < (getE P r i).1)) (colRows P i) := by
+          rw [this]; simp
+        simp only [List.mem_filter, hmem, true_and, decide_eq_true_eq, not_lt] at h2
+        exact lt_of_le_ne_eb h2 (hne r i hr)
+      rw [hcr, getLast_range_eb]
+      have hmr0 : m ≤ r0 := by
+        by_contra hcon
+        have hin : In_eb P r0 i := (hiff r0).mpr (by omega)
+        have := hall r0 hin; have := hlast0 hin; omega
+      have hinm : In_eb P m (i - 1) := In_up_eb hV hin0 hmr0
+      have hnot : ¬ In_eb P m i := fun h' => by have := (hiff m).mp h'; omega
+      have hci : i = m + ln_eb P m := by unfold In_eb at hinm hnot; omega
+      have hmL : m < P.length := In_len_eb hinm
+      refine ⟨?_, rfl, by omega⟩
+      apply append_valid_eb hV val (by omega)
+      · intro hm0; rw [← hci]; exact (hiff (m - 1)).mpr (by omega)
+      · intro hl
+        have := hc0 m hmr0
+        unfold cv_eb at this; rwa [show i - 1 - m = ln_eb P m - 1 by omega] at this
+      · intro hm0; rw [← hci]; exact hall _ ((hiff (m - 1)).mpr (by omega))
+    | some r =>
+      rw [hcr] at hf
+      obtain ⟨hrm, hq, hbef⟩ := head_filter_range_eb hf
+      simp only [decide_eq_true_eq] at hq
+      have hin : In_eb P r i := (hiff r).mpr hrm
+      have hbef' : ∀ r', r' < r → cv_eb P r' i < val.1 := by
+        intro r' hr'
+        have := hbef r' hr'
+        simp only [decide_eq_false_iff_not, not_lt] at this
+        have hin' : In_eb P r' i := (hiff r').mpr (by omega)
+        exact lt_of_le_ne_eb (by unfold cv_eb ev_eb; exact this) (hne r' i hin')
+      have hz : (getE P r i).1 = cv_eb P r i := rfl
+      rw [hz] at hq
+      have hrr0 : r ≤ r0 := by
+        by_contra hcon
+        have hin' : In_eb P r0 i := (hiff r0).mpr (by omega)
+        have := hbef' r0 (by omega); have := hlast0 hin'; omega
+      have hV' : Valid_eb (P.set r ((P.getD r []).set (i - r) val)) := by
+        apply set_valid_eb hV val hin
+        · intro h'; exact hc0 r hrr0
+        · intro h'; have := row_lt_eb hV h' (by unfold In_eb at hin; omega)
+            (show i < i + 1 by omega); omega
+        · intro h'; exact hbef' _ (by omega)
+        · intro h'; have := col_step_eb hV h'; omega
+      have hcv' : ∀ r' c', cv_eb (P.set r ((P.getD r []).set (i - r) val)) r' c' =
+          if r' = r ∧ c' - r' = i - r then val.1 else cv_eb P r' c' :=
+        fun r' c' => cv_set_eb P r i r' c' val hin
+      refine ⟨fun P' r hd => ?_, fun P' v m' i' hcn => ?_⟩
+      · simp only at hd; split_ifs at hd
+      · simp only at hcn
+        split_ifs at hcn with h1
+        · cases hcn
+          refine ⟨hV', ?_, shape_set_eb _ _ _ _⟩
+          simp only [Pre_eb, ColPre_eb]
+          refine ⟨r, by unfold In_eb at hin; omega, ?_, ?_, ?_⟩
+          · rw [In_set_eb, show i + 1 - 1 = i by omega]; exact hin
+          · intro r' hr'
+            rw [show i + 1 - 1 = i by omega, hcv', hz]
+            by_cases hrr : r' = r
+            · subst hrr; rw [if_pos ⟨rfl, rfl⟩]; exact hq
+            · rw [if_neg (fun h' => hrr h'.1)]
+              exact col_lt'_eb hV hin (by omega)
+          · intro h'
+            rw [In_set_eb] at h'
+            rw [hcv', if_neg (by unfold In_eb at hin; omega), hz]
+            exact row_lt_eb hV h' (by unfold In_eb at hin; omega) (by omega)
+        · cases hcn
+          refine ⟨hV', ?_, shape_set_eb _ _ _ _⟩
+          simp only [Pre_eb, RowPre_eb]
+          right
+          refine ⟨i, by omega, ?_, ?_, ?_⟩
+          · rw [In_set_eb, show r + 1 - 1 = r by omega]; exact hin
+          · intro c' h1' h2'
+            rw [show r + 1 - 1 = r by omega] at h1' ⊢
+            rw [hcv', hz]
+            by_cases hcc : c' = i
+            · subst hcc; rw [if_pos ⟨rfl, rfl⟩]; exact hq
+            · rw [if_neg (by omega)]; exact row_lt_eb hV hin h1' (by omega)
+          · intro h'
+            rw [In_set_eb] at h'
+            rw [hcv', if_neg (by omega), hz]
+            exact col_step_eb hV h'
+
+/-! ### Restriction to the letters `≤ k` -/
+
+/-- Entries `≤ k` of a row. -/
+def fk_eb (k : ℕ) (row : List ML) : List ML := row.filter fun e => decide (e.1 ≤ k)
+
+/-- The subtableau of entries `≤ k`. -/
+def R_eb (k : ℕ) (P : STab) : STab := (P.map (fk_eb k)).filter (· ≠ [])
+
+theorem mem_take_getD_eb {α : Type*} {l : List α} {n : ℕ} {a : α} (d : α) (h : a ∈ l.take n) :
+    ∃ t, t < n ∧ t < l.length ∧ a = l.getD t d := by
+  obtain ⟨j, hj, rfl⟩ := List.mem_take_iff_getElem.mp h
+  exact ⟨j, by omega, by omega, (List.getD_eq_getElem _ _ (by omega)).symm⟩
+
+theorem mem_drop_getD_eb {α : Type*} {l : List α} {n : ℕ} {a : α} (d : α) (h : a ∈ l.drop n) :
+    ∃ t, n ≤ t ∧ t < l.length ∧ a = l.getD t d := by
+  obtain ⟨j, hj, rfl⟩ := List.mem_drop_iff_getElem.mp h
+  exact ⟨n + j, by omega, by omega, (List.getD_eq_getElem _ _ (by omega)).symm⟩
+
+theorem getD_take_eb {α : Type*} (l : List α) (n t : ℕ) (d : α) (h : t < n) :
+    (l.take n).getD t d = l.getD t d := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_take, h]
+
+theorem fk_take_eq_eb (k : ℕ) (row : List ML) (pos : ℕ)
+    (h1 : ∀ t, t < pos → t < row.length → (row.getD t (0, false)).1 ≤ k)
+    (h2 : ∀ t, pos ≤ t → t < row.length → k < (row.getD t (0, false)).1) :
+    fk_eb k row = row.take pos := by
+  unfold fk_eb
+  conv_lhs => rw [← List.take_append_drop pos row]
+  rw [List.filter_append]
+  have e1 : (row.take pos).filter (fun e => decide (e.1 ≤ k)) = row.take pos := by
+    rw [List.filter_eq_self]; intro a ha
+    obtain ⟨t, ht1, ht2, rfl⟩ := mem_take_getD_eb (0, false) ha
+    simpa using h1 t ht1 ht2
+  have e2 : (row.drop pos).filter (fun e => decide (e.1 ≤ k)) = [] := by
+    rw [List.filter_eq_nil_iff]; intro a ha
+    obtain ⟨t, ht1, ht2, rfl⟩ := mem_drop_getD_eb (0, false) ha
+    have := h2 t ht1 ht2; intro hc; simp only [decide_eq_true_eq] at hc; omega
+  rw [e1, e2, List.append_nil]
+
+theorem fk_set_gt_eb (k : ℕ) (row : List ML) (pos : ℕ) (a : ML) (hp : pos < row.length)
+    (h1 : ∀ t, t < pos → (row.getD t (0, false)).1 ≤ k) (ha : a.1 ≤ k)
+    (h2 : ∀ t, pos < t → t < row.length → k < (row.getD t (0, false)).1) :
+    fk_eb k (row.set pos a) = row.take pos ++ [a] := by
+  unfold fk_eb
+  rw [List.set_eq_take_append_cons_drop, if_pos hp, List.filter_append, List.filter_cons]
+  have e1 : (row.take pos).filter (fun e => decide (e.1 ≤ k)) = row.take pos := by
+    rw [List.filter_eq_self]; intro b hb
+    obtain ⟨t, ht1, ht2, rfl⟩ := mem_take_getD_eb (0, false) hb
+    simpa using h1 t ht1
+  have e2 : (row.drop (pos + 1)).filter (fun e => decide (e.1 ≤ k)) = [] := by
+    rw [List.filter_eq_nil_iff]; intro b hb
+    obtain ⟨t, ht1, ht2, rfl⟩ := mem_drop_getD_eb (0, false) hb
+    have := h2 t (by omega) ht2; intro hc; simp only [decide_eq_true_eq] at hc; omega
+  rw [e1, e2]; simp [ha]
+
+theorem fk_set_le_eb (k : ℕ) (row : List ML) (pos : ℕ) (a : ML) (hp : pos < row.length)
+    (h1 : ∀ t, t < pos → (row.getD t (0, false)).1 ≤ k) (ha : a.1 ≤ k)
+    (h2 : (row.getD pos (0, false)).1 ≤ k) :
+    fk_eb k (row.set pos a) = (fk_eb k row).set pos a := by
+  have e1 : (row.take pos).filter (fun e => decide (e.1 ≤ k)) = row.take pos := by
+    rw [List.filter_eq_self]; intro b hb
+    obtain ⟨t, ht1, ht2, rfl⟩ := mem_take_getD_eb (0, false) hb
+    simpa using h1 t ht1
+  have e3 : row = row.take pos ++ (row.getD pos (0, false)) :: row.drop (pos + 1) := by
+    rw [List.getD_eq_getElem _ _ hp]; simp
+  have hl : (row.take pos).length = pos := by simp; omega
+  unfold fk_eb
+  rw [List.set_eq_take_append_cons_drop, if_pos hp, List.filter_append, List.filter_cons, e1]
+  conv_rhs => rw [e3, List.filter_append, List.filter_cons, e1]
+  simp only [ha, h2, decide_true, if_true]
+  rw [List.set_append_right _ _ (by omega), hl, Nat.sub_self]
+  rfl
+
+theorem fk_concat_eb (k : ℕ) (row : List ML) (a : ML) (ha : a.1 ≤ k) :
+    fk_eb k (row ++ [a]) = fk_eb k row ++ [a] := by
+  simp [fk_eb, ha]
+
+theorem filter_prefix_eb {α : Type*} (p : α → Bool) (d : α) : ∀ (l : List α),
+    (∀ t, t + 1 < l.length → p (l.getD (t + 1) d) = true → p (l.getD t d) = true) →
+    ∃ n, n ≤ l.length ∧ l.filter p = l.take n ∧ (∀ t, t < n → p (l.getD t d) = true) ∧
+      (∀ t, n ≤ t → t < l.length → p (l.getD t d) = false) := by
+  intro l
+  induction l with
+  | nil => intro _; exact ⟨0, by simp, by simp, by intro t h; omega, by intro t _ h; simp at h⟩
+  | cons a l ih =>
+    intro hmono
+    have hmono' : ∀ t, t + 1 < l.length → p (l.getD (t + 1) d) = true → p (l.getD t d) = true := by
+      intro t ht hp
+      have := hmono (t + 1) (by simpa using ht)
+      simpa using this hp
+    by_cases ha : p a = true
+    · obtain ⟨n, hn, hf, h1, h2⟩ := ih hmono'
+      refine ⟨n + 1, by simpa using hn, by simp [List.filter_cons, ha, hf], ?_, ?_⟩
+      · intro t ht
+        cases t with
+        | zero => simpa using ha
+        | succ s => simpa using h1 s (by omega)
+      · intro t ht htl
+        cases t with
+        | zero => omega
+        | succ s => simpa using h2 s (by omega) (by simpa using htl)
+    · have hall : ∀ t, t < (a :: l).length → p ((a :: l).getD t d) = false := by
+        intro t
+        induction t with
+        | zero => intro _; simpa using ha
+        | succ s ihs =>
+          intro hs
+          by_contra hc
+          have := hmono s hs (by simpa using hc)
+          rw [ihs (by omega)] at this; exact Bool.noConfusion this
+      refine ⟨0, by simp, ?_, by intro t h; omega, fun t _ ht => hall t ht⟩
+      rw [List.take_zero, List.filter_eq_nil_iff]
+      intro b hb
+      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
+      have := hall j hj
+      rw [List.getD_eq_getElem _ _ hj] at this
+      simp [this]
+
+/-- Number of entries `≤ k` in row `r`. -/
+def nk_eb (k : ℕ) (P : STab) (r : ℕ) : ℕ := (fk_eb k (P.getD r [])).length
+
+theorem fk_spec_eb {P : STab} (hV : Valid_eb P) (k r : ℕ) :
+    nk_eb k P r ≤ ln_eb P r ∧ fk_eb k (P.getD r []) = (P.getD r []).take (nk_eb k P r) ∧
+    (∀ t, t < nk_eb k P r → ev_eb P r t ≤ k) ∧
+    (∀ t, nk_eb k P r ≤ t → t < ln_eb P r → k < ev_eb P r t) := by
+  obtain ⟨n, hn, hf, h1, h2⟩ := filter_prefix_eb (fun e : ML => decide (e.1 ≤ k)) (0, false)
+    (P.getD r []) (by
+      intro t ht hp
+      have := hV.row r t ht
+      simp only [decide_eq_true_eq] at hp ⊢
+      unfold ev_eb at this; omega)
+  have hnk : nk_eb k P r = n := by
+    unfold nk_eb fk_eb; rw [hf]; simp; exact hn
+  rw [hnk]
+  refine ⟨hn, hf, ?_, ?_⟩
+  · intro t ht; simpa [ev_eb] using h1 t ht
+  · intro t ht htl; have := h2 t ht htl; simp only [decide_eq_false_iff_not, not_le] at this
+    exact this
+
+theorem nk_zero_succ_eb {P : STab} (hV : Valid_eb P) (k r : ℕ) (h : nk_eb k P r = 0) :
+    nk_eb k P (r + 1) = 0 := by
+  by_contra hc
+  obtain ⟨hn1, -, h1, -⟩ := fk_spec_eb hV k (r + 1)
+  obtain ⟨-, -, -, h2⟩ := fk_spec_eb hV k r
+  have hl : r + 1 < P.length := lt_len_of_ln_eb (by omega)
+  have a1 := h1 0 (by omega)
+  have a2 := hV.col r 0 (by omega)
+  simp only [zero_add] at a2
+  have a3 := hV.shape r hl
+  have a4 := h2 1 (by omega) (by omega)
+  omega
+
+theorem getD_filter_ne_eb {α : Type*} : ∀ (L : List (List α)),
+    (∀ r, L.getD r [] = [] → L.getD (r + 1) [] = []) →
+    ∀ r, (L.filter (· ≠ [])).getD r [] = L.getD r [] := by
+  intro L
+  induction L with
+  | nil => intro _ r; simp
+  | cons x L ih =>
+    intro hprop r
+    have hprop' : ∀ r, L.getD r [] = [] → L.getD (r + 1) [] = [] := by
+      intro r hr; simpa using hprop (r + 1) (by simpa using hr)
+    by_cases hx : x = []
+    · have hall : ∀ r, L.getD r [] = [] := by
+        intro r
+        induction r with
+        | zero => simpa using hprop 0 (by simpa using hx)
+        | succ s ihs => exact hprop' s ihs
+      have e : (x :: L).filter (· ≠ []) = L.filter (· ≠ []) := by simp [List.filter_cons, hx]
+      rw [e, ih hprop' r, hall r]
+      cases r with
+      | zero => simp [hx]
+      | succ s => simpa using (hall s).symm
+    · have e : (x :: L).filter (· ≠ []) = x :: L.filter (· ≠ []) := by
+        simp [List.filter_cons, hx]
+      rw [e]
+      cases r with
+      | zero => simp
+      | succ s => simpa using ih hprop' s
+
+theorem getD_map_fk_eb (k : ℕ) (P : STab) (r : ℕ) :
+    (P.map (fk_eb k)).getD r [] = fk_eb k (P.getD r []) := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases P[r]? <;> simp [fk_eb]
+
+theorem R_getD_eb {P : STab} (hV : Valid_eb P) (k r : ℕ) :
+    (R_eb k P).getD r [] = fk_eb k (P.getD r []) := by
+  unfold R_eb
+  rw [getD_filter_ne_eb, getD_map_fk_eb]
+  intro r hr
+  rw [getD_map_fk_eb] at hr ⊢
+  have := nk_zero_succ_eb hV k r (by unfold nk_eb; rw [hr]; rfl)
+  unfold nk_eb at this
+  exact List.length_eq_zero_iff.mp this
+
+theorem R_ne_eb (k : ℕ) (P : STab) : ∀ x ∈ R_eb k P, x ≠ [] := by
+  intro x hx
+  simp only [R_eb, List.mem_filter, decide_eq_true_eq] at hx
+  exact hx.2
+
+theorem ext_rows_eb (X Y : STab) (hX : ∀ x ∈ X, x ≠ []) (hY : ∀ x ∈ Y, x ≠ [])
+    (h : ∀ r, X.getD r [] = Y.getD r []) : X = Y := by
+  have hl : X.length = Y.length := by
+    rcases Nat.lt_trichotomy X.length Y.length with h1 | h1 | h1
+    · exfalso
+      have := h X.length
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (le_refl _)] at this
+      exact hY _ (getD_mem_eb Y [] _ h1) this.symm
+    · exact h1
+    · exfalso
+      have := h Y.length
+      rw [List.getD_eq_getElem?_getD (l := Y), List.getElem?_eq_none (le_refl _)] at this
+      exact hX _ (getD_mem_eb X [] _ h1) this
+  apply List.ext_getElem hl
+  intro n h1 h2
+  have := h n
+  rwa [List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2] at this
+
+theorem lt_len_iff_ne_eb (X : STab) (hX : ∀ x ∈ X, x ≠ []) (i : ℕ) :
+    i < X.length ↔ X.getD i [] ≠ [] := by
+  constructor
+  · intro h; exact hX _ (getD_mem_eb X [] i h)
+  · intro h; by_contra hc
+    exact h (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl)
+
+theorem ln_R_eb {P : STab} (hV : Valid_eb P) (k r : ℕ) : ln_eb (R_eb k P) r = nk_eb k P r := by
+  unfold ln_eb nk_eb; rw [R_getD_eb hV]
+
+theorem ev_R_eb {P : STab} (hV : Valid_eb P) (k r t : ℕ) (ht : t < nk_eb k P r) :
+    ev_eb (R_eb k P) r t = ev_eb P r t := by
+  unfold ev_eb; rw [R_getD_eb hV, (fk_spec_eb hV k r).2.1, getD_take_eb _ _ _ _ ht]
+
+theorem nk_shape_eb {P : STab} (hV : Valid_eb P) (k r : ℕ) (h : 0 < nk_eb k P (r + 1)) :
+    nk_eb k P (r + 1) < nk_eb k P r := by
+  obtain ⟨hn1, -, h1, -⟩ := fk_spec_eb hV k (r + 1)
+  obtain ⟨-, -, -, h2⟩ := fk_spec_eb hV k r
+  have hl : r + 1 < P.length := lt_len_of_ln_eb (by omega)
+  have a1 := h1 (nk_eb k P (r + 1) - 1) (by omega)
+  have a2 := hV.col r (nk_eb k P (r + 1) - 1) (by omega)
+  have a3 := hV.shape r hl
+  by_contra hc
+  have a4 := h2 (nk_eb k P (r + 1) - 1 + 1) (by omega) (by omega)
+  omega
+
+theorem R_valid_eb {P : STab} (hV : Valid_eb P) (k : ℕ) : Valid_eb (R_eb k P) := by
+  have hpos : ∀ r, r < (R_eb k P).length → 0 < nk_eb k P r := by
+    intro r hr
+    have := (lt_len_iff_ne_eb _ (R_ne_eb k P) r).mp hr
+    rw [R_getD_eb hV] at this
+    unfold nk_eb; exact List.length_pos_iff.mpr this
+  constructor
+  · intro r hr; rw [ln_R_eb hV]; exact hpos r hr
+  · intro r hr; rw [ln_R_eb hV, ln_R_eb hV]; exact nk_shape_eb hV k r (hpos _ hr)
+  · intro r t ht
+    rw [ln_R_eb hV] at ht
+    rw [ev_R_eb hV k r t (by omega), ev_R_eb hV k r (t + 1) ht]
+    exact hV.row r t (by have := (fk_spec_eb hV k r).1; omega)
+  · intro r t ht
+    rw [ln_R_eb hV] at ht
+    have := nk_shape_eb hV k r (by omega)
+    rw [ev_R_eb hV k r (t + 1) (by omega), ev_R_eb hV k (r + 1) t ht]
+    exact hV.col r t (by have := (fk_spec_eb hV k (r + 1)).1; omega)
+
+theorem In_R_eb {P : STab} (hV : Valid_eb P) (k r c : ℕ) :
+    In_eb (R_eb k P) r c ↔ In_eb P r c ∧ cv_eb P r c ≤ k := by
+  obtain ⟨h0, -, h1, h2⟩ := fk_spec_eb hV k r
+  unfold In_eb cv_eb; rw [ln_R_eb hV]
+  constructor
+  · rintro ⟨a, b⟩; exact ⟨⟨a, by omega⟩, h1 _ (by omega)⟩
+  · rintro ⟨⟨a, b⟩, c'⟩
+    refine ⟨a, ?_⟩
+    by_contra hc
+    have := h2 (c - r) (by omega) (by omega); omega
+
+theorem getE_R_eb {P : STab} (hV : Valid_eb P) (k r c : ℕ) (h : In_eb (R_eb k P) r c) :
+    getE (R_eb k P) r c = getE P r c := by
+  unfold getE
+  rw [R_getD_eb hV, (fk_spec_eb hV k r).2.1, getD_take_eb]
+  unfold In_eb at h; rw [ln_R_eb hV] at h; omega
+
+theorem findIdx_take_some_eb {row : List ML} {p : ML → Bool} {pos n : ℕ}
+    (h : row.findIdx? p = some pos) (hn : pos < n) : (row.take n).findIdx? p = some pos := by
+  rw [List.findIdx?_eq_some_iff_getElem] at h ⊢
+  obtain ⟨hl, hp, hj⟩ := h
+  refine ⟨by simp; omega, by simpa using hp, fun j hjp => by simpa using hj j hjp⟩
+
+theorem findIdx_take_none_eb {row : List ML} {p : ML → Bool} {n : ℕ}
+    (h : ∀ t, t < n → t < row.length → p (row.getD t (0, false)) = false) :
+    (row.take n).findIdx? p = none := by
+  rw [List.findIdx?_eq_none_iff]
+  intro x hx
+  obtain ⟨t, ht1, ht2, rfl⟩ := mem_take_getD_eb (0, false) hx
+  exact h t ht1 ht2
+
 /-- **Lemma (lem:trunc).** (a) `P_mix(u)` has the letters of `u`; (b) `P_mix(u_{≤k})` is the
   subtableau of entries `≤ k`. -/
 theorem lem_trunc (u : List ℕ) (k : ℕ) :
