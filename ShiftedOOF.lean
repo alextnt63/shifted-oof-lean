@@ -3,6 +3,7 @@ import ShiftedOOF.TheoremA
 import ShiftedOOF.Basic
 import ShiftedOOF.Ivanov
 import ShiftedOOF.MultiVar
+import ShiftedOOF.PfaffianAlg
 import ShiftedOOF.Pfaffian
 import ShiftedOOF.ClosedFormula
 import ShiftedOOF.Staircase
