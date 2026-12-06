@@ -236,22 +236,6 @@ def IsSetValued (S : Cell ℓ μf → Finset (Fin n × Bool)) : Prop :=
     ∀ x, x.2 = true → ¬ (x ∈ S ⟨i, ⟨t, ht⟩⟩ ∧ x ∈ S ⟨i, ⟨t', ht'⟩⟩)) ∧
   (∀ u, content u = 0 → ∀ x ∈ S u, x.2 = false)
 
-open Classical in
-/-- **Lemma (collapse).** -/
-theorem lem_collapse {R : Type*} [CommRing R] (T : Filling n ℓ μf) (hT : IsMSTP T)
-    (ω : Cell ℓ μf → Fin n × Bool → R) :
-    (∀ S : Cell ℓ μf → Finset (Fin n × Bool),
-      (IsSetValued S ∧ ∀ u, T u ∈ S u ∧ ∀ x ∈ S u, lcode x ≤ lcode (T u)) ↔
-        ∀ u, T u ∈ S u ∧ S u ⊆ ISet T u) ∧
-    (∀ S : Cell ℓ μf → Finset (Fin n × Bool), IsSetValued S →
-      ∃ T' : Filling n ℓ μf, IsMSTP T' ∧ ∀ u, T' u ∈ S u ∧ ∀ x ∈ S u, lcode x ≤ lcode (T' u)) ∧
-    ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := μf)),
-        ∏ u, (-1) ^ ((S u).card - 1) * ∏ x ∈ S u, ω u x =
-      ∑ T' ∈ univ.filter (IsMSTP (n := n) (μ := μf)),
-        ∏ u, (ω u (T' u) * ∏ x ∈ (ISet T' u).filter (fun x => lcode x < lcode (T' u)),
-          (1 - ω u x)) := by
-  sorry
-
 /-! ### Lemma (collapse) on shifted shapes -/
 
 
@@ -702,6 +686,25 @@ theorem collapse_shifted_q {R : Type*} [CommRing R]
     refine ⟨hx, lt_of_le_of_ne ((mem_ISet_iff_q hsh T hTM u x).mp hx).1 fun h => hne (lcode_inj_q h)⟩
   · rintro ⟨hx, hlt⟩
     exact ⟨fun h => by rw [h] at hlt; exact lt_irrefl _ hlt, hx⟩
+
+open Classical in
+/-- **Lemma (collapse).** On a shifted shape (`hsh`: each row is at least one cell shorter than
+  the row above; without this the statement is false, e.g. `μf = [3, 0, 1]`, `n = 2`). -/
+theorem lem_collapse {R : Type*} [CommRing R]
+    (hsh : ∀ i i' : Fin ℓ, i.val + 1 = i'.val → μf i' + 1 ≤ μf i)
+    (T : Filling n ℓ μf) (hT : IsMSTP T)
+    (ω : Cell ℓ μf → Fin n × Bool → R) :
+    (∀ S : Cell ℓ μf → Finset (Fin n × Bool),
+      (IsSetValued S ∧ ∀ u, T u ∈ S u ∧ ∀ x ∈ S u, lcode x ≤ lcode (T u)) ↔
+        ∀ u, T u ∈ S u ∧ S u ⊆ ISet T u) ∧
+    (∀ S : Cell ℓ μf → Finset (Fin n × Bool), IsSetValued S →
+      ∃ T' : Filling n ℓ μf, IsMSTP T' ∧ ∀ u, T' u ∈ S u ∧ ∀ x ∈ S u, lcode x ≤ lcode (T' u)) ∧
+    ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := μf)),
+        ∏ u, (-1) ^ ((S u).card - 1) * ∏ x ∈ S u, ω u x =
+      ∑ T' ∈ univ.filter (IsMSTP (n := n) (μ := μf)),
+        ∏ u, (ω u (T' u) * ∏ x ∈ (ISet T' u).filter (fun x => lcode x < lcode (T' u)),
+          (1 - ω u x)) :=
+  ⟨fiber_iff_q hsh T hT, exists_max_q, collapse_shifted_q hsh ω⟩
 
 /-! ## `K`-theoretic factorial `GP`-functions -/
 
@@ -1406,8 +1409,7 @@ theorem in13_setvalued_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n →
   sorry
 
 open Classical in
-/-- Lemma (collapse), the identity, on a shifted shape `μ` (the paper's setting).
-  (The statement `lem_collapse` for an arbitrary `μf` is false.) -/
+/-- Lemma (collapse), the identity, on a shifted shape `μ` (the paper's setting). -/
 theorem collapse_strict_q {R : Type*} [CommRing R] (n : ℕ) (μ : SP)
     (ω : Cell μ.parts.length (fun i => μ.parts.get i) → Fin n × Bool → R) :
     ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := fun i => μ.parts.get i)),

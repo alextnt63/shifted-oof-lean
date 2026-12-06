@@ -1549,7 +1549,7 @@ theorem shape321_sub_fu (m : ℕ) (hm : 3 ≤ m) : shape321.Subset (SP.staircase
 theorem soot321_val_fu (m : ℕ) (hm : 3 ≤ m) :
     (SP.sootCard (SP.staircase m) shape321 : ℚ) =
       ((TV_fu m 3 2 * R2_fu m 1 m - TV_fu m 3 1 * R2_fu m 2 m + TV_fu m 2 1 * R2_fu m 3 m : ℤ) : ℚ) / 8 := by
-  have h := (cor_closed (SP.staircase m) shape321 (shape321_sub_fu m hm)).1
+  have h := cor_pf (SP.staircase m) shape321 (shape321_sub_fu m hm)
   have hp : shape321.parts = [3, 2, 1] := rfl
   rw [hp, pf321_fu] at h
   have hR : ∀ a, 1 ≤ a → a ≤ m → (SP.T (SP.staircase m) a 0 : ℤ) * 2 = R2_fu m a m := by

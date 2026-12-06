@@ -49,14 +49,14 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Theorem A, conditional | `theorem_A` | TheoremA | ✅ | `row_lemma` |
 | **Theorem A** | `theorem_A_full` | Ivanov | 🔗 | `theorem_A`, `ppoly_symm`, `ivanov_I4` |
 | Prop. (hooks) | `prop_hooks` | MultiVar | ✅ | `HookRows` (row-wise hooks) |
-| **Theorem B** | `theorem_B` | MultiVar | ⬜ | Ivanov (I2),(I3), `ppoly_symm`, `row_lemma`, `prop_hooks` |
-| factors of Thm B ≠ 0 | `numB_factor_ne_zero` | MultiVar | ⬜ | |
-| Theorem (Pfaffian) | `thm_pf` | Pfaffian | ⬜ | `lem_bij`, Stembridge 📚 |
+| **Theorem B** | `theorem_B` | MultiVar | 🔗 | proved from Ivanov (I2) `ivanov_vanish`, `ivanov_diag`, (I3) `ivanov_pieri` 📚 and `ppoly_symm`; helpers `*_B` in MultiVar |
+| factors of Thm B ≠ 0 | `numB_factor_ne_zero` | MultiVar | ✅ | |
+| Theorem (Pfaffian) | `thm_pf` | Pfaffian | ✅ | `lem_bij`, tail-swap cancellation `PathPf.bad_sum_zero_pf` (Stembridge/LGV, proved here), minor summation `pf_Qf_pf` (PfaffianAlg) |
 | `W(flag) = |SOOT|` | `W_flag_eq_soot` | Pfaffian | ✅ | `flag_remark`, `rowOf` |
-| Cor. (cor:pf) | `cor_pf` | Pfaffian | 🔗 | `thm_pf`, `W_flag_eq_soot`, `soot_zero_card` ✅ |
+| Cor. (cor:pf) | `cor_pf` | Pfaffian | ✅ | `thm_pf`, `W_flag_eq_soot`, `soot_zero_card` |
 | Lemmas onerow, noncross | `lem_onerow`, `lem_noncross` | Pfaffian | ✅ | helpers in `OneRow`, `NonCross` (Pfaffian) |
-| Lemma bij | `lem_bij` | Pfaffian | ⬜ | |
-| Remark (explicit entries) | `W_explicit` | Pfaffian | ⬜ | |
+| Lemma bij | `lem_bij` | Pfaffian | ✅ | `PathPf.lem_bij_pf`, `bij_core_pf`. Statement fixed 2026-12: paths start at height `1 ≤ y_i` (`Step.next` allows `H` at height 0; counterexample `μ = (1)`, `n = 1`) |
+| Remark (explicit entries) | `W_explicit` | Pfaffian | ✅ | path model |
 | Prop. (tworow) | `prop_tworow` | ClosedFormula | ✅ | `lem_firstrow`, `tworow_sum` |
 | Lemma (firstrow) | `lem_firstrow` | ClosedFormula | ✅ | `flag_remark`, `col_up`, `lt_part_iff_le_f` |
 | Thm (onerow) | `thm_onerow` | ClosedFormula | ✅ | `OneRow.main_rec` (generating series), Cramer's rule |
@@ -64,14 +64,15 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Cor. (tworow) | `cor_tworow` | ClosedFormula | ✅ | `W_explicit` |
 | Cor. (closed) | `cor_closed` | ClosedFormula | 🔗 | `cor_pf` (Pfaffian form, ✅); `cor_closed_minor_IW_cited` (minor form) |
 | Ishikawa–Wakayama minor summation, applied to `T = Xᵀ J X` | `cor_closed_minor_IW_cited` | ClosedFormula | 📚 | `cor_tworow`; the application step is not formalized either |
-| Prop. (schroder) (a)(b) | `prop_schroder_a/b` | Staircase | ⬜ | `lem_firstrow` |
+| Prop. (schroder) (a)(b) | `prop_schroder_a/b` | Staircase | ✅ | `prop_schroder_c`, `lem_firstrow` |
 | Prop. (schroder) (c), reflection | `prop_schroder_c` | Staircase | ✅ | `Mult_pascal`, `Gpaths` (first-step recursion) |
 | **Thm (stpoly)**, binomial form | `thm_stpoly_binom` | Staircase | ✅ | `soot_all_cells`, `stair_fiber_card` (relabelling bijection) |
 | `c_μ(|μ|) = 2^{|μ|-ℓ} g^μ` | `cmu_top` | Staircase | ✅ | bijection with `SYT(μ) ×` off-diagonal marks (`cellEquiv`, `card_offdiag`) |
 | Thm (stpoly), polynomial form | `thm_stpoly` | Staircase | ✅ | `thm_stpoly_binom`, `cmu_top`, `g_pos` |
 | vanishing at `μ_1 - 1` | `prop_vanish` | Staircase | ✅ | `thm_stpoly` |
-| explicit `T_{a,b}(δ_m)`, `(3,2,1)` | `T21_staircase` … `soot321_staircase` | Staircase | ⬜ | `thm_stpoly` |
-| Prop. (bounds) (a)(b) | `prop_bounds_a`, `prop_bounds_b` | Further | ⬜ | `theorem_A_full`, `lem_diag_b`, `thm_stpoly` |
+| explicit `T_{a,b}(δ_m)`, `(3,2,1)` | `T21_staircase` … `soot321_staircase` | Staircase | ✅ | interpolation through `thm_stpoly` (`interp_fu`), `cor_tworow`, `cor_pf` |
+| Prop. (bounds) (a) | `prop_bounds_a` | Further | 🔗 | `theorem_A_full` (Ivanov 📚) |
+| Prop. (bounds) (b) | `prop_bounds_b` | Further | ⬜ | `thm_stpoly`; O(m^{k-1}) estimates not formalized |
 | Thm (bridge) | `thm_bridge` | Excited | ⬜ | Ikeda–Naruse, Naruse–Okada 📚, `theorem_B` |
 | Prop. (EDEB) | `prop_EDEB` | Excited | ✅ | array encoding (definition) |
 | Lemma (diag) (a), (b) | `lem_diag_a`, `lem_diag_b` | Excited | ✅ | `Row.unprimed_of_eq` |
@@ -97,15 +98,16 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Prop. (phiimage) | `prop_phiimage` | Further | ⬜ | `prop_typeA`, `lem_U` |
 | Thm (caneq) | `thm_caneq` | Further | ⬜ | `thm_evac`, `thm_strict` |
 | Prop. (REB) | `prop_REB` | Further | ⬜ | `lem_diag_b` |
-| Prop. (typeD) | `prop_typeD` | Further | ⬜ | `lem_canon`, `thm_equality` |
-| exponents ≥ 0 on SOOT | `soot_exponents_nonneg` | QAnalogue | ⬜ | `row_lemma` |
-| **Thm (q)** | `thm_q_collapse`, `thm_q` | QAnalogue | ⬜ | `lem_GBvalue`, `lem_point`, `lem_rpprec` |
-| Lemma (collapse) | `lem_collapse` | QAnalogue | ⬜ | |
-| Lemma (GBvalue) | `lem_GBvalue` | QAnalogue | ⬜ | Ikeda–Naruse Thm 9.1 📚 |
-| Lemma (Kchev) | `lem_Kchev` | QAnalogue | ⬜ | (known: BCMP, Sugimoto) |
-| Lemma (point) | `lem_point` | QAnalogue | ⬜ | `lem_Kchev` |
-| Lemma (rpprec) | `lem_rpprec` | QAnalogue | ⬜ | |
-| Corollary after Thm (q) | `cor_q` | QAnalogue | ⬜ | `thm_q`, `lem_point` |
+| Prop. (typeD) | `prop_typeD` | Further | 🔗 | (a), (b) ✅ as `typeD_a_fu`, `typeD_b_fu`; (c) uses `thm_EBSOOT`, `thm_equality` |
+| exponents ≥ 0 on SOOT | `soot_exponents_nonneg` | QAnalogue | ✅ | `row_lemma` |
+| Thm (q), SOOT collapse | `thm_q_collapse` | QAnalogue | ✅ | |
+| **Thm (q)** | `thm_q` | QAnalogue | 🔗 | `lem_GBvalue`, `lem_point`, `lem_rpprec` (recursion uniqueness); cited `kchev_field_q`, `in13_setvalued_q` 📚 |
+| Lemma (collapse) | `lem_collapse` | QAnalogue | ✅ | `fiber_iff_q`, `exists_max_q`, `collapse_shifted_q`. Statement fixed 2026-12: shifted-shape hypothesis `hsh` added (false for arbitrary `μf`, e.g. `[3, 0, 1]`, `n = 2`) |
+| Lemma (GBvalue) | `lem_GBvalue` | QAnalogue | 🔗 | `in13_setvalued_q`: Ikeda–Naruse Thm 9.1 with (6.1), stated for `GPt` 📚 |
+| Lemma (Kchev) | `lem_Kchev` | QAnalogue | 🔗 | `kchev_field_q` (BCMP, Sugimoto 📚; the paper also gives a direct proof, not formalized) |
+| Lemma (point) | `lem_point` | QAnalogue | 🔗 | (i), (ii) ✅ as `point_i_q`, `point_ii_q`; (iii) uses `kchev_field_q` |
+| Lemma (rpprec) | `lem_rpprec` | QAnalogue | ✅ | |
+| Corollary after Thm (q) | `cor_q` | QAnalogue | 🔗 | `thm_q`, `lem_point` |
 | Lemma (hookrows) | `lem_hookrows` | QAnalogue | ✅ | `HookRows` |
 | **Thm (qmulti)** | `thm_qmulti` | QAnalogue | ⬜ | as Thm (q), `lem_hookrows` |
 

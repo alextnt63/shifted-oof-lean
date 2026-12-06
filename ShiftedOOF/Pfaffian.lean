@@ -1994,23 +1994,6 @@ end Main
 
 end PathPf
 
-/-- **Lemma 11 (lem:bij).** Tableaux in `MST_P(μ, n)` ↔ families of pairwise vertex-disjoint
-  paths `P_i : s_{y_i} → e_{μ_i}`, weight-preserving, with `y_1 < ⋯ < y_ℓ`.
-
-  NOTE: false as stated (left as `sorry`). `Step.next` allows `H` at height `0`, so e.g. for
-  `μ = (1)`, `n = 1` there are two families (`(0, [H, V])` and `(1, [H])`) but one tableau.
-  The corrected statement, with `1 ≤ (P i).1`, is `PathPf.lem_bij_pf` below. -/
-theorem lem_bij (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
-    ∃ e : SP.MSTPL n μ.parts ≃
-        {P : Fin μ.len → ℕ × List Step //
-          (∀ i, IsPath n (0, (P i).1) (μ.part i, n) (P i).2) ∧
-          ∀ i j, i ≠ j →
-            List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2)},
-      ∀ T, StrictMono (fun i => ((e T).1 i).1) ∧
-        ∏ i, pathWeight w (0, ((e T).1 i).1) ((e T).1 i).2 =
-          ∏ u, w (T.1.absv u) (T.1.pr u) (content u) := by
-  sorry
-
 /-! ## Explicit entries (Remark after Theorem 7) and Proposition 12 -/
 
 /-- `p_a(y)`: weight of the one-row tableaux of length `a` starting with `y`. -/
@@ -2346,8 +2329,8 @@ theorem W_two_pf (n a b : ℕ) (hab : b < a) (hb : 1 ≤ b) (w : ℕ → Bool �
   unfold sgn_pf
   split_ifs <;> first | omega | (push_cast; ring)
 
-/-- **Lemma 11 with the missing hypothesis `1 ≤ y_i`** (the formal `lem_bij` allows paths
-  starting at height `0`, which are not rows of tableaux). -/
+/-- **Lemma 11 with the missing hypothesis `1 ≤ y_i`** (without it paths
+  starting at height `0`, which are not rows of tableaux, would be allowed). -/
 theorem lem_bij_pf (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
     ∃ e : SP.MSTPL n μ.parts ≃
         {P : Fin μ.len → ℕ × List Step //
@@ -2382,6 +2365,23 @@ theorem lem_bij_pf (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
 end Assemble
 
 end PathPf
+
+/-- **Lemma 11 (lem:bij).** Tableaux in `MST_P(μ, n)` ↔ families of pairwise vertex-disjoint
+  paths `P_i : s_{y_i} → e_{μ_i}` with `1 ≤ y_i`, weight-preserving, with `y_1 < ⋯ < y_ℓ`.
+
+  The condition `1 ≤ y_i` is needed because `Step.next` allows an `H` step at height `0`:
+  without it, for `μ = (1)`, `n = 1` there are two families (`(0, [H, V])` and `(1, [H])`)
+  but one tableau. -/
+theorem lem_bij (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
+    ∃ e : SP.MSTPL n μ.parts ≃
+        {P : Fin μ.len → ℕ × List Step //
+          (∀ i, 1 ≤ (P i).1 ∧ IsPath n (0, (P i).1) (μ.part i, n) (P i).2) ∧
+          ∀ i j, i ≠ j →
+            List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2)},
+      ∀ T, StrictMono (fun i => ((e T).1 i).1) ∧
+        ∏ i, pathWeight w (0, ((e T).1 i).1) ((e T).1 i).2 =
+          ∏ u, w (T.1.absv u) (T.1.pr u) (content u) :=
+  PathPf.lem_bij_pf n μ w
 
 /-- **Theorem 7 (thm:pf).** Content-weighted Schur Pfaffian. Proof in the note:
   the bijection `lem_bij_pf`, the tail-swap cancellation `bad_sum_zero_pf` (Stembridge /
