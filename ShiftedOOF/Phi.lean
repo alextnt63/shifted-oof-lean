@@ -2817,23 +2817,34 @@ theorem toFilling_inj_eb (n : ℕ) (hn : 0 < n) (l : List ℕ) (T1 T2 : STab)
   rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hc1
   exact Prod.ext (by omega) hc2
 
+/-- With no cells, the empty filling lies in `SOOT`. -/
+theorem soot_card_pos_eb (la μ : SP) (h0 : μ.parts.length = 0) : 1 ≤ SP.sootCard la μ := by
+  unfold SP.sootCard
+  apply Finset.card_pos.mpr
+  refine ⟨fun u => absurd u.1.isLt (by omega), ?_⟩
+  simp only [SP.SOOTL, SOOT, MSTP, mem_filter, mem_univ, true_and]
+  exact ⟨⟨fun i => absurd i.isLt (by omega), fun i => absurd i.isLt (by omega),
+    fun i => absurd i.isLt (by omega), fun i => absurd i.isLt (by omega),
+    fun i => absurd i.isLt (by omega)⟩, fun u _ => absurd u.1.isLt (by omega)⟩
+
 /-- **Theorem 23**, counting part `|E^D| ≤ |E^B| ≤ |SOOT|`. -/
 theorem thm_EBSOOT (la μ : SP) (h : μ.Subset la) :
     (ED la μ).card ≤ (EB la μ).card ∧ (EB la μ).card ≤ SP.sootCard la μ := by
   refine ⟨prop_EDEB la μ, ?_⟩
   obtain ⟨hmem, hinj⟩ := thm_EBSOOT_phi la μ h
-  rcases Finset.eq_empty_or_nonempty (EB la μ) with he | ⟨F0, hF0⟩
-  · rw [he]; simp
-  · obtain ⟨hn, -, -, -⟩ := hmem F0 hF0
-    unfold SP.sootCard
+  by_cases hn : 0 < la.len
+  · unfold SP.sootCard
     apply Finset.card_le_card_of_injOn (fun F => toFilling la.len hn μ.parts (Phi F))
     · intro F hF
-      obtain ⟨_, -, -, hT⟩ := hmem F hF
-      exact hT
+      exact (hmem F hF).2.2 hn
     · intro F1 hF1 F2 hF2 hEq
-      obtain ⟨_, s1, b1, -⟩ := hmem F1 hF1
-      obtain ⟨_, s2, b2, -⟩ := hmem F2 hF2
+      obtain ⟨s1, b1, -⟩ := hmem F1 hF1
+      obtain ⟨s2, b2, -⟩ := hmem F2 hF2
       exact hinj hF1 hF2 (toFilling_inj_eb la.len hn μ.parts _ _ s1 s2 b1 b2 hEq)
+  · have h0 : μ.parts.length = 0 := by have := h.1; unfold SP.len at this hn; omega
+    refine le_trans (Finset.card_le_one.mpr fun F1 _ F2 _ => ?_) (soot_card_pos_eb la μ h0)
+    funext u
+    exact absurd u.1.isLt (by omega)
 
 /-! ## The cases of equality -/
 
@@ -2893,23 +2904,24 @@ theorem weightclass_strict_eb (la μ : SP) (h : μ.Subset la)
     (EB la μ).card < SP.sootCard la μ := by
   obtain ⟨a, ha⟩ := ha
   obtain ⟨hmem, hinj⟩ := thm_EBSOOT_phi la μ h
-  rcases Finset.eq_empty_or_nonempty (EB la μ) with he | ⟨F0, hF0⟩
-  · rw [he] at ha ⊢
-    simp only [Finset.filter_empty, Finset.card_empty] at ha ⊢
-    obtain ⟨T, hT⟩ := Finset.card_pos.mp ha
-    simp only [Finset.mem_filter] at hT
-    exact Finset.card_pos.mpr ⟨T, hT.1⟩
-  obtain ⟨hn, -, -, -⟩ := hmem F0 hF0
+  by_cases hn : 0 < la.len
+  swap
+  · refine lt_of_le_of_lt (Finset.card_le_card ?_) (lt_of_lt_of_le ha (Finset.card_le_card ?_))
+    · intro F hF
+      simp only [Finset.mem_filter]
+      exact ⟨hF, fun k hk1 hk2 => by omega⟩
+    · intro T hT
+      simp only [Finset.mem_filter] at hT
+      exact hT.1
   by_contra hcon
   have hmaps : ∀ F ∈ EB la μ, toFilling la.len hn μ.parts (Phi F) ∈ SP.SOOTL la μ.parts := by
     intro F hF
-    obtain ⟨_, -, -, hT⟩ := hmem F hF
-    exact hT
+    exact (hmem F hF).2.2 hn
   have hinj' : Set.InjOn (fun F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len =>
       toFilling la.len hn μ.parts (Phi F)) ↑(EB la μ) := by
     intro F1 hF1 F2 hF2 hEq
-    obtain ⟨_, s1, b1, -⟩ := hmem F1 hF1
-    obtain ⟨_, s2, b2, -⟩ := hmem F2 hF2
+    obtain ⟨s1, b1, -⟩ := hmem F1 hF1
+    obtain ⟨s2, b2, -⟩ := hmem F2 hF2
     exact hinj hF1 hF2 (toFilling_inj_eb la.len hn μ.parts _ _ s1 s2 b1 b2 hEq)
   have himg : (EB la μ).image (fun F => toFilling la.len hn μ.parts (Phi F)) =
       SP.SOOTL la μ.parts := by
@@ -2931,7 +2943,7 @@ theorem weightclass_strict_eb (la μ : SP) (h : μ.Subset la)
     obtain ⟨F, hF, rfl⟩ := Finset.mem_image.mp hT1
     simp only [Finset.mem_image, Finset.mem_filter]
     refine ⟨F, ⟨hF, fun k hk1 hk2 => ?_⟩, rfl⟩
-    obtain ⟨_, s1, b1, -⟩ := hmem F hF
+    obtain ⟨s1, b1, -⟩ := hmem F hF
     have h3 := hT2 (la.len + 1 - k) (by omega) (by omega)
     rw [card_toFilling_eb la.len hn μ.parts _ s1 b1] at h3
     have h4 := weight_PhiRows_eb la.len (arrayRows F) (la.len + 1 - k) (by omega) (by omega)
