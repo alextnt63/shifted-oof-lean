@@ -295,12 +295,55 @@ noncomputable def kb (k : ℕ) : KField n :=
   if k ≤ 1 then 0 else algebraMap _ _ (MvPolynomial.X (Sum.inr (Sum.inl k)) : MvPolynomial (KVar n) ℚ)
 noncomputable def kβ : KField n := algebraMap _ _ (MvPolynomial.X (Sum.inr (Sum.inr ())) : MvPolynomial (KVar n) ℚ)
 
+/-! ### Lemma (Kchev), general field form, and Lemma (point)(iii) -/
+
+/-- **Cited (not formalized).** The `K`-theoretic Chevalley rule of Lemma (Kchev), at any point of
+  any field where the denominators do not vanish. Known: Buch–Chaput–Mihalcea–Perrin
+  [BCMP, Thm 3.6, Cor 3.10], Sugimoto [Su]; the paper also gives a direct proof, which uses
+  Ikeda–Naruse [IN13, Lemma 2.2]. -/
+theorem kchev_field_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
+    (hb : b 1 = 0) (hx : Function.Injective x) (hβx : ∀ i, 1 + β * x i ≠ 0)
+    (hβb : ∀ k, 1 + β * b k ≠ 0) (μ : SP) (hμ : μ.len ≤ n) :
+    (∏ i, (1 + β * x i)) * GPt β x b μ.parts =
+      (∏ i ∈ range μ.len, (1 + β * b (μ.part i + 1)))⁻¹ *
+        ∑ A ∈ (addRows n μ.parts).powerset, β ^ A.card * GPt β x b (addBoxes μ.parts A) := by
+  sorry
+
+theorem kpoly_ne_q {n : ℕ} (a c : KVar n) :
+    (algebraMap (MvPolynomial (KVar n) ℚ) (KField n))
+      (1 + MvPolynomial.X a * MvPolynomial.X c) ≠ 0 := by
+  intro h
+  have h0 : (1 + MvPolynomial.X a * MvPolynomial.X c : MvPolynomial (KVar n) ℚ) = 0 := by
+    apply IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n)
+    rw [h, map_zero]
+  have := congrArg (MvPolynomial.eval (fun _ => (0 : ℚ))) h0
+  simp at this
+
+theorem lem_Kchev_q {n : ℕ} (μ : SP) (hμ : μ.len ≤ n) :
+    (∏ i, (1 + (kβ (n := n)) * kx i)) * GPt (kβ (n := n)) kx (kb (n := n)) μ.parts =
+      (∏ i ∈ range μ.len, (1 + (kβ (n := n)) * kb (μ.part i + 1)))⁻¹ *
+        ∑ A ∈ (addRows n μ.parts).powerset,
+          (kβ (n := n)) ^ A.card * GPt (kβ (n := n)) kx (kb (n := n)) (addBoxes μ.parts A) := by
+  apply kchev_field_q _ _ _ (by simp [kb]) _ _ _ μ hμ
+  · intro i j hij
+    have h1 := IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n) hij
+    have h2 := MvPolynomial.X_injective h1
+    exact Sum.inl_injective h2
+  · intro i
+    have := kpoly_ne_q (n := n) (Sum.inr (Sum.inr ())) (Sum.inl i)
+    simpa [kβ, kx, map_add, map_mul] using this
+  · intro k
+    by_cases hk : k ≤ 1
+    · simp [kb, hk]
+    · have := kpoly_ne_q (n := n) (Sum.inr (Sum.inr ())) (Sum.inr (Sum.inl k))
+      simpa [kβ, kb, hk, map_add, map_mul] using this
+
 /-- **Lemma (Kchev).** `K`-Chevalley rule (known: BCMP, Sugimoto; direct proof in the note). -/
 theorem lem_Kchev (μ : SP) (hμ : μ.len ≤ n) :
     (∏ i, (1 + (kβ (n := n)) * kx i)) * GPt (kβ (n := n)) kx (kb (n := n)) μ.parts =
       (∏ i ∈ range μ.len, (1 + (kβ (n := n)) * kb (μ.part i + 1)))⁻¹ *
-        ∑ A ∈ (addRows n μ.parts).powerset, (kβ (n := n)) ^ A.card * GPt (kβ (n := n)) kx (kb (n := n)) (addBoxes μ.parts A) := by
-  sorry
+        ∑ A ∈ (addRows n μ.parts).powerset, (kβ (n := n)) ^ A.card * GPt (kβ (n := n)) kx (kb (n := n)) (addBoxes μ.parts A) :=
+  lem_Kchev_q μ hμ
 
 /-! ## The point evaluation `F(λ, ν)` -/
 
@@ -334,16 +377,6 @@ noncomputable def FlamFormula (la : SP) : RatFunc ℚ :=
 def minRows (la : SP) (μ : List ℕ) : Finset ℕ :=
   (range (μ.length + 1)).filter fun i =>
     (bump μ i).Pairwise (· > ·) ∧ μ.getD i 0 + 1 ≤ la.part i
-
-/-- **Lemma (point).** -/
-theorem lem_point (la : SP) :
-    (∀ ν : SP, ν.len ≤ la.len → ¬ ν.Subset la → Fpt la ν.parts = 0) ∧ Fpt la [] = 1 ∧
-    Fpt la la.parts = FlamFormula la ∧
-    (∀ μ : SP, μ.Subset la → μ.size < la.size →
-      (1 - qq ^ (la.size - μ.size)) * Fpt la μ.parts =
-        ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
-          (-1) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A)) := by
-  sorry
 
 /-! ### List facts for `addBoxes`, `minRows` and sizes -/
 
@@ -523,33 +556,151 @@ theorem addBoxes_sp_q (la μ : SP) (h : μ.Subset la) (A : Finset ℕ) (hA : A �
     have := hne.card_pos; omega
 
 
-/-! ### Lemma (rpprec): cells, minimal cells -/
+/-! ### Lemma (point): the specialization `x_a = 1 - q^{λ_a}`, `β = -1` -/
 
-theorem mem_skew_q (la : SP) (l : List ℕ) (u : ℕ × ℕ) :
-    u ∈ skewCellsL la l ↔ u.1 < la.len ∧ u.2 < la.part u.1 ∧ l.getD u.1 0 ≤ u.2 := by
-  simp only [skewCellsL, SP.cells, mem_filter, mem_product, mem_range]
-  constructor
-  · rintro ⟨⟨⟨h1, _⟩, h3⟩, h4⟩; exact ⟨h1, h3, h4⟩
-  · rintro ⟨h1, h3, h4⟩
-    have := gap_q la u.1 0 (by omega)
-    simp only [Nat.zero_add] at this
-    exact ⟨⟨⟨h1, by omega⟩, h3⟩, h4⟩
+theorem qq_ne_zero_q : qq ≠ 0 := RatFunc.X_ne_zero
 
-theorem card_skew_q (la μ : SP) (h : μ.Subset la) :
-    (skewCellsL la μ.parts).card = la.size - μ.size := by
-  rw [size_eq_range_q μ la.len h.1, size_eq_range_q la la.len le_rfl,
-    ← sum_tsub_distrib _ (fun i _ => h.2 i),
-    card_eq_sum_card_fiberwise (f := Prod.fst) (t := range la.len)
-      (fun u hu => mem_range.mpr ((mem_skew_q la μ.parts u).mp hu).1)]
-  refine sum_congr rfl fun i hi => ?_
-  have : (skewCellsL la μ.parts).filter (fun u => u.1 = i) =
-      (Ico (μ.part i) (la.part i)).image (fun c => (i, c)) := by
-    ext u
-    simp only [mem_filter, mem_skew_q, mem_image, mem_Ico, SP.part]
-    constructor
-    · rintro ⟨⟨_, h2, h3⟩, rfl⟩; exact ⟨u.2, ⟨h3, h2⟩, rfl⟩
-    · rintro ⟨c, ⟨h3, h2⟩, rfl⟩; exact ⟨⟨mem_range.mp hi, h2, h3⟩, rfl⟩
-  rw [this, card_image_of_injective _ (fun a b hab => by simpa using hab), Nat.card_Ico]
+theorem qpow_ne_one_q {k : ℕ} (hk : 0 < k) : qq ^ k ≠ 1 := by
+  intro h
+  have h' : algebraMap (Polynomial ℚ) (RatFunc ℚ) (Polynomial.X ^ k) =
+      algebraMap (Polynomial ℚ) (RatFunc ℚ) 1 := by
+    rw [map_pow, RatFunc.algebraMap_X, map_one]; exact h
+  have := congrArg Polynomial.natDegree (RatFunc.algebraMap_injective ℚ h')
+  rw [Polynomial.natDegree_X_pow, Polynomial.natDegree_one] at this; omega
+
+theorem get_eq_part_q (ν : SP) (j : Fin ν.parts.length) : ν.parts.get j = ν.part j := by
+  simp [SP.part, List.getD_eq_getElem?_getD]
+
+theorem oplus_q (L m : ℕ) :
+    oplusK (-1 : RatFunc ℚ) (1 - qq ^ L) (bq (m + 1)) = 1 - qq ^ L * (qq ^ m)⁻¹ := by
+  unfold oplusK bq
+  rcases m with _ | m
+  · simp
+  · rw [if_neg (by omega)]; simp only [Nat.add_sub_cancel]; ring
+
+theorem facK_q (L k : ℕ) :
+    facK (-1 : RatFunc ℚ) (1 - qq ^ L) bq k = ∏ m ∈ range k, (1 - qq ^ L * (qq ^ m)⁻¹) := by
+  unfold facK; exact prod_congr rfl fun m _ => oplus_q L m
+
+theorem facK_zero_q (L k : ℕ) (h : L < k) : facK (-1 : RatFunc ℚ) (1 - qq ^ L) bq k = 0 := by
+  rw [facK_q]
+  apply prod_eq_zero (mem_range.mpr h)
+  rw [mul_inv_cancel₀ (pow_ne_zero _ qq_ne_zero_q), sub_self]
+
+theorem facK_self_q (L : ℕ) : facK (-1 : RatFunc ℚ) (1 - qq ^ L) bq L = qPoch L := by
+  rw [facK_q, qPoch, ← prod_range_reflect]
+  refine prod_congr rfl fun j hj => ?_
+  have hj' := mem_range.mp hj
+  have : qq ^ L = qq ^ (L - 1 - j) * qq ^ (j + 1) := by rw [← pow_add]; congr 1; omega
+  rw [this, mul_comm, ← mul_assoc, inv_mul_cancel₀ (pow_ne_zero _ qq_ne_zero_q), one_mul]
+
+theorem pi_q {a b : ℕ} (h : b < a) :
+    piK (-1 : RatFunc ℚ) (1 - qq ^ a) (1 - qq ^ b) = (1 - qq ^ (a + b)) / (1 - qq ^ (a - b)) := by
+  have hb : qq ^ b ≠ 0 := pow_ne_zero _ qq_ne_zero_q
+  have h1 : oplusK (-1 : RatFunc ℚ) (1 - qq ^ a) (1 - qq ^ b) = 1 - qq ^ (a + b) := by
+    unfold oplusK; rw [pow_add]; ring
+  have h2 : ominusK (-1 : RatFunc ℚ) (1 - qq ^ a) (1 - qq ^ b) = 1 - qq ^ (a - b) := by
+    unfold ominusK
+    have : qq ^ a = qq ^ (a - b) * qq ^ b := by rw [← pow_add]; congr 1; omega
+    have hd : (1 + -1 * (1 - qq ^ b)) = qq ^ b := by ring
+    rw [hd, div_eq_iff hb, this]; ring
+  unfold piK; rw [h1, h2]
+
+/-- A term of `F(λ, ν)` vanishes as soon as some `ν_i > λ_{a_i}`. -/
+theorem point_term_zero_q (la : SP) (ν : List ℕ) (a : Fin ν.length ↪ Fin la.len)
+    (i : Fin ν.length) (hi : la.part (a i) < ν.get i) :
+    (∏ i, facK (-1 : RatFunc ℚ) (xq la (a i)) bq (ν.get i)) *
+      (∏ i, ∏ i', if i < i' then piK (-1 : RatFunc ℚ) (xq la (a i)) (xq la (a i')) else 1) *
+      (∏ i, ∏ j, if j ∈ Set.range a then 1 else piK (-1 : RatFunc ℚ) (xq la (a i)) (xq la j)) = 0 := by
+  apply mul_eq_zero_of_left; apply mul_eq_zero_of_left
+  apply prod_eq_zero (mem_univ i)
+  unfold xq; exact facK_zero_q _ _ hi
+
+theorem point_i_q (la ν : SP) (hlen : ν.len ≤ la.len) (hns : ¬ ν.Subset la) :
+    Fpt la ν.parts = 0 := by
+  unfold Fpt GPt
+  apply sum_eq_zero; intro a _
+  obtain ⟨i, hi⟩ : ∃ i : Fin ν.parts.length, la.part (a i) < ν.parts.get i := by
+    by_contra hcon; push_neg at hcon
+    apply hns; refine ⟨hlen, fun i => ?_⟩
+    by_cases hi : i < ν.len
+    · by_contra hlt; push_neg at hlt
+      have hmap : ∀ j : Fin ν.parts.length, j.val ≤ i → (a j).val < i := by
+        intro j hj
+        by_contra hge; push_neg at hge
+        have h1 := hcon j
+        have g1 := gap_q la ((a j).val - i) i (by have := (a j).isLt; omega)
+        have g2 := gap_q ν (i - j.val) j.val (by omega)
+        rw [show i + ((a j).val - i) = (a j).val by omega] at g1
+        rw [show j.val + (i - j.val) = i by omega] at g2
+        rw [get_eq_part_q] at h1
+        omega
+      have hinj : Function.Injective (fun k : Fin (i + 1) =>
+          (⟨(a ⟨k.val, by have := k.isLt; simp only [SP.len] at hi; omega⟩).val,
+            hmap _ (by have := k.isLt; simp only; omega)⟩ : Fin i)) := by
+        intro x y hxy
+        have := a.injective (Fin.ext (Fin.mk.inj hxy))
+        exact Fin.ext (Fin.mk.inj this)
+      have := Fintype.card_le_of_injective _ hinj
+      simp at this
+    · rw [part_eq_zero_q ν (by omega)]; exact Nat.zero_le _
+  exact point_term_zero_q la ν.parts a i hi
+
+theorem point_ii_q (la : SP) : Fpt la la.parts = FlamFormula la := by
+  have hlen : la.parts.length = la.len := rfl
+  unfold Fpt GPt
+  refine (Finset.sum_eq_single (Function.Embedding.refl _ : Fin la.parts.length ↪ Fin la.len)
+    ?_ ?_).trans ?_
+  rotate_left 2
+  · rw [← mul_one (FlamFormula la)]
+    unfold FlamFormula
+    simp only [Finset.prod_range]
+    congr 1
+    · congr 1
+      · refine prod_congr rfl fun i _ => ?_
+        simp only [Function.Embedding.refl_apply, xq]
+        rw [get_eq_part_q]; exact facK_self_q _
+      · refine prod_congr rfl fun i _ => prod_congr rfl fun j _ => ?_
+        change (if i < j then piK (-1 : RatFunc ℚ) (1 - qq ^ la.part i) (1 - qq ^ la.part j) else 1) =
+          if (i : ℕ) < (j : ℕ) then
+            (1 - qq ^ (la.part i + la.part j)) / (1 - qq ^ (la.part i - la.part j)) else 1
+        by_cases hij : i < j
+        · have g := gap_q la (j.val - i.val) i.val (by have := j.isLt; omega)
+          rw [show i.val + (j.val - i.val) = j.val by omega] at g
+          rw [if_pos hij, if_pos (Fin.lt_def.mp hij), pi_q (by have := Fin.lt_def.mp hij; omega)]
+        · rw [if_neg hij, if_neg (fun h => hij (Fin.lt_def.mpr h))]
+    · refine prod_eq_one fun i _ => prod_eq_one fun j _ => ?_
+      rw [if_pos ⟨j, rfl⟩]
+  · intro a _ hne
+    obtain ⟨i, hi⟩ : ∃ i : Fin la.parts.length, la.part (a i) < la.parts.get i := by
+      by_contra hcon; push_neg at hcon
+      apply hne
+      have hfix : ∀ m, ∀ i : Fin la.parts.length, i.val = m → (a i).val = i.val := by
+        intro m
+        induction m using Nat.strong_induction_on with
+        | _ m ih =>
+          intro i him
+          have h1 := hcon i
+          rw [get_eq_part_q] at h1
+          have hle : (a i).val ≤ i.val := by
+            by_contra hgt; push_neg at hgt
+            have g := gap_q la ((a i).val - i.val) i.val (by have := (a i).isLt; omega)
+            rw [show i.val + ((a i).val - i.val) = (a i).val by omega] at g
+            omega
+          rcases Nat.lt_or_ge (a i).val i.val with hlt | hge
+          · have h2 := ih (a i).val (by omega) ⟨(a i).val, by have := i.isLt; omega⟩ rfl
+            have h3 : a ⟨(a i).val, by have := i.isLt; omega⟩ = a i := Fin.ext h2
+            have h4 := congrArg Fin.val (a.injective h3)
+            simp only at h4; omega
+          · omega
+      ext i
+      simp [hfix _ i rfl]
+    exact point_term_zero_q la la.parts a i hi
+  · intro h; exact absurd (mem_univ _) h
+
+theorem point_empty_q (la : SP) : Fpt la [] = 1 := by
+  unfold Fpt GPt
+  simp
 
 theorem getD_bump_q (l : List ℕ) (i : ℕ) (hi : i ≤ l.length) (j : ℕ) :
     (bump l i).getD j 0 = l.getD j 0 + if j = i then 1 else 0 := by
@@ -584,6 +735,239 @@ theorem getD_bump_q (l : List ℕ) (i : ℕ) (hi : i ≤ l.length) (j : ℕ) :
 theorem length_bump_q (l : List ℕ) (i : ℕ) :
     (bump l i).length = l.length + if i < l.length then 0 else 1 := by
   unfold bump; split_ifs <;> simp
+
+
+/-! ### Lemma (point)(iii) -/
+
+theorem qpow_inj_q {a b : ℕ} (h : qq ^ a = qq ^ b) : a = b := by
+  by_contra hne
+  rcases Nat.lt_or_gt_of_ne hne with hlt | hlt
+  · have : qq ^ b = qq ^ a * qq ^ (b - a) := by rw [← pow_add]; congr 1; omega
+    rw [h] at this
+    exact qpow_ne_one_q (k := b - a) (by omega)
+      (mul_left_cancel₀ (pow_ne_zero b qq_ne_zero_q) (by rw [mul_one]; exact this.symm))
+  · have : qq ^ a = qq ^ b * qq ^ (a - b) := by rw [← pow_add]; congr 1; omega
+    rw [← h] at this
+    exact qpow_ne_one_q (k := a - b) (by omega)
+      (mul_left_cancel₀ (pow_ne_zero a qq_ne_zero_q) (by rw [mul_one]; exact this.symm))
+
+theorem xq_inj_q (la : SP) : Function.Injective (xq la) := by
+  intro i j hij
+  unfold xq at hij
+  have h1 := qpow_inj_q (sub_right_injective hij)
+  by_contra hne
+  rcases Nat.lt_or_gt_of_ne (fun h => hne (Fin.ext h)) with hlt | hlt
+  · have g := gap_q la (j.val - i.val) i.val (by have := j.isLt; omega)
+    rw [show i.val + (j.val - i.val) = j.val by omega] at g; omega
+  · have g := gap_q la (i.val - j.val) j.val (by have := i.isLt; omega)
+    rw [show j.val + (i.val - j.val) = i.val by omega] at g; omega
+
+theorem one_sub_bq_q (m : ℕ) : 1 + -1 * bq (m + 1) = (qq ^ m)⁻¹ := by
+  unfold bq
+  rcases m with _ | m
+  · simp
+  · rw [if_neg (by omega)]; simp only [Nat.add_sub_cancel]; ring
+
+theorem bump_spec_q (l : List ℕ) {i : ℕ} (hi : i ≤ l.length) (hb : (bump l i).Pairwise (· > ·))
+    (hpos : 0 < i) : l.getD i 0 + 1 < l.getD (i - 1) 0 := by
+  have hp := List.pairwise_iff_getElem.mp hb (i - 1) i
+    (by rw [length_bump_q]; split_ifs <;> omega) (by rw [length_bump_q]; split_ifs <;> omega)
+    (by omega)
+  rw [← List.getD_eq_getElem _ 0, ← List.getD_eq_getElem _ 0, getD_bump_q _ _ hi,
+    getD_bump_q _ _ hi] at hp
+  simp only [show i - 1 ≠ i by omega, if_false, if_true, add_zero] at hp
+  exact hp
+
+theorem addRows_spec_q (n : ℕ) (l : List ℕ) {i : ℕ} (hi : i ∈ addRows n l) :
+    i ≤ l.length ∧ (0 < i → l.getD i 0 + 1 < l.getD (i - 1) 0) ∧ (i = l.length → l.length + 1 ≤ n) := by
+  simp only [addRows, mem_filter, mem_range] at hi
+  obtain ⟨hi1, hb, hl⟩ := hi
+  refine ⟨by omega, bump_spec_q l (by omega) hb, fun he => ?_⟩
+  rw [length_bump_q] at hl
+  rw [if_neg (by omega)] at hl; exact hl
+
+theorem addBoxes_sp'_q (n : ℕ) (μ : SP) (hμ : μ.len ≤ n) (A : Finset ℕ) (hA : A ⊆ addRows n μ.parts) :
+    ∃ ν : SP, ν.parts = addBoxes μ.parts A ∧ ν.len ≤ n := by
+  have hAr : A ⊆ range (μ.parts.length + 1) := hA.trans (filter_subset _ _)
+  have hD := getD_addBoxes_q μ.parts A hAr
+  have hlen := length_addBoxes_q μ.parts A
+  have hspec := fun i (hi : i ∈ A) => addRows_spec_q n μ.parts (hA hi)
+  have hgap := gap_q μ
+  have hstrict : (addBoxes μ.parts A).Pairwise (· > ·) := by
+    rw [List.pairwise_iff_getElem]
+    intro i j hi hj hij
+    rw [← List.getD_eq_getElem _ 0, ← List.getD_eq_getElem _ 0, hD, hD]
+    have hjl : j ≤ μ.len := by rw [hlen] at hj; simp only [SP.len]; split_ifs at hj <;> omega
+    have g := hgap (j - i) i (by omega)
+    rw [show i + (j - i) = j by omega] at g
+    simp only [SP.part] at g
+    by_cases hj2 : j = i + 1
+    · subst hj2
+      by_cases hjA : i + 1 ∈ A
+      · have := (hspec _ hjA).2.1 (by omega)
+        simp only [Nat.add_sub_cancel] at this
+        split_ifs <;> omega
+      · split_ifs <;> omega
+    · split_ifs <;> omega
+  have hpos : ∀ p ∈ addBoxes μ.parts A, 0 < p := by
+    intro p hp
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
+    rw [← List.getD_eq_getElem _ 0, hD]
+    by_cases hkA : k ∈ A
+    · simp [hkA]
+    · have hkl : k < μ.len := by
+        rw [hlen] at hk
+        by_contra hc
+        split_ifs at hk with hh
+        · exact hkA (by rwa [show k = μ.parts.length by simp [SP.len] at hc; omega])
+        · simp [SP.len] at hc; omega
+      have := part_pos_q μ hkl; simp only [SP.part] at this
+      simp only [hkA, if_false, add_zero]; exact this
+  refine ⟨⟨addBoxes μ.parts A, hstrict, hpos⟩, rfl, ?_⟩
+  show (addBoxes μ.parts A).length ≤ n
+  rw [hlen]
+  split_ifs with hh
+  · exact (hspec _ hh).2.2 rfl
+  · simpa [SP.len] using hμ
+
+theorem addBoxes_empty_q (l : List ℕ) : addBoxes l ∅ = l := by
+  unfold addBoxes
+  simp only [notMem_empty, if_false, add_zero, List.append_nil]
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
+
+theorem minRows_sub_addRows_q (la μ : SP) (h : μ.Subset la) :
+    minRows la μ.parts ⊆ addRows la.len μ.parts := by
+  intro i hi
+  have hs := minRows_spec_q la μ.parts hi
+  simp only [minRows, mem_filter, mem_range] at hi
+  simp only [addRows, mem_filter, mem_range]
+  refine ⟨hi.1, hi.2.1, ?_⟩
+  rw [length_bump_q]
+  have h1 : μ.parts.length ≤ la.len := h.1
+  split_ifs with hlt
+  · omega
+  · have hie : i = μ.parts.length := by omega
+    have h2 := hs.2.1
+    by_contra hc
+    rw [part_eq_zero_q la (by omega)] at h2; omega
+
+theorem point_iii_q (la μ : SP) (h : μ.Subset la) (hs : μ.size < la.size) :
+    (1 - qq ^ (la.size - μ.size)) * Fpt la μ.parts =
+      ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A) := by
+  have K := kchev_field_q (-1 : RatFunc ℚ) (xq la) bq (by simp [bq]) (xq_inj_q la)
+    (fun i => by
+      have : 1 + -1 * xq la i = qq ^ la.part i := by unfold xq; ring
+      rw [this]; exact pow_ne_zero _ qq_ne_zero_q)
+    (fun k => by
+      rcases k with _ | k
+      · simp [bq]
+      · rw [one_sub_bq_q]; exact inv_ne_zero (pow_ne_zero _ qq_ne_zero_q)) μ h.1
+  have hL : ∏ i, (1 + -1 * xq la i) = qq ^ la.size := by
+    rw [size_eq_range_q la la.len le_rfl, Finset.sum_range, ← Finset.prod_pow_eq_pow_sum]
+    exact prod_congr rfl fun i _ => by unfold xq; ring
+  have hM : (∏ i ∈ range μ.len, (1 + -1 * bq (μ.part i + 1)))⁻¹ = qq ^ μ.size := by
+    rw [size_eq_range_q μ μ.len le_rfl, ← Finset.prod_pow_eq_pow_sum, ← Finset.prod_inv_distrib]
+    exact prod_congr rfl fun i _ => by rw [one_sub_bq_q, inv_inv]
+  rw [hL, hM] at K
+  -- restrict the sum to subsets of the minimal rows
+  have hsub := minRows_sub_addRows_q la μ h
+  have hres : ∑ A ∈ (addRows la.len μ.parts).powerset,
+        (-1 : RatFunc ℚ) ^ A.card * GPt (-1) (xq la) bq (addBoxes μ.parts A) =
+      ∑ A ∈ (minRows la μ.parts).powerset, (-1 : RatFunc ℚ) ^ A.card * Fpt la (addBoxes μ.parts A) := by
+    symm
+    apply sum_subset (powerset_mono.mpr hsub)
+    intro A hA hnot
+    rw [mem_powerset] at hA hnot
+    obtain ⟨i, hiA, hi⟩ := not_subset.mp hnot
+    obtain ⟨ν, hν, hνlen⟩ := addBoxes_sp'_q la.len μ h.1 A hA
+    have hz : Fpt la ν.parts = 0 := by
+      apply point_i_q la ν hνlen
+      intro hsubν
+      apply hi
+      have h1 := hsubν.2 i
+      have hsp := addRows_spec_q la.len μ.parts (hA hiA)
+      simp only [SP.part, hν] at h1
+      rw [getD_addBoxes_q μ.parts A (hA.trans (filter_subset _ _)), if_pos hiA] at h1
+      have hiR := hA hiA
+      simp only [addRows, mem_filter, mem_range] at hiR
+      simp only [minRows, mem_filter, mem_range]
+      exact ⟨hiR.1, hiR.2.1, h1⟩
+    rw [← hν]
+    show _ * Fpt la ν.parts = 0
+    rw [hz, mul_zero]
+  rw [hres, ← Finset.sum_filter_add_sum_filter_not _ (·.Nonempty)] at K
+  have hE : (minRows la μ.parts).powerset.filter (fun t => ¬ t.Nonempty) = {∅} := by
+    ext t
+    simp only [mem_filter, mem_powerset, not_nonempty_iff_eq_empty, mem_singleton]
+    exact ⟨fun h => h.2, fun h => ⟨by rw [h]; exact empty_subset _, h⟩⟩
+  rw [hE, sum_singleton, card_empty, pow_zero, one_mul, addBoxes_empty_q] at K
+  have hsum : ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1 : RatFunc ℚ) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A) =
+      - ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+        (-1 : RatFunc ℚ) ^ A.card * Fpt la (addBoxes μ.parts A) := by
+    rw [← sum_neg_distrib]
+    refine sum_congr rfl fun t ht => ?_
+    rw [mem_filter] at ht
+    obtain ⟨m, hm⟩ : ∃ m, t.card = m + 1 := ⟨t.card - 1, by have := ht.2.card_pos; omega⟩
+    rw [hm]; simp [pow_succ]
+  rw [hsum]
+  have hq : qq ^ la.size = qq ^ (la.size - μ.size) * qq ^ μ.size := by
+    rw [← pow_add]; congr 1; omega
+  have hμ0 : qq ^ μ.size ≠ 0 := pow_ne_zero _ qq_ne_zero_q
+  have hF : GPt (-1 : RatFunc ℚ) (xq la) bq μ.parts = Fpt la μ.parts := rfl
+  rw [hq, hF, mul_assoc, mul_comm (qq ^ μ.size), ← mul_assoc] at K
+  have K2 := mul_right_cancel₀ hμ0 (K.trans (mul_comm _ _))
+  linear_combination -K2
+
+theorem lem_point_q (la : SP) :
+    (∀ ν : SP, ν.len ≤ la.len → ¬ ν.Subset la → Fpt la ν.parts = 0) ∧ Fpt la [] = 1 ∧
+    Fpt la la.parts = FlamFormula la ∧
+    (∀ μ : SP, μ.Subset la → μ.size < la.size →
+      (1 - qq ^ (la.size - μ.size)) * Fpt la μ.parts =
+        ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+          (-1) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A)) :=
+  ⟨point_i_q la, point_empty_q la, point_ii_q la, point_iii_q la⟩
+
+/-- **Lemma (point).** -/
+theorem lem_point (la : SP) :
+    (∀ ν : SP, ν.len ≤ la.len → ¬ ν.Subset la → Fpt la ν.parts = 0) ∧ Fpt la [] = 1 ∧
+    Fpt la la.parts = FlamFormula la ∧
+    (∀ μ : SP, μ.Subset la → μ.size < la.size →
+      (1 - qq ^ (la.size - μ.size)) * Fpt la μ.parts =
+        ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
+          (-1) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A)) :=
+  lem_point_q la
+
+/-! ### Lemma (rpprec): cells, minimal cells -/
+
+theorem mem_skew_q (la : SP) (l : List ℕ) (u : ℕ × ℕ) :
+    u ∈ skewCellsL la l ↔ u.1 < la.len ∧ u.2 < la.part u.1 ∧ l.getD u.1 0 ≤ u.2 := by
+  simp only [skewCellsL, SP.cells, mem_filter, mem_product, mem_range]
+  constructor
+  · rintro ⟨⟨⟨h1, _⟩, h3⟩, h4⟩; exact ⟨h1, h3, h4⟩
+  · rintro ⟨h1, h3, h4⟩
+    have := gap_q la u.1 0 (by omega)
+    simp only [Nat.zero_add] at this
+    exact ⟨⟨⟨h1, by omega⟩, h3⟩, h4⟩
+
+theorem card_skew_q (la μ : SP) (h : μ.Subset la) :
+    (skewCellsL la μ.parts).card = la.size - μ.size := by
+  rw [size_eq_range_q μ la.len h.1, size_eq_range_q la la.len le_rfl,
+    ← sum_tsub_distrib _ (fun i _ => h.2 i),
+    card_eq_sum_card_fiberwise (f := Prod.fst) (t := range la.len)
+      (fun u hu => mem_range.mpr ((mem_skew_q la μ.parts u).mp hu).1)]
+  refine sum_congr rfl fun i hi => ?_
+  have : (skewCellsL la μ.parts).filter (fun u => u.1 = i) =
+      (Ico (μ.part i) (la.part i)).image (fun c => (i, c)) := by
+    ext u
+    simp only [mem_filter, mem_skew_q, mem_image, mem_Ico, SP.part]
+    constructor
+    · rintro ⟨⟨_, h2, h3⟩, rfl⟩; exact ⟨u.2, ⟨h3, h2⟩, rfl⟩
+    · rintro ⟨c, ⟨h3, h2⟩, rfl⟩; exact ⟨⟨mem_range.mp hi, h2, h3⟩, rfl⟩
+  rw [this, card_image_of_injective _ (fun a b hab => by simpa using hab), Nat.card_Ico]
 
 theorem minRows_of_q (la μ : SP) {i : ℕ} (h1 : i ≤ μ.len) (h2 : μ.part i + 1 ≤ la.part i)
     (h3 : 0 < i → μ.part i + 1 < μ.part (i - 1)) : i ∈ minRows la μ.parts := by
