@@ -1521,6 +1521,125 @@ theorem lem_hook (la μ : SP) (h : μ.Subset la)
       fun e => decide (e.1 ≤ k)).length ≤ la.part (la.len - k) := by
   sorry
 
+/-! ### Helpers for `thm_evac` -/
+
+namespace EvacEv
+
+open CanonEv
+
+variable {la μ : SP}
+
+/-- The filling of the unprimed tableau `S = i + F` of an array. -/
+def arrFill_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) : Filling la.len μ.parts.length (fun i => μ.parts.get i) :=
+  fun u => (⟨u.1.val + (F u).val, (hF.fits u).1⟩, false)
+
+theorem arr_rep_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) : Rep_ev (unprimedSTab (arrayRows F)) (arrFill_ev F hF) := by
+  constructor
+  · simp [shapeOf, unprimedSTab, arrayRows, List.map_ofFn, Function.comp_def]
+  · intro u
+    simp [unprimedSTab, arrayRows, List.getD_eq_getElem?_getD, Filling.absv, Filling.pr,
+      arrFill_ev]
+    omega
+
+theorem arr_mstp_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) : IsMSTP (arrFill_ev F hF) := by
+  constructor
+  · intro i t h
+    have := hF.row_mono i t h
+    rw [Fin.le_iff_val_le_val] at this
+    simp only [Filling.cd, Filling.absv, Filling.pr, arrFill_ev, code, Bool.false_eq_true,
+      if_false]
+    omega
+  · intro i i' t t' ht ht' h1 h2
+    have := hF.col_mono i i' t t' ht ht' h1 h2
+    rw [Fin.le_iff_val_le_val] at this
+    simp only [Filling.cd, Filling.absv, Filling.pr, arrFill_ev, code, Bool.false_eq_true,
+      if_false]
+    omega
+  · intro i t t' ht ht' _ hp
+    simp [Filling.pr, arrFill_ev] at hp
+  · intro i i' t t' ht ht' hii h2 _ _
+    have := col_chain hF (i'.val - i.val) i i' t t' ht ht' (by rw [Fin.lt_def] at hii; omega) h2
+    rw [Fin.lt_def] at hii
+    simp only [Filling.absv, arrFill_ev]
+    omega
+  · intro i h; rfl
+
+theorem arr_inMSTP_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (hn : 0 < la.len) :
+    InMSTP la.len μ.parts (unprimedSTab (arrayRows F)) ∧
+      IsCanonical (unprimedSTab (arrayRows F)) := by
+  have hR := arr_rep_ev F hF
+  refine ⟨⟨hn, hR.shape, hR.range_ev, ?_⟩, (canon_iff_ev hR).mpr fun u _ => rfl⟩
+  rw [hR.toFilling_eq_ev hn]
+  simpa [SP.MSTPL, MSTP] using arr_mstp_ev F hF
+
+theorem arr_inj_ev (F G : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (hG : IsBArray la μ G)
+    (h : unprimedSTab (arrayRows F) = unprimedSTab (arrayRows G)) : F = G := by
+  have hR := arr_rep_ev G hG
+  rw [← h] at hR
+  have := (arr_rep_ev F hF).inj_ev hR
+  funext u
+  have hu := congrArg (fun T => (T u).1.val) this
+  simp only [arrFill_ev] at hu
+  exact Fin.ext (by omega)
+
+theorem arr_nil_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hμ : μ.parts.length = 0) : unprimedSTab (arrayRows F) = [] :=
+  List.length_eq_zero_iff.mp (by simp [unprimedSTab, arrayRows, hμ])
+
+theorem evac_nil_ev (n : ℕ) : shiftedEvac n [] = [] := by
+  simp [shiftedEvac, rowsOf]
+
+/-- The hook bound puts `E(S)` into `SOOT` (via `lem_firstrow`). -/
+theorem evac_soot_ev (T : STab) (hT : InMSTP la.len μ.parts T)
+    (hook : ∀ k, 1 ≤ k ∧ k ≤ la.len →
+      ((T.getD 0 []).filter fun e => decide (e.1 ≤ k)).length ≤ la.part (la.len - k)) :
+    InSOOT la μ.parts T := by
+  obtain ⟨hn, hs, hr, hM⟩ := hT
+  refine ⟨hs, hr, fun _ => ?_⟩
+  by_cases hl : 0 < μ.parts.length
+  · rw [lem_firstrow la μ.parts hl μ.strict]
+    refine ⟨hM, fun j hj => ?_⟩
+    have hR := rep_of_mstp_ev hn T hs hr
+    have hM' : IsMSTP (toFilling la.len hn μ.parts T) := by simpa [SP.MSTPL, MSTP] using hM
+    have hlt := (toFilling la.len hn μ.parts T ⟨⟨0, hl⟩, ⟨j, hj⟩⟩).1.isLt
+    have hk := hook ((toFilling la.len hn μ.parts T).absv ⟨⟨0, hl⟩, ⟨j, hj⟩⟩)
+      ⟨by simp [Filling.absv], by simp only [Filling.absv]; omega⟩
+    have r1 := shape_rowlen_ev T μ.parts hs 0 hl
+    have hall : ∀ x ∈ (T.getD 0 []).take (j + 1),
+        decide (x.1 ≤ (toFilling la.len hn μ.parts T).absv ⟨⟨0, hl⟩, ⟨j, hj⟩⟩) = true := by
+      intro x hx
+      obtain ⟨t, ht, rfl⟩ := List.mem_iff_getElem.mp hx
+      rw [List.length_take] at ht
+      rw [List.getElem_take]
+      have htl : t < μ.parts.get ⟨0, hl⟩ := by omega
+      have e := hR.ent ⟨⟨0, hl⟩, ⟨t, htl⟩⟩
+      simp only at e
+      rw [List.getD_eq_getElem _ _ (by omega)] at e
+      rw [e]
+      have := row_abs_mono_ev _ hM' ⟨0, hl⟩ (j - t) t htl (by
+        rw [show t + (j - t) = j by omega]; exact hj)
+      simp only [show t + (j - t) = j by omega] at this
+      simpa using this
+    have hsub := ((List.take_sublist (j + 1) (T.getD 0 [])).filter
+      (fun e => decide (e.1 ≤ (toFilling la.len hn μ.parts T).absv ⟨⟨0, hl⟩, ⟨j, hj⟩⟩))).length_le
+    rw [List.filter_eq_self.mpr hall, List.length_take] at hsub
+    have hj' : j < (T.getD 0 []).length := by rw [r1]; exact hj
+    have hpart : j < la.part
+        (la.len - (toFilling la.len hn μ.parts T).absv ⟨⟨0, hl⟩, ⟨j, hj⟩⟩) := by omega
+    have := (lt_f_iff la _ j).mpr ⟨by
+      have : la.parts.length = la.len := rfl
+      simp only [Filling.absv]; omega, hpart⟩
+    omega
+  · simp only [SP.SOOTL, SOOT, mem_filter]
+    exact ⟨hM, fun u _ => absurd u.1.isLt (by omega)⟩
+
+end EvacEv
+
 /-- **Theorem (thm:evac).** -/
 theorem thm_evac (la μ : SP) (h : μ.Subset la) :
     (∀ F ∈ EB la μ, InSOOT la μ.parts (shiftedEvac la.len (unprimedSTab (arrayRows F))) ∧
@@ -1536,6 +1655,80 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
       (SP.sootCard la μ : ℤ) - (EB la μ).card =
         ∑ T ∈ C, ((2 : ℤ) ^ fOff T - 1) +
           (C.filter fun T => ¬ ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T).card) := by
-  sorry
+  have hB : ∀ F ∈ EB la μ, IsBArray la μ F := fun F hF => by simpa [EB] using hF
+  have core : ∀ F ∈ EB la μ,
+      InSOOT la μ.parts (shiftedEvac la.len (unprimedSTab (arrayRows F))) ∧
+      IsCanonical (shiftedEvac la.len (unprimedSTab (arrayRows F))) ∧
+      shiftedEvac la.len (shiftedEvac la.len (unprimedSTab (arrayRows F))) =
+        unprimedSTab (arrayRows F) := by
+    intro F hF
+    by_cases hn : 0 < la.len
+    · obtain ⟨hM, hC⟩ := EvacEv.arr_inMSTP_ev F (hB F hF) hn
+      have hev := lem_evacinv la.len μ _ hM hC
+      exact ⟨EvacEv.evac_soot_ev _ hev.1 (fun k hk => lem_hook la μ h F hF k hk), hev.2.1,
+        hev.2.2.2⟩
+    · have hμ : μ.parts.length = 0 :=
+          (by have := h.1; have hn2 := hn; unfold SP.len at this hn2; omega)
+      rw [EvacEv.arr_nil_ev F hμ, EvacEv.evac_nil_ev, EvacEv.evac_nil_ev]
+      refine ⟨⟨?_, by simp, fun hn' => absurd hn' hn⟩, ?_, rfl⟩
+      · rw [List.length_eq_zero_iff.mp hμ]; rfl
+      · intro e he; simp [cellsOf] at he
+  have inj : Set.InjOn (fun (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) =>
+      shiftedEvac la.len (unprimedSTab (arrayRows F))) ↑(EB la μ) := by
+    intro F hF G hG hFG
+    simp only at hFG
+    apply EvacEv.arr_inj_ev F G (hB F hF) (hB G hG)
+    calc unprimedSTab (arrayRows F)
+        = shiftedEvac la.len (shiftedEvac la.len (unprimedSTab (arrayRows F))) :=
+          (core F hF).2.2.symm
+      _ = shiftedEvac la.len (shiftedEvac la.len (unprimedSTab (arrayRows G))) := by rw [hFG]
+      _ = unprimedSTab (arrayRows G) := (core G hG).2.2
+  have part3 : ∀ T, InSOOT la μ.parts T →
+      ((∃ F ∈ EB la μ, shiftedEvac la.len (unprimedSTab (arrayRows F)) = T) ↔
+        IsCanonical T ∧ ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T) := by
+    intro T hT
+    constructor
+    · rintro ⟨F, hF, rfl⟩
+      exact ⟨(core F hF).2.1, F, hF, (core F hF).2.2.symm⟩
+    · rintro ⟨hc, F, hF, hEq⟩
+      refine ⟨F, hF, ?_⟩
+      by_cases hn : 0 < la.len
+      · have hM : InMSTP la.len μ.parts T :=
+          ⟨hn, hT.1, hT.2.1, Finset.mem_of_mem_filter _ (hT.2.2 hn)⟩
+        rw [hEq]
+        exact (lem_evacinv la.len μ T hM hc).2.2.2
+      · have hμ : μ.parts.length = 0 :=
+          (by have := h.1; have hn2 := hn; unfold SP.len at this hn2; omega)
+        have hT0 : T = [] := List.length_eq_zero_iff.mp (by
+          have := congrArg List.length hT.1
+          simpa [shapeOf, hμ] using this)
+        subst hT0
+        rw [EvacEv.arr_nil_ev F hμ, EvacEv.evac_nil_ev]
+  refine ⟨fun F hF => ⟨(core F hF).1, (core F hF).2.1⟩, inj, part3, ?_⟩
+  obtain ⟨C, hC1, hC2, hC3⟩ := (lem_canon la μ h).2
+  refine ⟨C, hC1, hC2, ?_⟩
+  have himg : (EB la μ).image (fun (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) =>
+      shiftedEvac la.len (unprimedSTab (arrayRows F))) =
+      C.filter fun T => ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T := by
+    ext T
+    simp only [mem_image, mem_filter]
+    constructor
+    · rintro ⟨F, hF, rfl⟩
+      exact ⟨hC2 _ (core F hF).1 (core F hF).2.1, F, hF, (core F hF).2.2.symm⟩
+    · rintro ⟨hTC, hP⟩
+      exact ((part3 T (hC1 T hTC).1).mpr ⟨(hC1 T hTC).2, hP⟩)
+  have hcard : (EB la μ).card =
+      (C.filter fun T => ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T).card := by
+    rw [← himg, card_image_of_injOn inj]
+  have hsplit := Finset.card_filter_add_card_filter_not (s := C)
+    (fun T => ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T)
+  refine ⟨by rw [hcard]; exact card_filter_le _ _, ?_⟩
+  rw [hC3, Finset.sum_sub_distrib]
+  simp only [sum_const, nsmul_eq_mul, mul_one]
+  push_cast
+  have h1 : ((EB la μ).card : ℤ) + ((C.filter fun T => ¬ ∃ F ∈ EB la μ,
+      unprimedSTab (arrayRows F) = shiftedEvac la.len T).card : ℤ) = (C.card : ℤ) := by
+    rw [hcard]; exact_mod_cast hsplit
+  linarith
 
 end ShiftedOOF

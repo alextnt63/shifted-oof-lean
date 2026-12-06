@@ -89,7 +89,7 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Lemma (canon) | `lem_canon` | Phi | ✅ | `lem_diag_a/b`, `lem_firstrow` (helpers `CanonEv.*_ev` in Phi) |
 | Lemma (evacinv) | `lem_evacinv` | Phi | ⬜ | Haiman Prop 8.7 etc. 📚 |
 | Lemma (hook) | `lem_hook` | Phi | ⬜ | Haiman, Serrano 📚 |
-| **Thm (evac)** | `thm_evac` | Phi | ⬜ | `lem_evacinv`, `lem_hook`, `lem_canon` |
+| **Thm (evac)** | `thm_evac` | Phi | 🔗 | `lem_evacinv`, `lem_hook`, `lem_canon`, `lem_firstrow` (helpers `EvacEv.*_ev`) |
 | Lemma (U) | `lem_U` | Further | ⬜ | Haiman 📚 |
 | Prop. (phiimage) | `prop_phiimage` | Further | ⬜ | `prop_typeA`, `lem_U` |
 | Thm (caneq) | `thm_caneq` | Further | ⬜ | `thm_evac`, `thm_strict` |
