@@ -732,6 +732,786 @@ theorem lem_noncross (n : ℕ) (p r : ℕ × ℕ) (P Q : List Step)
     intro x h1 h2 w hw w' hw' e1 e2
     exact order_all gQ gP hdisj.symm x₀ x₁ hQ hP hu2 hv2 h x h1 h2 w' hw' w hw e2 e1
 
+/-! ### The path side of the Pfaffian theorem: splitting, tail swap, cancellation -/
+
+namespace PathPf
+
+/-- Potential `c + y`; strictly increases along every step. -/
+def pot_pf (v : ℕ × ℕ) : ℕ := v.1 + v.2
+
+lemma next_pot_pf {n : ℕ} {s : Step} {p q : ℕ × ℕ} (h : s.next n p = some q) :
+    pot_pf p < pot_pf q ∧ p.1 ≤ q.1 ∧ p.2 ≤ q.2 := by
+  obtain ⟨c, y⟩ := p
+  cases s with
+  | H => simp only [Step.next, Option.some.injEq] at h; subst h; simp [pot_pf]
+  | D => simp only [Step.next] at h; split_ifs at h; cases h; simp [pot_pf]; omega
+  | V => simp only [Step.next] at h; split_ifs at h; cases h; simp [pot_pf]
+
+lemma run_append_pf (n : ℕ) : ∀ (s1 s2 : List Step) (p : ℕ × ℕ),
+    run n p (s1 ++ s2) = (run n p s1).bind fun q => run n q s2
+  | [], s2, p => by simp [run]
+  | s :: s1, s2, p => by
+      simp only [List.cons_append, run]
+      rcases s.next n p with _ | q
+      · rfl
+      · simp only [Option.bind_some]; exact run_append_pf n s1 s2 q
+
+lemma run_append_of_pf {n : ℕ} {s1 : List Step} {p q : ℕ × ℕ} (h : run n p s1 = some q)
+    (s2 : List Step) : run n p (s1 ++ s2) = run n q s2 := by
+  rw [run_append_pf, h]; rfl
+
+lemma verts_ne_nil_pf (n : ℕ) (p : ℕ × ℕ) (ss : List Step) : verts n p ss ≠ [] := by
+  cases ss <;> simp [verts]
+
+lemma verts_head_pf (n : ℕ) (p : ℕ × ℕ) (ss : List Step) : (verts n p ss).head? = some p := by
+  cases ss <;> simp [verts]
+
+lemma verts_append_pf {n : ℕ} : ∀ {s1 : List Step} {p q : ℕ × ℕ}, run n p s1 = some q →
+    ∀ s2 : List Step, verts n p (s1 ++ s2) = (verts n p s1).dropLast ++ verts n q s2
+  | [], p, q, h, s2 => by simp only [run, Option.some.injEq] at h; subst h; simp [verts]
+  | s :: s1, p, q, h, s2 => by
+      simp only [run] at h
+      rcases hs : s.next n p with _ | p'
+      · rw [hs] at h; simp at h
+      · rw [hs, Option.bind_some] at h
+        simp only [List.cons_append, verts, hs]
+        rw [verts_append_pf h s2, List.dropLast_cons_of_ne_nil (verts_ne_nil_pf n p' s1)]
+        simp
+
+lemma verts_getLast_pf {n : ℕ} : ∀ {ss : List Step} {p q : ℕ × ℕ}, run n p ss = some q →
+    (verts n p ss).getLast (verts_ne_nil_pf n p ss) = q
+  | [], p, q, h => by simp only [run, Option.some.injEq] at h; subst h; simp [verts]
+  | s :: ss, p, q, h => by
+      simp only [run] at h
+      rcases hs : s.next n p with _ | p'
+      · rw [hs] at h; simp at h
+      · rw [hs, Option.bind_some] at h
+        simp only [verts, hs]
+        rw [List.getLast_cons (verts_ne_nil_pf n p' ss)]
+        exact verts_getLast_pf h
+
+lemma verts_length_pf {n : ℕ} : ∀ {ss : List Step} {p q : ℕ × ℕ}, run n p ss = some q →
+    (verts n p ss).length = ss.length + 1
+  | [], p, q, _ => by simp [verts]
+  | s :: ss, p, q, h => by
+      simp only [run] at h
+      rcases hs : s.next n p with _ | p'
+      · rw [hs] at h; simp at h
+      · rw [hs, Option.bind_some] at h
+        simp only [verts, hs, List.length_cons]
+        rw [verts_length_pf h]
+
+/-- Vertices are strictly increasing in potential (also for invalid step lists). -/
+lemma verts_chain_pf (n : ℕ) : ∀ (ss : List Step) (p : ℕ × ℕ),
+    (verts n p ss).Pairwise (fun u v => pot_pf u < pot_pf v) ∧ ∀ v ∈ verts n p ss, pot_pf p ≤ pot_pf v
+  | [], p => by simp [verts]
+  | s :: ss, p => by
+      simp only [verts]
+      rcases hs : s.next n p with _ | p'
+      · simp
+      · simp only
+        obtain ⟨ih1, ih2⟩ := verts_chain_pf n ss p'
+        have hp := (next_pot_pf hs).1
+        refine ⟨List.pairwise_cons.2 ⟨fun v hv => lt_of_lt_of_le hp (ih2 v hv), ih1⟩, ?_⟩
+        intro v hv
+        rcases List.mem_cons.1 hv with rfl | hv
+        · exact le_rfl
+        · exact le_of_lt (lt_of_lt_of_le hp (ih2 v hv))
+
+lemma verts_nodup_pf (n : ℕ) (ss : List Step) (p : ℕ × ℕ) : (verts n p ss).Nodup :=
+  (verts_chain_pf n ss p).1.imp fun h e => by rw [e] at h; exact lt_irrefl _ h
+
+lemma run_take_getElem_pf {n : ℕ} : ∀ {ss : List Step} {p q : ℕ × ℕ}, run n p ss = some q →
+    ∀ (k : ℕ) (hk : k < (verts n p ss).length), run n p (ss.take k) = some ((verts n p ss)[k])
+  | [], p, q, _, k, hk => by simp [verts] at hk; subst hk; simp [verts, run]
+  | s :: ss, p, q, h, k, hk => by
+      simp only [run] at h
+      rcases hs : s.next n p with _ | p'
+      · rw [hs] at h; simp at h
+      · rw [hs, Option.bind_some] at h
+        cases k with
+        | zero => simp [verts, run]
+        | succ k =>
+          simp only [verts, hs, List.length_cons] at hk ⊢
+          simp only [List.take_succ_cons, run, hs, Option.bind_some, List.getElem_cons_succ]
+          exact run_take_getElem_pf h k (by omega)
+
+/-- Split a valid path at one of its vertices. -/
+lemma split_at_pf {n : ℕ} {ss : List Step} {p q v : ℕ × ℕ} (h : run n p ss = some q)
+    (hv : v ∈ verts n p ss) :
+    let k := (verts n p ss).idxOf v
+    k ≤ ss.length ∧ run n p (ss.take k) = some v ∧ run n v (ss.drop k) = some q ∧
+      verts n p ss = (verts n p (ss.take k)).dropLast ++ verts n v (ss.drop k) := by
+  intro k
+  have hk : k < (verts n p ss).length := List.idxOf_lt_length_of_mem hv
+  have hkv : (verts n p ss)[k] = v := List.getElem_idxOf hk
+  have h1 := run_take_getElem_pf h k hk
+  rw [hkv] at h1
+  have hlen := verts_length_pf h
+  refine ⟨by omega, h1, ?_, ?_⟩
+  · have := run_append_of_pf h1 (ss.drop k)
+    rw [List.take_append_drop, h] at this
+    exact this.symm
+  · conv_lhs => rw [← List.take_append_drop k ss]
+    exact verts_append_pf h1 _
+
+lemma pathWeight_append_pf {R : Type*} [CommRing R] (w : ℕ → Bool → ℕ → R) {n : ℕ} :
+    ∀ {s1 : List Step} {p q : ℕ × ℕ}, run n p s1 = some q → ∀ s2 : List Step,
+      pathWeight w p (s1 ++ s2) = pathWeight w p s1 * pathWeight w q s2
+  | [], p, q, h, s2 => by simp only [run, Option.some.injEq] at h; subst h; simp [pathWeight]
+  | s :: s1, (c, y), q, h, s2 => by
+      cases s with
+      | H =>
+        rw [OneRow.run_H] at h
+        simp only [List.cons_append, pathWeight]
+        rw [pathWeight_append_pf w h s2]; ring
+      | D =>
+        have h' := (OneRow.run_D h).2
+        simp only [List.cons_append, pathWeight]
+        rw [pathWeight_append_pf w h' s2]; ring
+      | V =>
+        have h' := (OneRow.run_V h).2
+        simp only [List.cons_append, pathWeight]
+        rw [pathWeight_append_pf w h' s2]
+
+lemma run_pot_length_pf {n : ℕ} : ∀ {ss : List Step} {p q : ℕ × ℕ}, run n p ss = some q →
+    pot_pf p + ss.length ≤ pot_pf q ∧ p.1 ≤ q.1 ∧ p.2 ≤ q.2
+  | [], p, q, h => by simp only [run, Option.some.injEq] at h; subst h; simp
+  | s :: ss, p, q, h => by
+      simp only [run] at h
+      rcases hs : s.next n p with _ | p'
+      · rw [hs] at h; simp at h
+      · rw [hs, Option.bind_some] at h
+        have := run_pot_length_pf h
+        have := next_pot_pf hs
+        simp only [List.length_cons]; omega
+
+
+/-! ### Vertices of a path line by line -/
+
+/-- Lowest height of a path on its `t`-th line (path started at height `h`, row `L`). -/
+def lo_pf (h : ℕ) (L : List (ℕ × Bool)) : ℕ → ℕ
+  | 0 => h
+  | t + 1 => (L.getD t (0, false)).1
+
+/-- Highest height of a path on its `t`-th line (ending at height `q2`). -/
+def hi_pf (q2 : ℕ) (L : List (ℕ × Bool)) (t : ℕ) : ℕ :=
+  if t < L.length then
+    (L.getD t (0, false)).1 - (if (L.getD t (0, false)).2 then 1 else 0)
+  else q2
+
+lemma lo_cons_pf (h : ℕ) (e : ℕ × Bool) (L : List (ℕ × Bool)) (t : ℕ) :
+    lo_pf h (e :: L) (t + 1) = lo_pf e.1 L t := by
+  cases t <;> simp [lo_pf]
+
+lemma hi_cons_succ_pf (q2 : ℕ) (e : ℕ × Bool) (L : List (ℕ × Bool)) (t : ℕ) :
+    hi_pf q2 (e :: L) (t + 1) = hi_pf q2 L t := by
+  simp [hi_pf]
+
+lemma hi_cons_zero_pf (q2 : ℕ) (e : ℕ × Bool) (L : List (ℕ × Bool)) :
+    hi_pf q2 (e :: L) 0 = e.1 - (if e.2 then 1 else 0) := by
+  simp [hi_pf]
+
+lemma mem_verts_iff_pf {n : ℕ} : ∀ (ss : List Step) (c h : ℕ) (q : ℕ × ℕ), run n (c, h) ss = some q →
+    ∀ x h', (x, h') ∈ verts n (c, h) ss ↔
+      c ≤ x ∧ x - c ≤ (OneRow.rowOfPath h ss).length ∧
+        lo_pf h (OneRow.rowOfPath h ss) (x - c) ≤ h' ∧ h' ≤ hi_pf q.2 (OneRow.rowOfPath h ss) (x - c)
+  | [], c, h, q, hr, x, h' => by
+      simp only [run, Option.some.injEq] at hr; subst hr
+      simp only [verts, List.mem_singleton, Prod.mk.injEq, OneRow.rowOfPath, List.length_nil,
+        nonpos_iff_eq_zero]
+      constructor
+      · rintro ⟨rfl, rfl⟩; simp [lo_pf, hi_pf]
+      · rintro ⟨h1, h2, h3, h4⟩
+        obtain rfl : x = c := by omega
+        simp [lo_pf, hi_pf] at h3 h4; omega
+  | s :: ss, c, h, q, hr, x, h' => by
+      cases s with
+      | H =>
+        rw [OneRow.run_H] at hr
+        have ih := mem_verts_iff_pf ss (c + 1) h q hr x h'
+        have hd : Step.next n Step.H (c, h) = some (c + 1, h) := rfl
+        simp only [verts, hd, List.mem_cons, Prod.mk.injEq, OneRow.rowOfPath, List.length_cons]
+        rw [ih]
+        rcases Nat.lt_or_ge c x with hx | hx
+        · obtain ⟨t, rfl⟩ : ∃ t, x = c + 1 + t := ⟨x - c - 1, by omega⟩
+          rw [show c + 1 + t - c = t + 1 by omega, show c + 1 + t - (c + 1) = t by omega,
+            lo_cons_pf, hi_cons_succ_pf]
+          constructor
+          · rintro (⟨h1, -⟩ | ⟨-, h2, h3, h4⟩)
+            · omega
+            · exact ⟨by omega, by omega, h3, h4⟩
+          · rintro ⟨-, h2, h3, h4⟩; exact Or.inr ⟨by omega, by omega, h3, h4⟩
+        · constructor
+          · rintro (⟨rfl, rfl⟩ | ⟨h1, -⟩)
+            · simp [lo_pf, hi_pf]
+            · omega
+          · rintro ⟨h1, -, h3, h4⟩
+            obtain rfl : x = c := by omega
+            simp [lo_pf, hi_pf] at h3 h4
+            left; exact ⟨rfl, by omega⟩
+      | D =>
+        obtain ⟨hc, hr'⟩ := OneRow.run_D hr
+        have ih := mem_verts_iff_pf ss (c + 1) (h + 1) q hr' x h'
+        have hd : Step.next n Step.D (c, h) = some (c + 1, h + 1) := by
+          simp [Step.next, hc]
+        simp only [verts, hd, List.mem_cons, Prod.mk.injEq, OneRow.rowOfPath, List.length_cons]
+        rw [ih]
+        rcases Nat.lt_or_ge c x with hx | hx
+        · obtain ⟨t, rfl⟩ : ∃ t, x = c + 1 + t := ⟨x - c - 1, by omega⟩
+          rw [show c + 1 + t - c = t + 1 by omega, show c + 1 + t - (c + 1) = t by omega,
+            lo_cons_pf, hi_cons_succ_pf]
+          constructor
+          · rintro (⟨h1, -⟩ | ⟨-, h2, h3, h4⟩)
+            · omega
+            · exact ⟨by omega, by omega, h3, h4⟩
+          · rintro ⟨-, h2, h3, h4⟩; exact Or.inr ⟨by omega, by omega, h3, h4⟩
+        · constructor
+          · rintro (⟨rfl, rfl⟩ | ⟨h1, -⟩)
+            · simp [lo_pf, hi_pf]
+            · omega
+          · rintro ⟨h1, -, h3, h4⟩
+            obtain rfl : x = c := by omega
+            simp [lo_pf, hi_pf] at h3 h4
+            left; exact ⟨rfl, by omega⟩
+      | V =>
+        obtain ⟨hc, hr'⟩ := OneRow.run_V hr
+        have ih := mem_verts_iff_pf ss c (h + 1) q hr' x h'
+        have hd : Step.next n Step.V (c, h) = some (c, h + 1) := by
+          simp [Step.next, hc]
+        -- the head `(c, h+1)` of the tail lies on line `c`
+        have hhead := (mem_verts_iff_pf ss c (h + 1) q hr' c (h + 1)).1 (by
+          obtain ⟨tl, htl⟩ := NonCross.verts_cons n (c, h + 1) ss
+          rw [htl]; exact List.mem_cons_self)
+        simp only [verts, hd, List.mem_cons, Prod.mk.injEq, OneRow.rowOfPath]
+        rw [ih]
+        rcases Nat.lt_or_ge c x with hx | hx
+        · obtain ⟨t, rfl⟩ : ∃ t, x = c + 1 + t := ⟨x - c - 1, by omega⟩
+          rw [show c + 1 + t - c = t + 1 by omega]
+          simp only [lo_pf]
+          constructor
+          · rintro (⟨h1, -⟩ | h2)
+            · omega
+            · exact h2
+          · intro h2; exact Or.inr h2
+        · rcases Nat.lt_or_ge x c with hlt | hge
+          · constructor
+            · rintro (⟨rfl, -⟩ | ⟨h1, -⟩) <;> omega
+            · rintro ⟨h1, -⟩; omega
+          · obtain rfl : x = c := le_antisymm hx hge
+            rw [Nat.sub_self] at hhead ⊢
+            simp only [lo_pf] at hhead ⊢
+            constructor
+            · rintro (⟨-, rfl⟩ | ⟨-, h2, h3, h4⟩)
+              · exact ⟨le_rfl, Nat.zero_le _, le_rfl, by omega⟩
+              · exact ⟨le_rfl, h2, by omega, h4⟩
+            · rintro ⟨-, h2, h3, h4⟩
+              rcases Nat.eq_or_lt_of_le h3 with h3e | h3'
+              · left; exact ⟨trivial, h3e.symm⟩
+              · right; exact ⟨le_rfl, h2, h3', h4⟩
+
+/-- A valid path meets every vertical line between its endpoints. -/
+lemma exists_vert_on_line_pf {n : ℕ} : ∀ (ss : List Step) (p q : ℕ × ℕ), run n p ss = some q →
+    ∀ x, p.1 ≤ x → x ≤ q.1 → ∃ v ∈ verts n p ss, v.1 = x
+  | [], p, q, hr, x, h1, h2 => by
+      simp only [run, Option.some.injEq] at hr; subst hr
+      exact ⟨p, by simp [verts], by omega⟩
+  | s :: ss, p, q, hr, x, h1, h2 => by
+      simp only [run] at hr
+      rcases hs : s.next n p with _ | p'
+      · rw [hs] at hr; simp at hr
+      · rw [hs, Option.bind_some] at hr
+        simp only [verts, hs]
+        have hp := next_pot_pf hs
+        rcases Nat.eq_or_lt_of_le h1 with rfl | hlt
+        · exact ⟨p, List.mem_cons_self, rfl⟩
+        · have hq := run_pot_length_pf hr
+          by_cases hx : p'.1 ≤ x
+          · obtain ⟨v, hv, hvx⟩ := exists_vert_on_line_pf ss p' q hr x hx h2
+            exact ⟨v, List.mem_cons_of_mem _ hv, hvx⟩
+          · -- `p'.1 > x > p.1` is impossible: steps raise `c` by at most one
+            exfalso
+            obtain ⟨c, y⟩ := p
+            cases s with
+            | H => simp only [Step.next, Option.some.injEq] at hs; subst hs; simp at hx hlt; omega
+            | D => simp only [Step.next] at hs; split_ifs at hs; cases hs; simp at hx hlt; omega
+            | V => simp only [Step.next] at hs; split_ifs at hs; cases hs; simp at hx hlt; omega
+
+lemma verts_le_end_pf {n : ℕ} {ss : List Step} {p q v : ℕ × ℕ} (hr : run n p ss = some q)
+    (hv : v ∈ verts n p ss) : v.1 ≤ q.1 ∧ v.2 ≤ q.2 := by
+  obtain ⟨-, -, h3, -⟩ := split_at_pf hr hv
+  have := run_pot_length_pf h3
+  exact ⟨this.2.1, this.2.2⟩
+
+lemma end_mem_verts_pf {n : ℕ} {ss : List Step} {p q : ℕ × ℕ} (hr : run n p ss = some q) :
+    q ∈ verts n p ss := by
+  rw [← verts_getLast_pf hr]; exact List.getLast_mem _
+
+lemma start_mem_verts_pf (n : ℕ) (ss : List Step) (p : ℕ × ℕ) : p ∈ verts n p ss := by
+  obtain ⟨tl, htl⟩ := NonCross.verts_cons n p ss
+  rw [htl]; exact List.mem_cons_self
+
+/-- **Compatibility.** Disjoint paths `s_y → e_a`, `s_{y'} → e_b` with `b ≤ a`: the second lies
+  strictly above the first on every line `x ≤ b`. -/
+theorem below_of_disjoint_pf {n y y' a b : ℕ} {P Q : List Step} (hP : IsPath n (0, y) (a, n) P)
+    (hQ : IsPath n (0, y') (b, n) Q) (hba : b ≤ a)
+    (hd : List.Disjoint (verts n (0, y) P) (verts n (0, y') Q)) :
+    ∀ x h h', x ≤ b → (x, h) ∈ verts n (0, y) P → (x, h') ∈ verts n (0, y') Q → h < h' := by
+  have hP' : ∀ x, 0 ≤ x → x ≤ b → ∃ v ∈ verts n (0, y) P, v.1 = x :=
+    fun x _ hx => exists_vert_on_line_pf P _ _ hP x (Nat.zero_le _) (by simp; omega)
+  have hQ' : ∀ x, 0 ≤ x → x ≤ b → ∃ v ∈ verts n (0, y') Q, v.1 = x :=
+    fun x _ hx => exists_vert_on_line_pf Q _ _ hQ x (Nat.zero_le _) (by simpa using hx)
+  rcases lem_noncross n (0, y) (0, y') P Q hd 0 b hP' hQ' with h | h
+  · intro x hh hh' hx m1 m2
+    exact h x (Nat.zero_le _) hx _ m1 _ m2 rfl rfl
+  · exfalso
+    obtain ⟨v, hv, hvx⟩ := hP' b (Nat.zero_le _) le_rfl
+    have hend := end_mem_verts_pf hQ
+    have h1 := h b (Nat.zero_le _) le_rfl v hv (b, n) hend hvx rfl
+    have h2 := (verts_le_end_pf hP hv).2
+    simp at h1 h2; omega
+
+
+/-! ### Tail swap -/
+
+lemma dropLast_lt_getLast_pf {α : Type*} {r : α → α → Prop} {l : List α} (hl : l.Pairwise r)
+    (hne : l ≠ []) : ∀ u ∈ l.dropLast, r u (l.getLast hne) := by
+  intro u hu
+  have h := List.dropLast_append_getLast hne
+  rw [← h, List.pairwise_append] at hl
+  exact hl.2.2 u hu _ (by simp)
+
+/-- All the data of splitting a valid path at a vertex `v`. -/
+lemma split_facts_pf {n : ℕ} {ss : List Step} {p q v : ℕ × ℕ} (h : run n p ss = some q)
+    (hv : v ∈ verts n p ss) :
+    run n p (ss.take ((verts n p ss).idxOf v)) = some v ∧
+    run n v (ss.drop ((verts n p ss).idxOf v)) = some q ∧
+    verts n p ss = (verts n p (ss.take ((verts n p ss).idxOf v))).dropLast ++
+      verts n v (ss.drop ((verts n p ss).idxOf v)) ∧
+    (∀ u ∈ (verts n p (ss.take ((verts n p ss).idxOf v))).dropLast, pot_pf u < pot_pf v) ∧
+    (∀ u ∈ verts n v (ss.drop ((verts n p ss).idxOf v)), pot_pf v ≤ pot_pf u) ∧
+    (verts n p (ss.take ((verts n p ss).idxOf v))).dropLast.length = (verts n p ss).idxOf v ∧
+    (ss.take ((verts n p ss).idxOf v)).length = (verts n p ss).idxOf v := by
+  obtain ⟨h0, h1, h2, h3⟩ := split_at_pf h hv
+  refine ⟨h1, h2, h3, ?_, (verts_chain_pf n _ v).2, ?_, ?_⟩
+  · intro u hu
+    have := dropLast_lt_getLast_pf (verts_chain_pf n (ss.take ((verts n p ss).idxOf v)) p).1
+      (verts_ne_nil_pf _ _ _) u hu
+    rwa [verts_getLast_pf h1] at this
+  · rw [List.length_dropLast, verts_length_pf h1, List.length_take]; omega
+  · rw [List.length_take]; omega
+
+lemma idxOf_append_head_pf {α : Type*} [DecidableEq α] {A B : List α} {v : α} (hA : v ∉ A)
+    (hB : B.head? = some v) : (A ++ B).idxOf v = A.length := by
+  rw [List.idxOf_append_of_notMem hA]
+  cases B with
+  | nil => simp at hB
+  | cons b B => simp only [List.head?_cons, Option.some.injEq] at hB; subst hB; simp
+
+/-- Swap the initial segments (up to the common vertex `v`) of the paths `i` and `j`. -/
+def swapAt_pf (n : ℕ) {ℓ : ℕ} (P : Fin ℓ → ℕ × List Step) (i j : Fin ℓ) (v : ℕ × ℕ) :
+    Fin ℓ → ℕ × List Step :=
+  Function.update (Function.update P i
+    ((P j).1, (P j).2.take ((verts n (0, (P j).1) (P j).2).idxOf v) ++
+      (P i).2.drop ((verts n (0, (P i).1) (P i).2).idxOf v)))
+    j ((P i).1, (P i).2.take ((verts n (0, (P i).1) (P i).2).idxOf v) ++
+      (P j).2.drop ((verts n (0, (P j).1) (P j).2).idxOf v))
+
+section Swap
+
+variable {n ℓ : ℕ} {P : Fin ℓ → ℕ × List Step} {i j : Fin ℓ} {v ei ej : ℕ × ℕ}
+
+lemma swapAt_i_pf (hij : i ≠ j) : swapAt_pf n P i j v i =
+    ((P j).1, (P j).2.take ((verts n (0, (P j).1) (P j).2).idxOf v) ++
+      (P i).2.drop ((verts n (0, (P i).1) (P i).2).idxOf v)) := by
+  simp [swapAt_pf, Function.update_of_ne hij]
+
+lemma swapAt_j_pf : swapAt_pf n P i j v j =
+    ((P i).1, (P i).2.take ((verts n (0, (P i).1) (P i).2).idxOf v) ++
+      (P j).2.drop ((verts n (0, (P j).1) (P j).2).idxOf v)) := by
+  simp [swapAt_pf]
+
+lemma swapAt_other_pf {k : Fin ℓ} (hi : k ≠ i) (hj : k ≠ j) : swapAt_pf n P i j v k = P k := by
+  simp [swapAt_pf, Function.update_of_ne hi, Function.update_of_ne hj]
+
+lemma swapAt_fst_pf (hij : i ≠ j) (k : Fin ℓ) :
+    (swapAt_pf n P i j v k).1 = (P (Equiv.swap i j k)).1 := by
+  rcases eq_or_ne k i with rfl | hki
+  · rw [swapAt_i_pf hij, Equiv.swap_apply_left]
+  rcases eq_or_ne k j with rfl | hkj
+  · rw [swapAt_j_pf, Equiv.swap_apply_right]
+  · rw [swapAt_other_pf hki hkj, Equiv.swap_apply_of_ne_of_ne hki hkj]
+
+variable (hi : run n (0, (P i).1) (P i).2 = some ei) (hj : run n (0, (P j).1) (P j).2 = some ej)
+  (hij : i ≠ j) (hvi : v ∈ verts n (0, (P i).1) (P i).2) (hvj : v ∈ verts n (0, (P j).1) (P j).2)
+
+include hi hj hij hvi hvj
+
+lemma swapAt_run_i_pf : run n (0, (swapAt_pf n P i j v i).1) (swapAt_pf n P i j v i).2 = some ei := by
+  rw [swapAt_i_pf hij]
+  obtain ⟨a1, a2, -⟩ := split_facts_pf hi hvi
+  obtain ⟨b1, b2, -⟩ := split_facts_pf hj hvj
+  simp only
+  rw [run_append_of_pf b1, a2]
+
+lemma swapAt_run_j_pf : run n (0, (swapAt_pf n P i j v j).1) (swapAt_pf n P i j v j).2 = some ej := by
+  rw [swapAt_j_pf]
+  obtain ⟨a1, a2, -⟩ := split_facts_pf hi hvi
+  obtain ⟨b1, b2, -⟩ := split_facts_pf hj hvj
+  simp only
+  rw [run_append_of_pf a1, b2]
+
+lemma swapAt_verts_i_pf : verts n (0, (swapAt_pf n P i j v i).1) (swapAt_pf n P i j v i).2 =
+    (verts n (0, (P j).1) ((P j).2.take ((verts n (0, (P j).1) (P j).2).idxOf v))).dropLast ++
+      verts n v ((P i).2.drop ((verts n (0, (P i).1) (P i).2).idxOf v)) := by
+  rw [swapAt_i_pf hij]
+  obtain ⟨b1, -⟩ := split_facts_pf hj hvj
+  simp only
+  rw [verts_append_pf b1]
+
+lemma swapAt_verts_j_pf : verts n (0, (swapAt_pf n P i j v j).1) (swapAt_pf n P i j v j).2 =
+    (verts n (0, (P i).1) ((P i).2.take ((verts n (0, (P i).1) (P i).2).idxOf v))).dropLast ++
+      verts n v ((P j).2.drop ((verts n (0, (P j).1) (P j).2).idxOf v)) := by
+  rw [swapAt_j_pf]
+  obtain ⟨a1, -⟩ := split_facts_pf hi hvi
+  simp only
+  rw [verts_append_pf a1]
+
+/-- Membership in the swapped family: vertices before `v` (in potential) change paths. -/
+lemma swapAt_mem_pf (u : ℕ × ℕ) (k : Fin ℓ) :
+    u ∈ verts n (0, (swapAt_pf n P i j v k).1) (swapAt_pf n P i j v k).2 ↔
+      u ∈ verts n (0, (P ((if pot_pf u < pot_pf v then Equiv.swap i j else Equiv.refl _) k)).1)
+        (P ((if pot_pf u < pot_pf v then Equiv.swap i j else Equiv.refl _) k)).2 := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := split_facts_pf hi hvi
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := split_facts_pf hj hvj
+  have mi' := iff_of_eq (congrArg (fun l => u ∈ l) (swapAt_verts_i_pf hi hj hij hvi hvj))
+  have mj' := iff_of_eq (congrArg (fun l => u ∈ l) (swapAt_verts_j_pf hi hj hij hvi hvj))
+  have mi := iff_of_eq (congrArg (fun l => u ∈ l) a3)
+  have mj := iff_of_eq (congrArg (fun l => u ∈ l) b3)
+  simp only [List.mem_append] at mi mj mi' mj'
+  have a4u := a4 u
+  have a5u := a5 u
+  have b4u := b4 u
+  have b5u := b5 u
+  by_cases hu : pot_pf u < pot_pf v
+  · simp only [hu, ite_true]
+    rcases eq_or_ne k i with rfl | hki
+    · rw [Equiv.swap_apply_left, mi', mj]
+      constructor
+      · rintro (h | h)
+        · exact Or.inl h
+        · have := a5u h; omega
+      · rintro (h | h)
+        · exact Or.inl h
+        · have := b5u h; omega
+    rcases eq_or_ne k j with rfl | hkj
+    · rw [Equiv.swap_apply_right, mj', mi]
+      constructor
+      · rintro (h | h)
+        · exact Or.inl h
+        · have := b5u h; omega
+      · rintro (h | h)
+        · exact Or.inl h
+        · have := a5u h; omega
+    · rw [swapAt_other_pf hki hkj, Equiv.swap_apply_of_ne_of_ne hki hkj]
+  · simp only [hu, ite_false, Equiv.refl_apply]
+    rcases eq_or_ne k i with rfl | hki
+    · rw [mi', mi]
+      constructor
+      · rintro (h | h)
+        · have := b4u h; omega
+        · exact Or.inr h
+      · rintro (h | h)
+        · have := a4u h; omega
+        · exact Or.inr h
+    rcases eq_or_ne k j with rfl | hkj
+    · rw [mj', mj]
+      constructor
+      · rintro (h | h)
+        · have := a4u h; omega
+        · exact Or.inr h
+      · rintro (h | h)
+        · have := b4u h; omega
+        · exact Or.inr h
+    · rw [swapAt_other_pf hki hkj]
+
+lemma swapAt_idx_i_pf : (verts n (0, (swapAt_pf n P i j v i).1) (swapAt_pf n P i j v i).2).idxOf v =
+    (verts n (0, (P j).1) (P j).2).idxOf v := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := split_facts_pf hi hvi
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := split_facts_pf hj hvj
+  rw [swapAt_verts_i_pf hi hj hij hvi hvj, idxOf_append_head_pf (fun h => lt_irrefl _ (b4 v h))
+    (verts_head_pf _ _ _), b6]
+
+lemma swapAt_idx_j_pf : (verts n (0, (swapAt_pf n P i j v j).1) (swapAt_pf n P i j v j).2).idxOf v =
+    (verts n (0, (P i).1) (P i).2).idxOf v := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := split_facts_pf hi hvi
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := split_facts_pf hj hvj
+  rw [swapAt_verts_j_pf hi hj hij hvi hvj, idxOf_append_head_pf (fun h => lt_irrefl _ (a4 v h))
+    (verts_head_pf _ _ _), a6]
+
+/-- The tail swap is an involution. -/
+lemma swapAt_swapAt_pf : swapAt_pf n (swapAt_pf n P i j v) i j v = P := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := split_facts_pf hi hvi
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := split_facts_pf hj hvj
+  have e1 := swapAt_idx_i_pf hi hj hij hvi hvj
+  have e2 := swapAt_idx_j_pf hi hj hij hvi hvj
+  funext k
+  rcases eq_or_ne k j with rfl | hkj
+  · rw [swapAt_j_pf, e1, e2]
+    rw [swapAt_i_pf hij, swapAt_j_pf]
+    simp only
+    rw [List.take_left' b7, List.drop_left' a7, List.take_append_drop]
+  rcases eq_or_ne k i with rfl | hki
+  · rw [swapAt_i_pf hij, e1, e2]
+    rw [swapAt_i_pf hij, swapAt_j_pf]
+    simp only
+    rw [List.take_left' a7, List.drop_left' b7, List.take_append_drop]
+  · rw [swapAt_other_pf hki hkj, swapAt_other_pf hki hkj]
+
+lemma swapAt_weight_pf {R : Type*} [CommRing R] (w : ℕ → Bool → ℕ → R) :
+    pathWeight w (0, (swapAt_pf n P i j v i).1) (swapAt_pf n P i j v i).2 *
+      pathWeight w (0, (swapAt_pf n P i j v j).1) (swapAt_pf n P i j v j).2 =
+    pathWeight w (0, (P i).1) (P i).2 * pathWeight w (0, (P j).1) (P j).2 := by
+  obtain ⟨a1, a2, -⟩ := split_facts_pf hi hvi
+  obtain ⟨b1, b2, -⟩ := split_facts_pf hj hvj
+  rw [swapAt_i_pf hij, swapAt_j_pf]
+  simp only
+  rw [pathWeight_append_pf w b1, pathWeight_append_pf w a1]
+  conv_rhs => rw [← List.take_append_drop ((verts n (0, (P i).1) (P i).2).idxOf v) (P i).2,
+    ← List.take_append_drop ((verts n (0, (P j).1) (P j).2).idxOf v) (P j).2,
+    pathWeight_append_pf w a1, pathWeight_append_pf w b1]
+  ring
+
+end Swap
+
+
+/-! ### Families of paths and the sign-reversing involution -/
+
+instance : Fintype Step := ⟨{Step.H, Step.D, Step.V}, fun s => by cases s <;> simp⟩
+
+/-- All step lists of length `≤ k`. -/
+def listsLE_pf : ℕ → Finset (List Step)
+  | 0 => {[]}
+  | k + 1 => insert [] ((univ ×ˢ listsLE_pf k).image fun p => p.1 :: p.2)
+
+lemma mem_listsLE_pf : ∀ (k : ℕ) (ss : List Step), ss ∈ listsLE_pf k ↔ ss.length ≤ k
+  | 0, ss => by simp [listsLE_pf]
+  | k + 1, ss => by
+      cases ss with
+      | nil => simp [listsLE_pf]
+      | cons s ss => simp [listsLE_pf, mem_listsLE_pf k]
+
+instance (n : ℕ) (p q : ℕ × ℕ) (ss : List Step) : Decidable (IsPath n p q ss) := by
+  unfold IsPath; infer_instance
+
+/-- Paths `s_y → e_a` with `1 ≤ y`, as pairs (start height, steps). -/
+def PS_pf (n a : ℕ) : Finset (ℕ × List Step) :=
+  ((Icc 1 n) ×ˢ listsLE_pf (a + n)).filter fun p => IsPath n (0, p.1) (a, n) p.2
+
+lemma mem_PS_pf {n a : ℕ} {p : ℕ × List Step} :
+    p ∈ PS_pf n a ↔ 1 ≤ p.1 ∧ IsPath n (0, p.1) (a, n) p.2 := by
+  simp only [PS_pf, mem_filter, mem_product, mem_Icc, mem_listsLE_pf]
+  constructor
+  · rintro ⟨⟨⟨h1, -⟩, -⟩, h3⟩; exact ⟨h1, h3⟩
+  · rintro ⟨h1, h3⟩
+    have := run_pot_length_pf h3
+    simp only [pot_pf] at this
+    exact ⟨⟨⟨h1, by omega⟩, by omega⟩, h3⟩
+
+/-- Families of paths `P_i : s_{y_i} → e_{a_i}`. -/
+def Fam_pf (n : ℕ) {ℓ : ℕ} (a : Fin ℓ → ℕ) : Finset (Fin ℓ → ℕ × List Step) :=
+  Fintype.piFinset fun i => PS_pf n (a i)
+
+lemma mem_Fam_pf {n ℓ : ℕ} {a : Fin ℓ → ℕ} {P : Fin ℓ → ℕ × List Step} :
+    P ∈ Fam_pf n a ↔ ∀ i, 1 ≤ (P i).1 ∧ IsPath n (0, (P i).1) (a i, n) (P i).2 := by
+  simp [Fam_pf, Fintype.mem_piFinset, mem_PS_pf]
+
+/-- Indices of the paths through `u`. -/
+def idxSet_pf (n : ℕ) {ℓ : ℕ} (P : Fin ℓ → ℕ × List Step) (u : ℕ × ℕ) : Finset (Fin ℓ) :=
+  univ.filter fun i => u ∈ verts n (0, (P i).1) (P i).2
+
+/-- Vertices lying on at least two paths. -/
+def Sset_pf (n : ℕ) {ℓ : ℕ} (P : Fin ℓ → ℕ × List Step) : Finset (ℕ × ℕ) :=
+  (univ.biUnion fun i => (verts n (0, (P i).1) (P i).2).toFinset).filter
+    fun u => 1 < (idxSet_pf n P u).card
+
+lemma mem_Sset_pf {n ℓ : ℕ} {P : Fin ℓ → ℕ × List Step} {u : ℕ × ℕ} :
+    u ∈ Sset_pf n P ↔ 1 < (idxSet_pf n P u).card := by
+  simp only [Sset_pf, mem_filter, mem_biUnion, mem_univ, true_and, List.mem_toFinset,
+    and_iff_right_iff_imp]
+  intro h
+  obtain ⟨i, hi⟩ := Finset.card_pos.1 (by omega : 0 < (idxSet_pf n P u).card)
+  exact ⟨i, (mem_filter.1 hi).2⟩
+
+lemma Sset_eq_empty_iff_pf {n ℓ : ℕ} {P : Fin ℓ → ℕ × List Step} :
+    Sset_pf n P = ∅ ↔ ∀ i j, i ≠ j →
+      List.Disjoint (verts n (0, (P i).1) (P i).2) (verts n (0, (P j).1) (P j).2) := by
+  constructor
+  · intro h i j hij u hu1 hu2
+    have : u ∈ Sset_pf n P := by
+      rw [mem_Sset_pf, Finset.one_lt_card]
+      exact ⟨i, by simp [idxSet_pf, hu1], j, by simp [idxSet_pf, hu2], hij⟩
+    rw [h] at this; simp at this
+  · intro h
+    rw [Finset.eq_empty_iff_forall_notMem]
+    intro u hu
+    rw [mem_Sset_pf, Finset.one_lt_card] at hu
+    obtain ⟨i, hi, j, hj, hij⟩ := hu
+    exact h i j hij (mem_filter.1 hi).2 (mem_filter.1 hj).2
+
+/-- A canonical element of a nonempty set of vertices. -/
+noncomputable def vmin_pf (S : Finset (ℕ × ℕ)) : ℕ × ℕ :=
+  if h : S.Nonempty then Nat.unpair ((S.image fun v => Nat.pair v.1 v.2).min' (h.image _))
+  else (0, 0)
+
+lemma vmin_mem_pf {S : Finset (ℕ × ℕ)} (h : S.Nonempty) : vmin_pf S ∈ S := by
+  rw [vmin_pf, dif_pos h]
+  obtain ⟨v, hv, he⟩ := mem_image.1 ((S.image fun v => Nat.pair v.1 v.2).min'_mem (h.image _))
+  rw [← he, Nat.unpair_pair]; exact hv
+
+/-- Least element of a set of indices. -/
+def minIdx_pf {ℓ : ℕ} (s : Finset (Fin ℓ)) : Option (Fin ℓ) :=
+  if h : s.Nonempty then some (s.min' h) else none
+
+lemma minIdx_mem_pf {ℓ : ℕ} {s : Finset (Fin ℓ)} {i : Fin ℓ} (h : minIdx_pf s = some i) : i ∈ s := by
+  unfold minIdx_pf at h
+  split_ifs at h with hs
+  simp only [Option.some.injEq] at h
+  rw [← h]; exact s.min'_mem hs
+
+lemma minIdx_some_pf {ℓ : ℕ} {s : Finset (Fin ℓ)} (h : s.Nonempty) : ∃ i, minIdx_pf s = some i :=
+  ⟨s.min' h, by simp [minIdx_pf, h]⟩
+
+/-- The involution: swap the two lowest-indexed paths through the canonical common vertex. -/
+noncomputable def swapFam_pf (n : ℕ) {ℓ : ℕ} (P : Fin ℓ → ℕ × List Step) : Fin ℓ → ℕ × List Step :=
+  match minIdx_pf (idxSet_pf n P (vmin_pf (Sset_pf n P))) with
+  | none => P
+  | some i =>
+    match minIdx_pf ((idxSet_pf n P (vmin_pf (Sset_pf n P))).erase i) with
+    | none => P
+    | some j => swapAt_pf n P i j (vmin_pf (Sset_pf n P))
+
+section Invol
+
+variable {n ℓ : ℕ} {a : Fin ℓ → ℕ} {P : Fin ℓ → ℕ × List Step}
+
+lemma bad_data_pf (hS : (Sset_pf n P).Nonempty) :
+    ∃ i j, i ≠ j ∧ vmin_pf (Sset_pf n P) ∈ verts n (0, (P i).1) (P i).2 ∧
+      vmin_pf (Sset_pf n P) ∈ verts n (0, (P j).1) (P j).2 ∧
+      minIdx_pf (idxSet_pf n P (vmin_pf (Sset_pf n P))) = some i ∧
+      minIdx_pf ((idxSet_pf n P (vmin_pf (Sset_pf n P))).erase i) = some j := by
+  have hv := mem_Sset_pf.1 (vmin_mem_pf hS)
+  obtain ⟨i, hi⟩ := minIdx_some_pf (Finset.card_pos.1 (by omega) :
+    (idxSet_pf n P (vmin_pf (Sset_pf n P))).Nonempty)
+  have hi' := minIdx_mem_pf hi
+  obtain ⟨j, hj⟩ := minIdx_some_pf (Finset.card_pos.1 (by
+    rw [Finset.card_erase_of_mem hi']; omega) :
+    ((idxSet_pf n P (vmin_pf (Sset_pf n P))).erase i).Nonempty)
+  have hj' := minIdx_mem_pf hj
+  rw [mem_erase] at hj'
+  exact ⟨i, j, fun h => hj'.1 h.symm, (mem_filter.1 hi').2, (mem_filter.1 hj'.2).2, hi, hj⟩
+
+variable {i j : Fin ℓ} {v ei ej : ℕ × ℕ}
+  (hi : run n (0, (P i).1) (P i).2 = some ei) (hj : run n (0, (P j).1) (P j).2 = some ej)
+  (hij : i ≠ j) (hvi : v ∈ verts n (0, (P i).1) (P i).2) (hvj : v ∈ verts n (0, (P j).1) (P j).2)
+
+include hi hj hij hvi hvj
+
+lemma swapAt_card_pf (u : ℕ × ℕ) :
+    (idxSet_pf n (swapAt_pf n P i j v) u).card = (idxSet_pf n P u).card := by
+  apply Finset.card_equiv (if pot_pf u < pot_pf v then Equiv.swap i j else Equiv.refl _)
+  intro k
+  simp only [idxSet_pf, mem_filter, mem_univ, true_and]
+  exact swapAt_mem_pf hi hj hij hvi hvj u k
+
+lemma swapAt_Sset_pf : Sset_pf n (swapAt_pf n P i j v) = Sset_pf n P := by
+  ext u
+  rw [mem_Sset_pf, mem_Sset_pf, swapAt_card_pf hi hj hij hvi hvj]
+
+lemma swapAt_idxSet_pf : idxSet_pf n (swapAt_pf n P i j v) v = idxSet_pf n P v := by
+  ext k
+  simp only [idxSet_pf, mem_filter, mem_univ, true_and]
+  have := swapAt_mem_pf hi hj hij hvi hvj v k
+  simpa using this
+
+end Invol
+
+lemma swapFam_spec_pf {R : Type*} [CommRing R] (w : ℕ → Bool → ℕ → R) {n ℓ : ℕ} {a : Fin ℓ → ℕ}
+    {P : Fin ℓ → ℕ × List Step} (hP : P ∈ Fam_pf n a) (hS : (Sset_pf n P).Nonempty) :
+    ∃ i j, i ≠ j ∧ swapFam_pf n P = swapAt_pf n P i j (vmin_pf (Sset_pf n P)) ∧
+      swapFam_pf n P ∈ Fam_pf n a ∧ Sset_pf n (swapFam_pf n P) = Sset_pf n P ∧
+      swapFam_pf n (swapFam_pf n P) = P ∧
+      (∀ k, (swapFam_pf n P k).1 = (P (Equiv.swap i j k)).1) ∧
+      ∏ k, pathWeight w (0, (swapFam_pf n P k).1) (swapFam_pf n P k).2 =
+        ∏ k, pathWeight w (0, (P k).1) (P k).2 := by
+  obtain ⟨i, j, hij, hvi, hvj, hmi, hmj⟩ := bad_data_pf hS
+  have hPi := (mem_Fam_pf.1 hP i).2
+  have hPj := (mem_Fam_pf.1 hP j).2
+  have e : swapFam_pf n P = swapAt_pf n P i j (vmin_pf (Sset_pf n P)) := by
+    simp only [swapFam_pf, hmi, hmj]
+  have eS := swapAt_Sset_pf hPi hPj hij hvi hvj
+  have eI := swapAt_idxSet_pf hPi hPj hij hvi hvj
+  refine ⟨i, j, hij, e, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [e, mem_Fam_pf]
+    intro k
+    refine ⟨by rw [swapAt_fst_pf hij]; exact (mem_Fam_pf.1 hP _).1, ?_⟩
+    rcases eq_or_ne k i with rfl | hki
+    · exact swapAt_run_i_pf hPi hPj hij hvi hvj
+    rcases eq_or_ne k j with rfl | hkj
+    · exact swapAt_run_j_pf hPi hPj hij hvi hvj
+    · rw [swapAt_other_pf hki hkj]; exact (mem_Fam_pf.1 hP k).2
+  · rw [e, eS]
+  · rw [e]
+    have : swapFam_pf n (swapAt_pf n P i j (vmin_pf (Sset_pf n P))) =
+        swapAt_pf n (swapAt_pf n P i j (vmin_pf (Sset_pf n P))) i j (vmin_pf (Sset_pf n P)) := by
+      simp only [swapFam_pf, eS, eI, hmi, hmj]
+    rw [this, swapAt_swapAt_pf hPi hPj hij hvi hvj]
+  · intro k; rw [e, swapAt_fst_pf hij]
+  · rw [e]
+    rw [← Finset.mul_prod_erase univ _ (mem_univ i), ← Finset.mul_prod_erase univ _ (mem_univ i),
+      ← Finset.mul_prod_erase _ _ (mem_erase.2 ⟨hij.symm, mem_univ j⟩),
+      ← Finset.mul_prod_erase _ _ (mem_erase.2 ⟨hij.symm, mem_univ j⟩), ← mul_assoc, ← mul_assoc,
+      swapAt_weight_pf hPi hPj hij hvi hvj w]
+    congr 1
+    apply prod_congr rfl
+    intro k hk
+    simp only [mem_erase, mem_univ, and_true] at hk
+    rw [swapAt_other_pf hk.2 hk.1]
+
+/-- Families with a common vertex cancel in pairs. -/
+theorem bad_sum_zero_pf {R : Type*} [CommRing R] (n : ℕ) {ℓ : ℕ} (a : Fin ℓ → ℕ)
+    (w : ℕ → Bool → ℕ → R) :
+    ∑ P ∈ (Fam_pf n a).filter (fun P => (Sset_pf n P).Nonempty),
+      (eps_pf (List.ofFn fun k => (P k).1) : R) *
+        ∏ k, pathWeight w (0, (P k).1) (P k).2 = 0 := by
+  apply Finset.sum_involution (fun P _ => swapFam_pf n P)
+  · intro P hP
+    rw [mem_filter] at hP
+    obtain ⟨i, j, hij, -, -, -, -, hst, hw⟩ := swapFam_spec_pf w hP.1 hP.2
+    rw [hw]
+    have : (fun k => (swapFam_pf n P k).1) = (fun k => (P k).1) ∘ Equiv.swap i j := by
+      funext k; exact hst k
+    rw [this, eps_pf_swap_tuple _ hij]
+    push_cast; ring
+  · intro P hP hne heq
+    rw [mem_filter] at hP
+    obtain ⟨i, j, hij, -, -, -, -, hst, -⟩ := swapFam_spec_pf w hP.1 hP.2
+    apply hne
+    have h1 := hst i
+    rw [heq, Equiv.swap_apply_left] at h1
+    rw [eps_pf_eq_zero (fun k => (P k).1) hij h1]
+    simp
+  · intro P hP
+    rw [mem_filter] at hP ⊢
+    obtain ⟨i, j, hij, -, hm, hS, -⟩ := swapFam_spec_pf w hP.1 hP.2
+    exact ⟨hm, by rw [hS]; exact hP.2⟩
+  · intro P hP
+    rw [mem_filter] at hP
+    obtain ⟨i, j, hij, -, -, -, hinv, -⟩ := swapFam_spec_pf w hP.1 hP.2
+    exact hinv
+
+end PathPf
+
 /-- **Lemma 11 (lem:bij).** Tableaux in `MST_P(μ, n)` ↔ families of pairwise vertex-disjoint
   paths `P_i : s_{y_i} → e_{μ_i}`, weight-preserving, with `y_1 < ⋯ < y_ℓ`. -/
 theorem lem_bij (n : ℕ) (μ : SP) (w : ℕ → Bool → ℕ → R) :
