@@ -62,12 +62,143 @@ noncomputable def ISet (T : Filling n ℓ μf) (u : Cell ℓ μf) : Finset (Fin 
 noncomputable def pq (la : SP) {ℓ : ℕ} {μf : Fin ℓ → ℕ} (T : Filling la.len ℓ μf) : ℤ :=
   ∑ u, ∑ x ∈ (ISet T u).filter (fun x => lcode x < lcode (T u)), wq la u x
 
+/-! ### Helpers for the exponents and the collapse to `SOOT` -/
+
+theorem untopD_min_ge_q {s : Finset ℕ} {d B : ℕ} (hs : ∀ y ∈ s, B ≤ y) (hd : B ≤ d) :
+    B ≤ (s.min).untopD d := by
+  cases h : s.min with
+  | top => simpa using hd
+  | coe a => exact hs a (Finset.mem_of_min h)
+
+theorem code_le_unpr_q {k k' : ℕ} {p : Bool} (h : code (k + 1) p ≤ code (k' + 1) false) :
+    k ≤ k' := by
+  cases p <;> simp [code] at h <;> omega
+
+theorem lcode_eq_cd_q (T : Filling n ℓ μf) (u : Cell ℓ μf) : lcode (T u) = T.cd u := rfl
+
+/-- Lower bound for letters of `I_T(u)` from the left neighbour. -/
+theorem iset_ge_left_q (T : Filling n ℓ μf) (hT : IsMSTP T) (i : Fin ℓ) (c : ℕ) (hc : c + 1 < μf i)
+    (x : Fin n × Bool) (hx : x ∈ ISet T ⟨i, ⟨c + 1, hc⟩⟩) :
+    T.cd ⟨i, ⟨c, by omega⟩⟩ ≤ lcode x := by
+  classical
+  unfold ISet at hx
+  simp only [mem_filter, mem_univ, true_and] at hx
+  refine le_trans ?_ hx.1
+  apply untopD_min_ge_q
+  · intro y hy
+    simp only [mem_image, mem_filter, mem_univ, true_and] at hy
+    obtain ⟨z, ⟨_, hz⟩, rfl⟩ := hy
+    have := hz.row_mono i c hc
+    have e1 : Filling.cd (Function.update T ⟨i, ⟨c + 1, hc⟩⟩ z) ⟨i, ⟨c, by omega⟩⟩ = T.cd ⟨i, ⟨c, by omega⟩⟩ := by
+      simp only [Filling.cd, Filling.absv, Filling.pr]
+      rw [Function.update_of_ne]
+      intro h; simp [Sigma.mk.injEq] at h
+    have e2 : Filling.cd (Function.update T ⟨i, ⟨c + 1, hc⟩⟩ z) ⟨i, ⟨c + 1, hc⟩⟩ = lcode z := by
+      simp [Filling.cd, Filling.absv, Filling.pr, lcode]
+    rw [e1, e2] at this; exact this
+  · exact hT.row_mono i c hc
+
+theorem soot_exponents_nonneg_q (la μ : SP) (h : μ.Subset la)
+    (T : Filling la.len μ.parts.length (fun i => μ.parts.get i)) (hT : T ∈ SP.SOOTL la μ.parts) :
+    0 ≤ pq la T ∧ ∀ u, 1 ≤ wq la u (T u) ∧
+      ∀ x ∈ ISet T u, lcode x < lcode (T u) → 0 ≤ wq la u x := by
+  classical
+  simp only [SP.SOOTL, SOOT, MSTP, mem_filter, mem_univ, true_and] at hT
+  obtain ⟨hM, hS⟩ := hT
+  have hpos : ∀ k : Fin la.len, 1 ≤ la.toStrictPart.lam (la.len - k.val) := fun k =>
+    la.toStrictPart.pos _ (by omega) (by omega)
+  have key : ∀ u, 1 ≤ wq la u (T u) ∧ ∀ x ∈ ISet T u, lcode x < lcode (T u) → 0 ≤ wq la u x := by
+    intro u
+    refine ⟨?_, ?_⟩
+    · unfold wq Lof
+      cases hp : (T u).2 with
+      | true =>
+        have := hpos (T u).1
+        rw [if_pos rfl]; simp only [content]; omega
+      | false =>
+        have := hS u hp
+        simp only [Filling.r] at this
+        rw [if_neg (by simp)]; exact this
+    · intro x hx _
+      unfold wq Lof
+      have hx1 := hpos x.1
+      cases hxp : x.2 with
+      | true => rw [if_pos rfl]; simp only [content]; omega
+      | false =>
+        rw [if_neg (by simp)]
+        obtain ⟨i, ⟨c, hc⟩⟩ := u
+        cases c with
+        | zero => simp [content]
+        | succ c =>
+          have hc' : c + 1 < μ.parts.get i := hc
+          have hge := iset_ge_left_q T hM i c hc' x hx
+          -- flag at the left neighbour
+          have hflag := flag_remark la.toStrictPart (rowOf T hM i) (fun t ht hu => by
+              rw [rowOf_primed T hM i t ht] at hu
+              rw [gval_rowOf la.toStrictPart T hM i t ht]
+              exact hS ⟨i, ⟨t, ht⟩⟩ hu) c (by omega)
+          rw [gval_rowOf la.toStrictPart T hM i c (by omega)] at hflag
+          simp only [Filling.r] at hflag
+          set k' := (T ⟨i, ⟨c, by omega⟩⟩).1.val
+          have hk'n := (T ⟨i, ⟨c, by omega⟩⟩).1.isLt
+          have hxn := x.1.isLt
+          have hkx : k' ≤ x.1.val := by
+            simp only [Filling.cd, Filling.absv, Filling.pr, lcode, hxp] at hge
+            exact code_le_unpr_q hge
+          have hmono : la.toStrictPart.lam (la.len - k') ≤ la.toStrictPart.lam (la.len - x.1.val) := by
+            rcases Nat.eq_or_lt_of_le hkx with he | hlt
+            · rw [he]
+            · exact (la.toStrictPart.strict _ _ (by omega) (by omega) (by omega)).le
+          simp only [content]
+          push_cast at hflag ⊢
+          omega
+  refine ⟨?_, key⟩
+  unfold pq
+  apply sum_nonneg; intro u _
+  apply sum_nonneg; intro x hx
+  simp only [mem_filter] at hx
+  exact (key u).2 x hx.1 hx.2
+
+theorem thm_q_collapse_q (la μ : SP) (h : μ.Subset la) :
+    ∑ T ∈ SP.MSTPL la.len μ.parts,
+        LaurentPolynomial.T (pq la T) * ∏ u, (1 - LaurentPolynomial.T (wq la u (T u))) =
+      (∑ T ∈ SP.SOOTL la μ.parts,
+        LaurentPolynomial.T (pq la T) * ∏ u, (1 - LaurentPolynomial.T (wq la u (T u))) :
+          LaurentPolynomial ℚ) := by
+  classical
+  symm
+  apply Finset.sum_subset (Finset.filter_subset _ _)
+  intro T hT hnot
+  simp only [SP.MSTPL, MSTP, mem_filter, mem_univ, true_and] at hT
+  simp only [SP.SOOTL, SOOT, MSTP, mem_filter, mem_univ, true_and, not_and] at hnot
+  have h0 := prod_factor_eq_zero la.toStrictPart T hT (hnot hT)
+  obtain ⟨u, _, hu⟩ := Finset.prod_eq_zero_iff.mp h0
+  have hpos := la.toStrictPart.pos (T.r u) (by simp only [Filling.r]; omega)
+    (by simp only [Filling.r]; omega)
+  have hw : wq la u (T u) = 0 := by
+    unfold factor at hu
+    unfold wq Lof
+    simp only [Filling.pr, Filling.r] at hu hpos
+    cases hp : (T u).2
+    · simp only [hp, Bool.false_eq_true, if_false] at hu ⊢
+      have h2 : (((la.toStrictPart.lam (la.len - (T u).1.val) : ℤ) - content u : ℤ) : ℚ) = 0 := by
+        push_cast; exact hu
+      exact_mod_cast h2
+    · simp only [hp, if_true] at hu
+      exfalso
+      have : (1 : ℚ) ≤ la.toStrictPart.lam (la.len - (T u).1.val) := by exact_mod_cast hpos
+      have : (0 : ℚ) ≤ (content u : ℚ) := by positivity
+      linarith
+  apply mul_eq_zero_of_right
+  apply Finset.prod_eq_zero (Finset.mem_univ u)
+  rw [hw]; simp
+
 /-- Exponents are nonnegative on `SOOT` (the argument after Theorem (thm:q)). -/
 theorem soot_exponents_nonneg (la μ : SP) (h : μ.Subset la)
     (T : Filling la.len μ.parts.length (fun i => μ.parts.get i)) (hT : T ∈ SP.SOOTL la μ.parts) :
     0 ≤ pq la T ∧ ∀ u, 1 ≤ wq la u (T u) ∧
-      ∀ x ∈ ISet T u, lcode x < lcode (T u) → 0 ≤ wq la u x := by
-  sorry
+      ∀ x ∈ ISet T u, lcode x < lcode (T u) → 0 ≤ wq la u x :=
+  soot_exponents_nonneg_q la μ h T hT
 
 /-! ## Theorem (thm:q) -/
 
@@ -82,8 +213,8 @@ theorem thm_q_collapse (la μ : SP) (h : μ.Subset la) :
         LaurentPolynomial.T (pq la T) * ∏ u, (1 - LaurentPolynomial.T (wq la u (T u))) =
       (∑ T ∈ SP.SOOTL la μ.parts,
         LaurentPolynomial.T (pq la T) * ∏ u, (1 - LaurentPolynomial.T (wq la u (T u))) :
-          LaurentPolynomial ℚ) := by
-  sorry
+          LaurentPolynomial ℚ) :=
+  thm_q_collapse_q la μ h
 
 /-- **Theorem (thm:q)** (shifted `q`-Okounkov–Olshanski formula):
   `rpp_{λ/μ} = rpp_λ · ∑_{T ∈ SOOT} q^{p(T)} ∏_u (1 - q^{w(u,T(u))})`. -/
