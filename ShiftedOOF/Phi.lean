@@ -2345,13 +2345,438 @@ theorem step_sim_eb (k : ℕ) (P : STab) (val : ML) (m : Mode) (i : ℕ) (hV : V
               (fun t ht htl => hafter t (by omega) htl)).symm
           · rw [if_neg (fun h => hrr h.symm), if_neg (fun h => hrr h.1), hQ]
 
+/-! ### Whole insertions -/
+
+theorem nodup_next_eb {P P' : STab} {val v : ML}
+    (hp : (ents_eb P' ++ [v.1]).Perm (ents_eb P ++ [val.1])) (hN : (val.1 :: ents_eb P).Nodup) :
+    (v.1 :: ents_eb P').Nodup := by
+  have h1 : (ents_eb P ++ [val.1]).Nodup := (List.perm_append_singleton _ _).nodup_iff.mpr hN
+  have h2 := hp.nodup_iff.mpr h1
+  exact (List.perm_append_singleton _ _).nodup_iff.mp h2
+
+theorem bound_next_eb {B : ℕ} {P P' : STab} {val v : ML}
+    (hp : (ents_eb P' ++ [v.1]).Perm (ents_eb P ++ [val.1])) (hB : ∀ e ∈ ents_eb P, e ≤ B)
+    (hv : val.1 ≤ B) : ∀ e ∈ ents_eb P', e ≤ B := by
+  intro e he
+  have : e ∈ ents_eb P ++ [val.1] := hp.subset (List.mem_append_left _ he)
+  simp only [List.mem_append, List.mem_singleton] at this
+  rcases this with h | h
+  · exact hB e h
+  · omega
+
+/-- Row lengths after adding a cell at the end of row `r`. -/
+def incAt_eb (l : List ℕ) (r : ℕ) : List ℕ :=
+  if r < l.length then l.set r (l.getD r 0 + 1) else l ++ [1]
+
+theorem shape_appendAt_gen_eb {α : Type*} (X : List (List α)) (r : ℕ) (e : α) :
+    shapeOf (appendAt X r e) = incAt_eb (shapeOf X) r := by
+  unfold appendAt incAt_eb shapeOf
+  simp only [List.length_map]
+  split_ifs with h
+  · simp [List.map_set, List.getD_eq_getElem?_getD, h]
+  · simp
+
+/-- With enough fuel, a mixed insertion keeps the tableau valid and adds one cell, at the end of
+  the returned row. -/
+theorem run_valid_eb (B : ℕ) : ∀ (f : ℕ) (P : STab) (val : ML) (m : Mode) (i : ℕ),
+    Valid_eb P → (val.1 :: ents_eb P).Nodup → Pre_eb m P val.1 i →
+    (∀ e ∈ ents_eb P, e ≤ B) → val.1 ≤ B → B - val.1 < f →
+    Valid_eb (mixedInsertAux f P val m i).1 ∧
+      shapeOf (mixedInsertAux f P val m i).1 =
+        incAt_eb (shapeOf P) (mixedInsertAux f P val m i).2 := by
+  intro f
+  induction f with
+  | zero => intro P val m i _ _ _ _ _ h; omega
+  | succ f ih =>
+    intro P val m i hV hN hpre hB hv hf
+    rw [mixedInsertAux_succ_eb]
+    obtain ⟨hd, hc⟩ := step_content_eb P val m i
+    obtain ⟨hvd, hvc⟩ := step_valid_eb P val m i hV (List.nodup_cons.mp hN).1 hpre
+    cases hs : step_eb P val m i with
+    | done P' r =>
+      obtain ⟨hV', hP', -⟩ := hvd P' r hs
+      simp only [runR_eb]
+      exact ⟨hV', by rw [hP']; exact shape_appendAt_gen_eb P r val⟩
+    | cont P' v m' i' =>
+      obtain ⟨hp, hlt, hmem⟩ := hc P' v m' i' hs
+      obtain ⟨hV', hpre', hsh⟩ := hvc P' v m' i' hs
+      have hvB := hB _ hmem
+      have := ih P' v m' i' hV' (nodup_next_eb hp hN) hpre' (bound_next_eb hp hB hv) hvB
+        (by omega)
+      simp only [runR_eb]
+      rw [← hsh]; exact this
+
+/-- Restriction to the letters `≤ k` commutes with the insertion of a letter `≤ k`. -/
+theorem run_sim_eb (k : ℕ) : ∀ (f : ℕ) (P : STab) (val : ML) (m : Mode) (i : ℕ),
+    Valid_eb P → (val.1 :: ents_eb P).Nodup → Pre_eb m P val.1 i → val.1 ≤ k →
+    R_eb k (mixedInsertAux f P val m i).1 = (mixedInsertAux f (R_eb k P) val m i).1 := by
+  intro f
+  induction f with
+  | zero => intro P val m i _ _ _ _; simp [mixedInsertAux]
+  | succ f ih =>
+    intro P val m i hV hN hpre hk
+    rw [mixedInsertAux_succ_eb, mixedInsertAux_succ_eb]
+    obtain ⟨hd, hc⟩ := step_content_eb P val m i
+    obtain ⟨hvd, hvc⟩ := step_valid_eb P val m i hV (List.nodup_cons.mp hN).1 hpre
+    obtain ⟨hsd, hsc⟩ := step_sim_eb k P val m i hV (List.nodup_cons.mp hN).1 hpre hk
+    cases hs : step_eb P val m i with
+    | done P' r => rw [hsd P' r hs]; rfl
+    | cont P' v m' i' =>
+      obtain ⟨hp, hlt, hmem⟩ := hc P' v m' i' hs
+      obtain ⟨hV', hpre', hsh⟩ := hvc P' v m' i' hs
+      by_cases hvk : v.1 ≤ k
+      · rw [(hsc P' v m' i' hs).1 hvk]
+        simp only [runR_eb]
+        exact ih P' v m' i' hV' (nodup_next_eb hp hN) hpre' hvk
+      · obtain ⟨r, hr⟩ := (hsc P' v m' i' hs).2 (by omega)
+        rw [hr]
+        simp only [runR_eb]
+        exact runK_eb k f P' v m' i' (by omega)
+
+/-- The result does not depend on the fuel, once there is enough. -/
+theorem run_fuel_eb (B : ℕ) : ∀ (f f' : ℕ) (P : STab) (val : ML) (m : Mode) (i : ℕ),
+    (∀ e ∈ ents_eb P, e ≤ B) → val.1 ≤ B → B - val.1 < f → B - val.1 < f' →
+    mixedInsertAux f P val m i = mixedInsertAux f' P val m i := by
+  intro f
+  induction f with
+  | zero => intro f' P val m i _ _ h; omega
+  | succ f ih =>
+    intro f' P val m i hB hv hf hf'
+    cases f' with
+    | zero => omega
+    | succ f' =>
+      rw [mixedInsertAux_succ_eb, mixedInsertAux_succ_eb]
+      obtain ⟨hd, hc⟩ := step_content_eb P val m i
+      cases hs : step_eb P val m i with
+      | done P' r => rfl
+      | cont P' v m' i' =>
+        obtain ⟨hp, hlt, hmem⟩ := hc P' v m' i' hs
+        have hvB := hB _ hmem
+        simp only [runR_eb]
+        exact ih f' P' v m' i' (bound_next_eb hp hB hv) hvB (by omega) (by omega)
+
+theorem fold_fuel_eb (B f f' : ℕ) (hf : B < f) (hf' : B < f') : ∀ (l : List ℕ) (P : STab),
+    (∀ e ∈ ents_eb P, e ≤ B) → (∀ x ∈ l, x ≤ B) →
+    l.foldl (insF_eb f) P = l.foldl (insF_eb f') P := by
+  intro l
+  induction l with
+  | nil => intro P _ _; rfl
+  | cons x l ih =>
+    intro P hP hl
+    simp only [List.foldl_cons]
+    have hx := hl x (by simp)
+    have e : insF_eb f P x = insF_eb f' P x := by
+      unfold insF_eb
+      rw [run_fuel_eb B f f' P (x, false) .row 0 hP hx (by simp only; omega) (by simp only; omega)]
+    rw [e]
+    have h1 := run_content_eb B f' P (x, false) .row 0 hP hx (by simp only; omega)
+    apply ih
+    · intro e he
+      have := h1.subset he
+      simp only [List.mem_append, List.mem_singleton] at this
+      rcases this with h | h
+      · exact hP e h
+      · rw [h]; exact hx
+    · intro y hy; exact hl y (by simp [hy])
+
+theorem fold_sim_eb (k B f : ℕ) (hf : B < f) : ∀ (l : List ℕ) (P : STab),
+    Valid_eb P → (l ++ ents_eb P).Nodup → (∀ e ∈ ents_eb P, e ≤ B) → (∀ x ∈ l, x ≤ B) →
+    Valid_eb (l.foldl (insF_eb f) P) ∧
+    R_eb k (l.foldl (insF_eb f) P) =
+      (l.filter fun x => decide (x ≤ k)).foldl (insF_eb f) (R_eb k P) := by
+  intro l
+  induction l with
+  | nil => intro P hV _ _ _; exact ⟨hV, rfl⟩
+  | cons x l ih =>
+    intro P hV hN hP hl
+    simp only [List.foldl_cons]
+    have hx := hl x (by simp)
+    have hN' : (x :: ents_eb P).Nodup := by
+      have := hN.sublist (show (x :: ents_eb P).Sublist (x :: l ++ ents_eb P) by
+        simp only [List.cons_append]
+        exact List.Sublist.cons₂ _ (List.sublist_append_right _ _))
+      exact this
+    have h1 := run_content_eb B f P (x, false) .row 0 hP hx (by simp only; omega)
+    have hV1 := (run_valid_eb B f P (x, false) .row 0 hV hN' (Or.inl rfl) hP hx
+      (by simp only; omega)).1
+    have hB1 : ∀ e ∈ ents_eb (insF_eb f P x), e ≤ B := by
+      intro e he
+      have := h1.subset he
+      simp only [List.mem_append, List.mem_singleton] at this
+      rcases this with h | h
+      · exact hP e h
+      · rw [h]; exact hx
+    have hN1 : (l ++ ents_eb (insF_eb f P x)).Nodup := by
+      have hperm : (l ++ ents_eb (insF_eb f P x)).Perm (x :: l ++ ents_eb P) := by
+        have := h1.append_left l
+        refine this.trans ?_
+        rw [List.perm_iff_count]; intro a
+        simp only [List.count_append, List.count_cons, List.count_nil, List.cons_append]
+        omega
+      exact hperm.nodup_iff.mpr hN
+    obtain ⟨hVl, hRl⟩ := ih (insF_eb f P x) hV1 hN1 hB1 (fun y hy => hl y (by simp [hy]))
+    refine ⟨hVl, ?_⟩
+    rw [hRl]
+    by_cases hxk : x ≤ k
+    · rw [List.filter_cons, if_pos (by simpa using hxk), List.foldl_cons]
+      congr 1
+      exact run_sim_eb k f P (x, false) .row 0 hV hN' (Or.inl rfl) hxk
+    · rw [List.filter_cons, if_neg (by simpa using hxk)]
+      congr 1
+      exact runK_eb k f P (x, false) .row 0 (by simp only; omega)
+
+/-! ### Standardization of the subword of letters `≤ k` -/
+
+theorem map_getD_range_eb (l : List ℕ) : (List.range l.length).map (fun j => l.getD j 0) = l := by
+  apply List.ext_getElem (by simp)
+  intro n h1 h2
+  simp only [List.getElem_map, List.getElem_range]
+  exact List.getD_eq_getElem _ _ h2
+
+/-- Positions of the letters `≤ k`. -/
+def idx_eb (k : ℕ) (u : List ℕ) : List ℕ :=
+  (List.range u.length).filter fun j => decide (u.getD j 0 ≤ k)
+
+theorem filter_eq_idx_eb (k : ℕ) (u : List ℕ) :
+    u.filter (fun x => decide (x ≤ k)) = (idx_eb k u).map (fun j => u.getD j 0) := by
+  conv_lhs => rw [← map_getD_range_eb u]
+  rw [List.filter_map]; rfl
+
+theorem idx_mem_eb (k : ℕ) (u : List ℕ) (a : ℕ) (ha : a < (idx_eb k u).length) :
+    (idx_eb k u).getD a 0 < u.length ∧ u.getD ((idx_eb k u).getD a 0) 0 ≤ k := by
+  have := getD_mem_eb (idx_eb k u) 0 a ha
+  simpa [idx_eb] using this
+
+theorem idx_mono_eb (k : ℕ) (u : List ℕ) (a b : ℕ) (hab : a < b) (hb : b < (idx_eb k u).length) :
+    (idx_eb k u).getD a 0 < (idx_eb k u).getD b 0 := by
+  have hs : (idx_eb k u).Pairwise (· < ·) := List.Pairwise.filter _ List.pairwise_lt_range
+  rw [List.getD_eq_getElem _ _ (by omega), List.getD_eq_getElem _ _ hb]
+  exact List.pairwise_iff_getElem.mp hs a b (by omega) hb hab
+
+theorem idx_surj_eb (k : ℕ) (u : List ℕ) (j : ℕ) (hj : j < u.length) (hk : u.getD j 0 ≤ k) :
+    ∃ a, a < (idx_eb k u).length ∧ (idx_eb k u).getD a 0 = j := by
+  have hm : j ∈ idx_eb k u :=
+    List.mem_filter.mpr ⟨List.mem_range.mpr hj, decide_eq_true hk⟩
+  obtain ⟨a, ha, rfl⟩ := List.mem_iff_getElem.mp hm
+  exact ⟨a, ha, List.getD_eq_getElem _ _ ha⟩
+
+theorem filter_getD_eb (k : ℕ) (u : List ℕ) (a : ℕ) (ha : a < (idx_eb k u).length) :
+    (u.filter (fun x => decide (x ≤ k))).getD a 0 = u.getD ((idx_eb k u).getD a 0) 0 := by
+  rw [filter_eq_idx_eb]
+  rw [List.getD_eq_getElem _ _ (by simpa using ha), List.getD_eq_getElem _ _ ha]
+  simp
+
+theorem filter_length_eb (k : ℕ) (u : List ℕ) :
+    (u.filter (fun x => decide (x ≤ k))).length = (idx_eb k u).length := by
+  rw [filter_eq_idx_eb]; simp
+
+/-- The label of a letter `≤ k` in `st(u)` is its label in `st(u_{≤ k})`. -/
+theorem st_filter_getD_eb (k : ℕ) (u : List ℕ) (a : ℕ) (ha : a < (idx_eb k u).length) :
+    (standardize (u.filter (fun x => decide (x ≤ k)))).getD a 0 =
+      (standardize u).getD ((idx_eb k u).getD a 0) 0 := by
+  have hJ := idx_mem_eb k u
+  have hlen := filter_length_eb k u
+  rw [PhiElem.st_getD _ a (by omega), PhiElem.st_getD u _ (hJ a ha).1]
+  congr 1
+  apply Finset.card_bij (fun b _ => (idx_eb k u).getD b 0)
+  · intro b hb
+    simp only [Finset.mem_filter, Finset.mem_range] at hb ⊢
+    obtain ⟨hbl, hcond⟩ := hb
+    rw [hlen] at hbl
+    rw [filter_getD_eb k u b hbl, filter_getD_eb k u a ha] at hcond
+    refine ⟨(hJ b hbl).1, ?_⟩
+    rcases hcond with h | ⟨h1, h2⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨h1, idx_mono_eb k u b a h2 ha⟩
+  · intro b hb b' hb' hbb
+    simp only [Finset.mem_filter, Finset.mem_range] at hb hb'
+    rw [hlen] at hb hb'
+    rcases Nat.lt_trichotomy b b' with h | h | h
+    · have := idx_mono_eb k u b b' h hb'.1; omega
+    · exact h
+    · have := idx_mono_eb k u b' b h hb.1; omega
+  · intro j hj
+    simp only [Finset.mem_filter, Finset.mem_range] at hj
+    obtain ⟨hjl, hcond⟩ := hj
+    have hjk : u.getD j 0 ≤ k := by have := (hJ a ha).2; omega
+    obtain ⟨b, hb, rfl⟩ := idx_surj_eb k u j hjl hjk
+    refine ⟨b, ?_, rfl⟩
+    simp only [Finset.mem_filter, Finset.mem_range]
+    rw [hlen, filter_getD_eb k u b hb, filter_getD_eb k u a ha]
+    refine ⟨hb, ?_⟩
+    rcases hcond with h | ⟨h1, h2⟩
+    · exact Or.inl h
+    · refine Or.inr ⟨h1, ?_⟩
+      by_contra hc
+      rcases Nat.eq_or_lt_of_le (Nat.le_of_not_lt hc) with h | h
+      · rw [h] at h2; omega
+      · have := idx_mono_eb k u a b h hb; omega
+
+/-- A label is `≤ #{letters ≤ k}` iff its letter is `≤ k`. -/
+theorem st_le_iff_eb (k : ℕ) (u : List ℕ) (j : ℕ) (hj : j < u.length) :
+    (standardize u).getD j 0 ≤ (idx_eb k u).length ↔ u.getD j 0 ≤ k := by
+  have hm : (idx_eb k u).length =
+      ((Finset.range u.length).filter fun j' => u.getD j' 0 ≤ k).card := by
+    unfold idx_eb; exact PhiElem.filter_range_length _ _
+  rw [PhiElem.st_getD u j hj, hm]
+  constructor
+  · intro h
+    by_contra hc
+    have hsub : ((Finset.range u.length).filter fun j' => u.getD j' 0 ≤ k) ⊆
+        ((Finset.range u.length).filter fun j' =>
+          u.getD j' 0 < u.getD j 0 ∨ (u.getD j' 0 = u.getD j 0 ∧ j' < j)) := by
+      intro x hx
+      simp only [Finset.mem_filter, Finset.mem_range] at hx ⊢
+      exact ⟨hx.1, Or.inl (by omega)⟩
+    have := Finset.card_le_card hsub
+    omega
+  · intro h
+    have hss : ((Finset.range u.length).filter fun j' =>
+          u.getD j' 0 < u.getD j 0 ∨ (u.getD j' 0 = u.getD j 0 ∧ j' < j)) ⊂
+        ((Finset.range u.length).filter fun j' => u.getD j' 0 ≤ k) := by
+      rw [Finset.ssubset_iff_of_subset]
+      · refine ⟨j, ?_, ?_⟩
+        · simp only [Finset.mem_filter, Finset.mem_range]; exact ⟨hj, h⟩
+        · simp only [Finset.mem_filter, Finset.mem_range]; omega
+      · intro x hx
+        simp only [Finset.mem_filter, Finset.mem_range] at hx ⊢
+        exact ⟨hx.1, by omega⟩
+    have := Finset.card_lt_card hss
+    omega
+
+theorem st_filter_eb (k : ℕ) (u : List ℕ) :
+    standardize (u.filter (fun x => decide (x ≤ k))) =
+      (idx_eb k u).map (fun j => (standardize u).getD j 0) := by
+  apply List.ext_getElem (by rw [standardize_length_eb, filter_length_eb]; simp)
+  intro a h1 h2
+  have ha : a < (idx_eb k u).length := by simpa using h2
+  rw [← List.getD_eq_getElem _ 0 h1, st_filter_getD_eb k u a ha]
+  rw [List.getElem_map, List.getD_eq_getElem _ _ ha]
+
+theorem st_filter'_eb (k : ℕ) (u : List ℕ) :
+    (standardize u).filter (fun x => decide (x ≤ (idx_eb k u).length)) =
+      standardize (u.filter (fun x => decide (x ≤ k))) := by
+  rw [st_filter_eb]
+  have hs := map_getD_range_eb (standardize u)
+  rw [standardize_length_eb] at hs
+  conv_lhs => rw [← hs]
+  rw [List.filter_map]
+  congr 1
+  unfold idx_eb
+  apply List.filter_congr
+  intro j hj
+  simp only [List.mem_range] at hj
+  simp only [Function.comp]
+  exact decide_eq_decide.mpr (st_le_iff_eb k u j hj)
+
+/-- The letter attached to a label of `st(u_{≤ k})` is the same in `u` and in `u_{≤ k}`. -/
+theorem letter_filter_eb (k : ℕ) (u : List ℕ) (e : ℕ)
+    (he : e ∈ standardize (u.filter (fun x => decide (x ≤ k)))) :
+    (u.filter (fun x => decide (x ≤ k))).getD
+        ((standardize (u.filter (fun x => decide (x ≤ k)))).idxOf e) 0 =
+      u.getD ((standardize u).idxOf e) 0 := by
+  obtain ⟨a, ha, rfl⟩ := List.mem_iff_getElem.mp he
+  have ha' : a < (idx_eb k u).length := by
+    rw [standardize_length_eb, filter_length_eb] at ha; exact ha
+  rw [(standardize_nodup_eb _).idxOf_getElem, filter_getD_eb k u a ha']
+  have e1 : (standardize (u.filter (fun x => decide (x ≤ k))))[a] =
+      (standardize u)[(idx_eb k u).getD a 0]'(by
+        rw [standardize_length_eb]; exact (idx_mem_eb k u a ha').1) := by
+    rw [← List.getD_eq_getElem _ 0 ha, st_filter_getD_eb k u a ha', List.getD_eq_getElem]
+  rw [e1, (standardize_nodup_eb u).idxOf_getElem]
+
+/-! ### Proof of `lem_trunc` -/
+
+theorem mem_ents'_eb {P : STab} {row : List ML} {e : ML} (hr : row ∈ P) (he : e ∈ row) :
+    e.1 ∈ ents_eb P := by
+  simp only [ents_eb, List.mem_flatten, List.mem_map]
+  exact ⟨_, ⟨row, hr, rfl⟩, List.mem_map_of_mem (f := fun x : ML => x.1) he⟩
+
+theorem ents_mixedPQ_eb (v : List ℕ) :
+    (ents_eb (mixedPQ (standardize v)).1).Perm (standardize v) := by
+  have h := fold_content_eb (v.length + 1) (4 * (standardize v).length + 4)
+    (by rw [standardize_length_eb]; omega) (standardize v) [] (by simp [ents_eb])
+    (by intro x hx; have := standardize_le_eb v x hx; omega)
+  rw [← mixedPQ_fst_eb] at h
+  simpa [ents_eb] using h
+
+theorem R_map_eb (k m : ℕ) (g : ML → ML) (X : STab)
+    (h : ∀ row ∈ X, ∀ e ∈ row, ((g e).1 ≤ k ↔ e.1 ≤ m)) :
+    R_eb k (X.map fun row => row.map g) = (R_eb m X).map fun row => row.map g := by
+  have eA : (X.map fun row => row.map g).map (fk_eb k) =
+      (X.map (fk_eb m)).map (fun row => row.map g) := by
+    rw [List.map_map, List.map_map]
+    apply List.map_congr_left
+    intro row hrow
+    simp only [Function.comp, fk_eb, List.filter_map]
+    congr 1
+    apply List.filter_congr
+    intro e he
+    simp only [Function.comp]
+    exact decide_eq_decide.mpr (h row hrow e he)
+  unfold R_eb
+  rw [eA, List.filter_map]
+  congr 1
+  apply List.filter_congr
+  intro x _
+  simp [Function.comp]
+
+theorem valid_nil_eb : Valid_eb ([] : STab) := by
+  constructor
+  · intro r hr; simp at hr
+  · intro r hr; simp at hr
+  · intro r t ht; simp [ln_eb] at ht
+  · intro r t ht; simp [ln_eb] at ht
+
+theorem lem_trunc_b_eb (u : List ℕ) (k : ℕ) :
+    Pmix (u.filter fun x => decide (x ≤ k)) = R_eb k (Pmix u) := by
+  have hsl : (standardize u).length = u.length := standardize_length_eb u
+  have hul : (u.filter fun x => decide (x ≤ k)).length ≤ u.length := List.length_filter_le _ _
+  have h1 : R_eb k (Pmix u) = (R_eb (idx_eb k u).length (mixedPQ (standardize u)).1).map
+      fun row => row.map fun e => (u.getD ((standardize u).idxOf e.1) 0, e.2) := by
+    refine R_map_eb k (idx_eb k u).length
+      (fun e => (u.getD ((standardize u).idxOf e.1) 0, e.2)) (mixedPQ (standardize u)).1 ?_
+    intro row hrow e he
+    have hmem : e.1 ∈ standardize u := (ents_mixedPQ_eb u).subset (mem_ents'_eb hrow he)
+    obtain ⟨j, hj, hje⟩ := List.mem_iff_getElem.mp hmem
+    simp only
+    rw [← hje, (standardize_nodup_eb u).idxOf_getElem]
+    have := st_le_iff_eb k u j (by omega)
+    rw [List.getD_eq_getElem _ _ hj] at this
+    exact this.symm
+  have h2 : R_eb (idx_eb k u).length (mixedPQ (standardize u)).1 =
+      (mixedPQ (standardize (u.filter fun x => decide (x ≤ k)))).1 := by
+    rw [mixedPQ_fst_eb, mixedPQ_fst_eb]
+    have hfs := (fold_sim_eb (idx_eb k u).length (u.length + 1) (4 * (standardize u).length + 4)
+      (by omega) (standardize u) [] valid_nil_eb
+      (by simpa [ents_eb] using standardize_nodup_eb u) (by simp [ents_eb])
+      (fun x hx => by have := standardize_le_eb u x hx; omega)).2
+    rw [hfs]
+    have hR : R_eb (idx_eb k u).length ([] : STab) = [] := rfl
+    rw [hR, st_filter'_eb k u]
+    exact fold_fuel_eb ((u.filter fun x => decide (x ≤ k)).length + 1) _ _ (by omega)
+      (by rw [standardize_length_eb]; omega) _ [] (by simp [ents_eb])
+      (fun x hx => standardize_le_eb _ x hx)
+  rw [h1, h2]
+  unfold Pmix
+  apply List.map_congr_left
+  intro row hrow
+  apply List.map_congr_left
+  intro e he
+  have hmem : e.1 ∈ standardize (u.filter fun x => decide (x ≤ k)) :=
+    (ents_mixedPQ_eb _).subset (mem_ents'_eb hrow he)
+  show ((u.filter fun x => decide (x ≤ k)).getD
+      ((standardize (u.filter fun x => decide (x ≤ k))).idxOf e.1) 0, e.2) =
+    (u.getD ((standardize u).idxOf e.1) 0, e.2)
+  rw [letter_filter_eb k u e.1 hmem]
+
 /-- **Lemma (lem:trunc).** (a) `P_mix(u)` has the letters of `u`; (b) `P_mix(u_{≤k})` is the
   subtableau of entries `≤ k`. -/
 theorem lem_trunc (u : List ℕ) (k : ℕ) :
     (∀ x, wtL (absRows (Pmix u)) x = u.count x) ∧
       Pmix (u.filter fun x => decide (x ≤ k)) =
-        ((Pmix u).map fun row => row.filter fun e => decide (e.1 ≤ k)).filter (· ≠ []) := by
-  sorry
+        ((Pmix u).map fun row => row.filter fun e => decide (e.1 ≤ k)).filter (· ≠ []) :=
+  ⟨fun x => lem_trunc_a_eb u x, lem_trunc_b_eb u k⟩
 
 /-- **Theorem 23 (thm:EBSOOT)**, main part: `Φ(S)` has shape `μ`, lies in `SOOT(λ/μ)`, and `Φ`
   is injective on `E^B(λ/μ)`. -/
