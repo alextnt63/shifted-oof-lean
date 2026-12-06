@@ -3391,6 +3391,74 @@ theorem thm_strict (la μ : SP) (h : μ.Subset la) (hμ : 0 < μ.len)
     (EB la μ).card < SP.sootCard la μ := by
   sorry
 
+/-- The ground state `F = 0` lies in `E^B(λ/μ)`. -/
+theorem ground_mem_EB_eb (la μ : SP) (h : μ.Subset la) (hμ : 0 < μ.len) :
+    (fun _ => ⟨0, lt_of_lt_of_le hμ h.1⟩ :
+      Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) ∈ EB la μ := by
+  simp only [EB, mem_filter, mem_univ, true_and]
+  refine ⟨fun i t ht => le_refl _, fun i i' t t' ht ht' _ _ => le_refl _, fun u => ?_⟩
+  have h1 : u.1.val < la.len := lt_of_lt_of_le u.1.isLt h.1
+  have h2 := h.2 u.1.val
+  have h3 : u.2.val < μ.parts.get u.1 := u.2.isLt
+  rw [← PhiElem.part_eq_get μ u.1] at h3
+  exact ⟨by simpa using h1, by simp only [add_zero]; omega⟩
+
+/-- For `μ = (1)` every element of `SOOT` comes from an array. -/
+theorem soot_le_EB_one_eb (la μ : SP) (h1 : μ.parts = [1]) :
+    SP.sootCard la μ ≤ (EB la μ).card := by
+  unfold SP.sootCard
+  have hlen : μ.parts.length = 1 := by rw [h1]; rfl
+  have hall : ∀ x ∈ μ.parts, x = 1 := by rw [h1]; simp
+  have hget : ∀ i : Fin μ.parts.length, μ.parts.get i = 1 := fun i => hall _ (List.get_mem _ _)
+  have hcell : ∀ u : Cell μ.parts.length (fun i => μ.parts.get i), u.1.val = 0 ∧ u.2.val = 0 := by
+    intro u
+    have a := u.1.isLt
+    have b : u.2.val < μ.parts.get u.1 := u.2.isLt
+    rw [hget] at b
+    exact ⟨by omega, by omega⟩
+  apply Finset.card_le_card_of_injOn (fun T u => (T u).1)
+  · intro T hT
+    simp only [EB, coe_filter, mem_univ, true_and, Set.mem_setOf_eq]
+    refine ⟨fun i t ht => ?_, fun i i' t t' ht ht' hi _ => ?_, fun u => ?_⟩
+    · exfalso; rw [hget] at ht; omega
+    · exfalso; have := i.isLt; have := i'.isLt; omega
+    · obtain ⟨a, b⟩ := hcell u
+      have hF := (T u).1.isLt
+      have hp := PhiElem.part_pos la (i := u.1.val + (T u).1.val) (by unfold SP.len at hF; omega)
+      exact ⟨by omega, by omega⟩
+  · intro T1 hT1 T2 hT2 hEq
+    have hM1 : IsMSTP T1 := by
+      have := Finset.mem_of_mem_filter _ hT1
+      simpa [MSTP] using this
+    have hM2 : IsMSTP T2 := by
+      have := Finset.mem_of_mem_filter _ hT2
+      simpa [MSTP] using this
+    funext u
+    obtain ⟨i, t⟩ := u
+    have hpos0 : 0 < μ.parts.get i := by rw [hget]; omega
+    have ht0 : t = ⟨0, hpos0⟩ := Fin.ext (hcell ⟨i, t⟩).2
+    subst ht0
+    apply Prod.ext
+    · exact congrFun hEq _
+    · exact (hM1.diag i hpos0).trans (hM2.diag i hpos0).symm
+
+theorem parts_eq_one_eb (μ : SP) (hμ : 0 < μ.len) (h : μ.part 0 ≤ 1) : μ.parts = [1] := by
+  obtain ⟨a, rest, hpr⟩ : ∃ a rest, μ.parts = a :: rest := by
+    cases hp : μ.parts with
+    | nil => unfold SP.len at hμ; rw [hp] at hμ; simp at hμ
+    | cons a r => exact ⟨a, r, rfl⟩
+  have ha : μ.part 0 = a := by simp [SP.part, hpr]
+  have hpa := μ.pos a (by rw [hpr]; simp)
+  have hstr := μ.strict
+  rw [hpr, List.pairwise_cons] at hstr
+  cases rest with
+  | nil => rw [hpr]; have : a = 1 := by omega
+           rw [this]
+  | cons b r =>
+    have := hstr.1 b (by simp)
+    have := μ.pos b (by rw [hpr]; simp)
+    omega
+
 /-- **Theorem (thm:equality).** The equality cases of `|E^B| ≤ |SOOT|`. -/
 theorem thm_equality (la μ : SP) (h : μ.Subset la) (hμ : 0 < μ.len) :
     ((EB la μ).card = SP.sootCard la μ ↔ μ.parts = [1] ∨ SP.sootCard la μ = 1) ∧
@@ -3398,7 +3466,56 @@ theorem thm_equality (la μ : SP) (h : μ.Subset la) (hμ : 0 < μ.len) :
         μ.parts = [1] ∨ (μ.len = la.len ∧ ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i)) ∧
       (SP.sootCard la μ = 1 ↔
         μ.len = la.len ∧ ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) := by
-  sorry
+  have hle := (thm_EBSOOT la μ h).2
+  have hpos : 1 ≤ (EB la μ).card := Finset.card_pos.mpr ⟨_, ground_mem_EB_eb la μ h hμ⟩
+  have hC1 : (μ.len = la.len ∧ ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) →
+      SP.sootCard la μ = 1 := fun hc => prop_soot1 la μ h hc.1 hc.2
+  have hone : μ.parts = [1] → (EB la μ).card = SP.sootCard la μ :=
+    fun h1 => le_antisymm hle (soot_le_EB_one_eb la μ h1)
+  have hone' : μ.parts = [1] → SP.sootCard la μ = la.len := fun h1 => by
+    have := congrArg (fun l => (SP.SOOTL la l).card) h1
+    simp only [prop_tworow_R1] at this
+    exact this
+  have hstrict : ¬ (μ.parts = [1]) →
+      ¬ (μ.len = la.len ∧ ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) →
+      (EB la μ).card < SP.sootCard la μ := by
+    intro h1 hc
+    apply thm_strict la μ h hμ
+    by_cases hlen : μ.len = la.len
+    · left
+      have hex : ∃ i, 1 ≤ i ∧ i < la.len ∧ la.part i ≠ μ.part i := by
+        by_contra hcon
+        apply hc
+        refine ⟨hlen, fun i hi1 hi2 => ?_⟩
+        by_contra hne
+        exact hcon ⟨i, hi1, hi2, hne⟩
+      obtain ⟨i, hi1, hi2, hne⟩ := hex
+      exact ⟨hlen, by omega, i, hi1, hi2, lt_of_le_of_ne (h.2 i) (Ne.symm hne)⟩
+    · right
+      refine ⟨lt_of_le_of_ne h.1 hlen, ?_⟩
+      by_contra hcon
+      exact h1 (parts_eq_one_eb μ hμ (by omega))
+  have h2 : (EB la μ).card = SP.sootCard la μ ↔
+      μ.parts = [1] ∨ (μ.len = la.len ∧ ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) := by
+    constructor
+    · intro he
+      by_contra hcon
+      have := hstrict (fun h1 => hcon (Or.inl h1)) (fun hc => hcon (Or.inr hc))
+      omega
+    · rintro (h1 | hc)
+      · exact hone h1
+      · have := hC1 hc; omega
+  have h3 : SP.sootCard la μ = 1 ↔
+      (μ.len = la.len ∧ ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) := by
+    constructor
+    · intro hs
+      rcases h2.mp (by omega) with h1 | hc
+      · have hl := hone' h1
+        have hm : μ.len = 1 := by unfold SP.len; rw [h1]; rfl
+        exact ⟨by omega, fun i hi1 hi2 => by omega⟩
+      · exact hc
+    · exact hC1
+  exact ⟨by rw [h2, h3], h2, h3⟩
 
 /-! ## The complement of `Φ(E^B)` -/
 
