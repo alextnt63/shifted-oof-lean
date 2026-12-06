@@ -110,6 +110,10 @@ Not stated as theorems: the zigzag table (§8.4, data only); Remarks (moves), (t
 
 ## Definitions to double-check against the paper
 - `IsMSTP` (TheoremA.lean), `hookCells` (Basic.lean): (row, content) coordinates.
+- `InSOOT` (Phi.lean): the filling condition is `∀ hn : 0 < la.len, …`, so the empty tableau lies
+  in `SOOT(∅/∅)` (`inSOOT_empty`); the earlier `∃ hn` form made `thm_EBSOOT_phi`, `lem_canon`,
+  `thm_evac` false at `λ = μ = ∅`. `InMSTP` still has `∃ hn : 0 < n`; it only occurs in hypotheses,
+  where `n = 0` is vacuous.
 - `hB` (Excited.lean): now the explicit formula of §7, `z[J-r, λ_I-1]` for `J > ℓ(λ)`.
 - `EB`/`ED`: Konvalinka's array encoding taken as the definition.
 - `evacA`: defined via Schützenberger's characterization, not by jeu de taquin.
