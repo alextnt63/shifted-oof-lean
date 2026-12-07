@@ -657,19 +657,21 @@ def IsSSYT_fu (n : ℕ) (Y : OTab) : Prop :=
   (∀ i t, t + 1 < (Y.getD i []).length → (Y.getD i []).getD t 0 ≤ (Y.getD i []).getD (t + 1) 0) ∧
   (∀ i t, t < (Y.getD (i + 1) []).length → (Y.getD i []).getD t 0 < (Y.getD (i + 1) []).getD t 0)
 
-/-- **Cited** (Schützenberger; see Sagan, *The Symmetric Group*, Ch. 3, as used in Remark
+/-- Alias of `schutzenberger_evacA_involution_cited` (Phi.lean); `IsSSYT_fu` and `IsSSYT_ev` are
+  the same definition. **Cited** (Schützenberger; see Sagan, *The Symmetric Group*, Ch. 3, as used in Remark
   (rem:gap) of the note; Fulton, *Young Tableaux*, App. A.1). For a semistandard `Y` with entries
   in `[n]`: `P_RSK(w(Y)) = Y`, `P_RSK(w̄) = evac(P_RSK(w))`, evacuation is a shape-preserving
   involution. With `evacA n Y = P_RSK(w̄(Y))` this reads as follows. -/
 theorem schutzenberger_evacA_invol_cited (n : ℕ) (Y : OTab) (hY : IsSSYT_fu n Y) :
-    evacA n (evacA n Y) = Y ∧ shapeOf (evacA n Y) = shapeOf Y := by
-  sorry
+    evacA n (evacA n Y) = Y ∧ shapeOf (evacA n Y) = shapeOf Y :=
+  schutzenberger_evacA_involution_cited n Y hY
 
-/-- **Cited** (Schensted 1961; Sagan, *The Symmetric Group*, Thm 3.1.1 and §3.4): the insertion
+/-- Alias of `schensted_Prsk_semistandard_cited` (Phi.lean). **Cited** (Schensted 1961; Sagan,
+  *The Symmetric Group*, Thm 3.1.1 and §3.4): the insertion
   tableau of a word over `[n]` is semistandard with entries in `[n]`. -/
 theorem schensted_Prsk_ssyt_cited (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
-    IsSSYT_fu n (Prsk u) := by
-  sorry
+    IsSSYT_fu n (Prsk u) :=
+  schensted_Prsk_semistandard_cited n u hu
 
 /-- **Cited** (Schensted 1961; Knuth 1970): the recording tableau is standard of the shape of the
   insertion tableau. -/

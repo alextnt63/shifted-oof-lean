@@ -4016,12 +4016,84 @@ theorem haiman_Pmix_semistandard_cited (n : ℕ) (hn : 0 < n) (u : List ℕ)
     toFilling n hn l (Pmix u) ∈ SP.MSTPL n l := by
   sorry
 
-/-- **Cited: Haiman, loc. cit., Rem. 3.6 (with Prop. 3.2).** Mixed insertion can be reversed once
-  the recording tableau is known: `u ↦ (P_mix(u), Q_mix(u))` is injective. Checked by `#eval` on
-  the same words as `serrano_firstrow_hook_cited`. -/
-theorem haiman_mixed_injective_cited (u u' : List ℕ) (hP : Pmix u = Pmix u')
-    (hQ : Qmix u = Qmix u') : u = u' := by
+/-! Injectivity of `u ↦ (P_mix(u), Q_mix(u))` (formerly cited as `haiman_mixed_injective_cited`)
+  is proved below as `MixEv.mix_unique_ev` from the two finer citations. -/
+
+/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*,
+  J. Combin. Theory Ser. A 50 (1989), Prop. 3.2; L. Serrano, *The shifted plactic monoid*,
+  Math. Z. 266 (2010), Lemma 3.6. Mixed insertion commutes with standardization: the insertion
+  tableau of `st(u)` is the standardization of `P_mix(u)` (equal unprimed letters numbered in
+  reading order, equal primed letters in reverse reading order). The marks agree by the
+  definition of `Pmix`; this is the statement on labels. The right-hand side is
+  `stdRows (Pmix u)` (defined further down). -/
+theorem haiman_prop3_2_std_cited (u : List ℕ) :
+    absRows (mixedPQ (standardize u)).1 =
+      rowsOf (stdMarked (cellsOf (Pmix u))) (Pmix u).length := by
   sorry
+
+/-- **Cited** — Haiman, loc. cit., Remark 3.6 (see Def. 6.7 for shifted mixed insertion): mixed
+  insertion is reversible, so a permutation is determined by its pair `(P_mix, Q_mix)`. -/
+theorem haiman_rem3_6_injective_cited (L : ℕ) (w w' : List ℕ)
+    (hw : w.Perm (List.range' 1 L)) (hw' : w'.Perm (List.range' 1 L))
+    (h : mixedPQ w = mixedPQ w') : w = w' := by
+  sorry
+
+namespace MixEv
+
+theorem pair_ext_ev {α β : Type*} : ∀ (l l' : List (α × β)),
+    l.map (·.1) = l'.map (·.1) → l.map (·.2) = l'.map (·.2) → l = l'
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | a :: l, b :: l', h1, h2 => by
+    simp only [List.map_cons, List.cons.injEq] at h1 h2
+    rw [pair_ext_ev l l' h1.2 h2.2, Prod.ext h1.1 h2.1]
+
+theorem tab_ext_ev {α β : Type*} : ∀ (T T' : List (List (α × β))),
+    T.map (fun r => r.map (·.1)) = T'.map (fun r => r.map (·.1)) →
+    T.map (fun r => r.map (·.2)) = T'.map (fun r => r.map (·.2)) → T = T'
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | a :: l, b :: l', h1, h2 => by
+    simp only [List.map_cons, List.cons.injEq] at h1 h2
+    rw [tab_ext_ev l l' h1.2 h2.2, pair_ext_ev a b h1.1 h2.1]
+
+theorem marks_Pmix_ev (u : List ℕ) :
+    (Pmix u).map (fun r => r.map (·.2)) =
+      (mixedPQ (standardize u)).1.map (fun r => r.map (·.2)) := by
+  simp [Pmix, Function.comp_def]
+
+theorem ents_Pmix_eq_ev (u : List ℕ) :
+    ents_eb (Pmix u) = (ents_eb (mixedPQ (standardize u)).1).map
+      (fun e => u.getD ((standardize u).idxOf e) 0) := by
+  simp [ents_eb, Pmix, List.map_flatten, Function.comp_def]
+
+/-- Uniqueness in Prop. (complement): a word is determined by `(P_mix, Q_mix)`. -/
+theorem mix_unique_ev (u u' : List ℕ) (hP : Pmix u = Pmix u') (hQ : Qmix u = Qmix u') :
+    u = u' := by
+  have hlen : u.length = u'.length := by
+    rw [← (ents_Pmix_eb u).length_eq, ← (ents_Pmix_eb u').length_eq, hP]
+  have hP1 : (mixedPQ (standardize u)).1 = (mixedPQ (standardize u')).1 := by
+    apply tab_ext_ev
+    · have h1 := haiman_prop3_2_std_cited u
+      have h2 := haiman_prop3_2_std_cited u'
+      unfold absRows at h1 h2
+      rw [h1, h2, hP]
+    · rw [← marks_Pmix_ev u, ← marks_Pmix_ev u', hP]
+  have hs : standardize u = standardize u' :=
+    haiman_rem3_6_injective_cited u.length _ _ (standardize_perm_eb u)
+      (by rw [hlen]; exact standardize_perm_eb u') (Prod.ext hP1 hQ)
+  have h1 := ents_Pmix_eq_ev u
+  have h2 := ents_Pmix_eq_ev u'
+  rw [hP, h2, ← hs] at h1
+  have hall := List.map_inj_left.mp h1
+  rw [← map_idxOf_eb u, ← map_idxOf_eb u', ← hs]
+  apply List.map_congr_left
+  intro e he
+  exact (hall e ((ents_mixedPQ_eb u).mem_iff.mpr he)).symm
+
+end MixEv
 
 /-! ### Proof of `thm_EBSOOT_phi` from the cited facts and `lem_Q` -/
 
@@ -4317,7 +4389,7 @@ theorem thm_EBSOOT_phi (la μ : SP) (h : μ.Subset la) :
     have hB2 : IsBArray la μ F2 := by simpa [EB] using hF2
     have Q1 := Qmix_of_C1_eb μ _ (lem_inC1 la.len μ _ (arrayRows_tab_eb hB1))
     have Q2 := Qmix_of_C1_eb μ _ (lem_inC1 la.len μ _ (arrayRows_tab_eb hB2))
-    have hu := haiman_mixed_injective_cited _ _ hEq (Q1.trans Q2.symm)
+    have hu := MixEv.mix_unique_ev _ _ hEq (Q1.trans Q2.symm)
     funext c
     obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := c
     have l1 := letter_F_eb F1 i t hi ht
@@ -6195,25 +6267,6 @@ def IsStdShifted_ev (μ : List ℕ) (Q : OTab) : Prop :=
   (∀ i t, t < (Q.getD (i + 1) []).length →
     (Q.getD i []).getD (t + 1) 0 < (Q.getD (i + 1) []).getD t 0)
 
-/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*,
-  J. Combin. Theory Ser. A 50 (1989), Prop. 3.2; L. Serrano, *The shifted plactic monoid*,
-  Math. Z. 266 (2010), Lemma 3.6. Mixed insertion commutes with standardization: the insertion
-  tableau of `st(u)` is the standardization of `P_mix(u)` (equal unprimed letters numbered in
-  reading order, equal primed letters in reverse reading order). The marks agree by the
-  definition of `Pmix`; this is the statement on labels. The right-hand side is
-  `stdRows (Pmix u)` (defined further down). -/
-theorem haiman_prop3_2_std_cited (u : List ℕ) :
-    absRows (mixedPQ (standardize u)).1 =
-      rowsOf (stdMarked (cellsOf (Pmix u))) (Pmix u).length := by
-  sorry
-
-/-- **Cited** — Haiman, loc. cit., Remark 3.6 (see Def. 6.7 for shifted mixed insertion): mixed
-  insertion is reversible, so a permutation is determined by its pair `(P_mix, Q_mix)`. -/
-theorem haiman_rem3_6_injective_cited (L : ℕ) (w w' : List ℕ)
-    (hw : w.Perm (List.range' 1 L)) (hw' : w'.Perm (List.range' 1 L))
-    (h : mixedPQ w = mixedPQ w') : w = w' := by
-  sorry
-
 /-- **Cited** — Haiman, loc. cit.; Serrano, loc. cit. (as quoted in Remark (rem:gap) of the
   note): semistandard shifted mixed insertion is a bijection from words over `[n]` onto pairs
   `(P, Q)` with `P ∈ MST_P(μ, n)` and `Q` a standard shifted tableau of shape `μ`. This is the
@@ -6289,58 +6342,6 @@ theorem ss_std_ev (μ : SP) : IsStdShifted_ev μ.parts (superstandard μ.parts) 
     rw [getD_map_range_ev _ _ t (by omega), getD_map_range_ev _ _ (t + 1) (by omega)]
     omega
 
-theorem pair_ext_ev {α β : Type*} : ∀ (l l' : List (α × β)),
-    l.map (·.1) = l'.map (·.1) → l.map (·.2) = l'.map (·.2) → l = l'
-  | [], [], _, _ => rfl
-  | [], _ :: _, h, _ => by simp at h
-  | _ :: _, [], h, _ => by simp at h
-  | a :: l, b :: l', h1, h2 => by
-    simp only [List.map_cons, List.cons.injEq] at h1 h2
-    rw [pair_ext_ev l l' h1.2 h2.2, Prod.ext h1.1 h2.1]
-
-theorem tab_ext_ev {α β : Type*} : ∀ (T T' : List (List (α × β))),
-    T.map (fun r => r.map (·.1)) = T'.map (fun r => r.map (·.1)) →
-    T.map (fun r => r.map (·.2)) = T'.map (fun r => r.map (·.2)) → T = T'
-  | [], [], _, _ => rfl
-  | [], _ :: _, h, _ => by simp at h
-  | _ :: _, [], h, _ => by simp at h
-  | a :: l, b :: l', h1, h2 => by
-    simp only [List.map_cons, List.cons.injEq] at h1 h2
-    rw [tab_ext_ev l l' h1.2 h2.2, pair_ext_ev a b h1.1 h2.1]
-
-theorem marks_Pmix_ev (u : List ℕ) :
-    (Pmix u).map (fun r => r.map (·.2)) =
-      (mixedPQ (standardize u)).1.map (fun r => r.map (·.2)) := by
-  simp [Pmix, Function.comp_def]
-
-theorem ents_Pmix_eq_ev (u : List ℕ) :
-    ents_eb (Pmix u) = (ents_eb (mixedPQ (standardize u)).1).map
-      (fun e => u.getD ((standardize u).idxOf e) 0) := by
-  simp [ents_eb, Pmix, List.map_flatten, Function.comp_def]
-
-/-- Uniqueness in Prop. (complement): a word is determined by `(P_mix, Q_mix)`. -/
-theorem mix_unique_ev (u u' : List ℕ) (hP : Pmix u = Pmix u') (hQ : Qmix u = Qmix u') :
-    u = u' := by
-  have hlen : u.length = u'.length := by
-    rw [← (ents_Pmix_eb u).length_eq, ← (ents_Pmix_eb u').length_eq, hP]
-  have hP1 : (mixedPQ (standardize u)).1 = (mixedPQ (standardize u')).1 := by
-    apply tab_ext_ev
-    · have h1 := haiman_prop3_2_std_cited u
-      have h2 := haiman_prop3_2_std_cited u'
-      unfold absRows at h1 h2
-      rw [h1, h2, hP]
-    · rw [← marks_Pmix_ev u, ← marks_Pmix_ev u', hP]
-  have hs : standardize u = standardize u' :=
-    haiman_rem3_6_injective_cited u.length _ _ (standardize_perm_eb u)
-      (by rw [hlen]; exact standardize_perm_eb u') (Prod.ext hP1 hQ)
-  have h1 := ents_Pmix_eq_ev u
-  have h2 := ents_Pmix_eq_ev u'
-  rw [hP, h2, ← hs] at h1
-  have hall := List.map_inj_left.mp h1
-  rw [← map_idxOf_eb u, ← map_idxOf_eb u', ← hs]
-  apply List.map_congr_left
-  intro e he
-  exact (hall e ((ents_mixedPQ_eb u).mem_iff.mpr he)).symm
 
 variable {la μ : SP}
 
@@ -6629,7 +6630,7 @@ def ValidShifted (Y : OTab) : Prop :=
   used by `prop_typeA`. Each is `sorry` until formalized. -/
 
 /-- A semistandard Young tableau (left-justified rows) with entries in `[n]`.
-  (Same as `IsSSYT_fu` of the further-closed branch; deduplicate on merge.) -/
+  (`IsSSYT_fu` in Further.lean is the same definition.) -/
 def IsSSYT_ev (n : ℕ) (Y : OTab) : Prop :=
   (∀ row ∈ Y, row ≠ []) ∧ (∀ i, (Y.getD (i + 1) []).length ≤ (Y.getD i []).length) ∧
   (∀ row ∈ Y, ∀ x ∈ row, 1 ≤ x ∧ x ≤ n) ∧
@@ -6640,20 +6641,10 @@ def IsSSYT_ev (n : ℕ) (Y : OTab) : Prop :=
   Math. Scand. 12 (1963); see B. Sagan, *The Symmetric Group*, 2nd ed., Ch. 3 (Thm 3.2.3,
   Thm 3.9.4), as used in Remark (rem:gap) and Prop. (prop:typeA) of the note. For a semistandard
   `Y` with entries in `[n]`: `P_RSK(w(Y)) = Y`, `evac(P_RSK(w)) = P_RSK(w̄)`, and evacuation is
-  an involution. With `evacA n Y = P_RSK(w̄(Y))` this reads `evacA n (evacA n Y) = Y`.
-  (Same fact as `schutzenberger_evacA_invol_cited` of the further-closed branch.) -/
+  a shape-preserving involution. With `evacA n Y = P_RSK(w̄(Y))` this reads as follows.
+  (`schutzenberger_evacA_invol_cited` in Further.lean is an alias.) -/
 theorem schutzenberger_evacA_involution_cited (n : ℕ) (Y : OTab) (hY : IsSSYT_ev n Y) :
-    evacA n (evacA n Y) = Y := by
-  sorry
-
-/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50
-  (1989), Prop. 3.2 with Def. 6.7; L. Serrano, *The shifted plactic monoid*, Lemma 3.6: the mixed
-  insertion tableau of a word over `[n]` is a semistandard marked shifted tableau with unprimed
-  diagonal. (Same statement as `haiman_Pmix_semistandard_cited` of the phi-ebsoot branch;
-  deduplicate on merge.) -/
-theorem haiman_prop3_2_semistandard_cited (n : ℕ) (hn : 0 < n) (u : List ℕ)
-    (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) (l : List ℕ) (hl : shapeOf (Pmix u) = l) :
-    toFilling n hn l (Pmix u) ∈ SP.MSTPL n l := by
+    evacA n (evacA n Y) = Y ∧ shapeOf (evacA n Y) = shapeOf Y := by
   sorry
 
 /-- **Cited** — C. Schensted, *Longest increasing and decreasing subsequences*, Canad. J. Math. 13
@@ -6669,8 +6660,8 @@ theorem schensted_Prsk_standardize_cited (u : List ℕ) :
 
 /-- **Cited** — C. Schensted, *Longest increasing and decreasing subsequences*, Canad. J. Math. 13
   (1961); see Sagan, *The Symmetric Group*, Thm 3.1.1 and §3.4 ff.: the insertion tableau of a
-  word over `[n]` is semistandard with entries in `[n]`. (Same statement as
-  `schensted_Prsk_ssyt_cited` of the further-closed branch; deduplicate on merge.) -/
+  word over `[n]` is semistandard with entries in `[n]`. (`schensted_Prsk_ssyt_cited` in
+  Further.lean is an alias.) -/
 theorem schensted_Prsk_semistandard_cited (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
     IsSSYT_ev n (Prsk u) := by
   sorry
@@ -7139,7 +7130,7 @@ theorem unprimedTab_Phi_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n 
         have : X.length = μ.parts.length := by rw [← hX.1]; simp [shapeOf]
         omega)) _ (getD_mem _ 0 0 (by omega))
       omega
-    have hM := haiman_prop3_2_semistandard_cited n hn _ hu μ.parts hsh
+    have hM := haiman_Pmix_semistandard_cited n hn _ hu μ.parts hsh
     have hM' : IsMSTP (toFilling n hn μ.parts (PhiRows n X)) := by
       have := hM
       simp only [SP.MSTPL, MSTP, mem_filter, mem_univ, true_and] at this
@@ -7709,7 +7700,8 @@ theorem prop_typeA (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts
   · rw [← rows X hU]
     exact TypeAEv.valid_of_unprimedTab_ev n μ _ (TypeAEv.unprimedTab_Phi_ev n μ X hX hU)
   · have hX' := TypeAEv.unprimedTab_Phi_ev n μ X hX hU
-    have hinv := schutzenberger_evacA_involution_cited n X (TypeAEv.ssyt_of_unprimedTab_ev n μ X hX)
+    have hinv := (schutzenberger_evacA_involution_cited n X
+      (TypeAEv.ssyt_of_unprimedTab_ev n μ X hX)).1
     have hev : evacA n (absRows (PhiRows n X)) = X := by rw [rows X hU, hinv]
     have hU' : Unprimed (PhiRows n (absRows (PhiRows n X))) :=
       TypeAEv.violation_step_ev n μ _ hX' (by
@@ -8622,26 +8614,6 @@ theorem lem_evacinv (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (h
       congr 1; omega
     · rw [EvInvEv.wt_out_ev n μ _ hT2 k hk, EvInvEv.wt_out_ev n μ T hT k hk]
 
-/-! ### CITED BLOCK (hook subwords; phi-evac session) -/
-
-/-- A hook word: strictly decreasing, then weakly increasing (`a` is the 0-based position of the
-  last letter of the decreasing part). (Same as `IsHookWord_eb` of the phi-ebsoot branch;
-  deduplicate on merge.) -/
-def IsHookWord_ev (v : List ℕ) : Prop :=
-  ∃ a, (∀ i, i + 1 ≤ a → i + 1 < v.length → v.getD (i + 1) 0 < v.getD i 0) ∧
-    (∀ i, a ≤ i → i + 1 < v.length → v.getD i 0 ≤ v.getD (i + 1) 0)
-
-/-- **Cited** — L. Serrano, *The shifted plactic monoid*, Math. Z. 266 (2010), Thm. 2.25 (with
-  Haiman, loc. cit., Thm. 6.10): the first row of the mixed insertion tableau `P_mix(u)` has the
-  length of a longest hook subword of `u`. (Same statement as `serrano_firstrow_hook_cited` of
-  the phi-ebsoot branch, where it was checked by `#eval`; deduplicate on merge.) -/
-theorem serrano_thm2_25_firstrow_cited (u : List ℕ) :
-    (∃ v, v.Sublist u ∧ IsHookWord_ev v ∧ v.length = ((Pmix u).getD 0 []).length) ∧
-    ∀ v, v.Sublist u → IsHookWord_ev v → v.length ≤ ((Pmix u).getD 0 []).length := by
-  sorry
-
-/-! ### End of CITED BLOCK (hook subwords) -/
-
 namespace HookEv
 
 open CanonEv
@@ -8937,7 +8909,7 @@ theorem vinv_eq_ev (n k : ℕ) (S : OTab) :
 theorem bound_step_ev (la μ : SP) (h : μ.Subset la)
     (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (hF : F ∈ EB la μ)
     (k : ℕ) (hk : 1 ≤ k ∧ k ≤ la.len) (v : List ℕ)
-    (hv : v.Sublist (vinv_ev la.len k (arrayRows F))) (hh : IsHookWord_ev v) :
+    (hv : v.Sublist (vinv_ev la.len k (arrayRows F))) (hh : IsHookWord_eb v) :
     v.length ≤ la.part (la.len - k) := by
   have hB : IsBArray la μ F := by simpa [EB] using hF
   have hcs := coordInj_ev F la.len k
@@ -9044,7 +9016,7 @@ theorem lem_hook (la μ : SP) (h : μ.Subset la)
       fun e => decide (e.1 ≤ k)).length ≤ la.part (la.len - k) := by
   have hB : IsBArray la μ F := by simpa [EB] using hF
   rw [HookEv.rect_step_ev la.len k μ _ (MixEv.arr_unprimedTab_ev F hB) hk]
-  obtain ⟨v, hv1, hv2, hv3⟩ := (serrano_thm2_25_firstrow_cited (HookEv.vinv_ev la.len k (arrayRows F))).1
+  obtain ⟨v, hv1, hv2, hv3⟩ := (serrano_firstrow_hook_cited (HookEv.vinv_ev la.len k (arrayRows F))).1
   rw [← hv3]
   exact HookEv.bound_step_ev la μ h F hF k hk v hv1 hv2
 
