@@ -27,20 +27,6 @@ def Mult (e v d : ℤ) : ℤ :=
   if e < 0 ∨ v < 0 ∨ d < 0 then 0 else
     ((e + v + d).toNat.factorial / (e.toNat.factorial * v.toNat.factorial * d.toNat.factorial) : ℕ)
 
-/-- **Proposition 18 (a).** `2 R_a(δ_m) = S(0,0 → m,a)` and its two closed forms. -/
-theorem prop_schroder_a (m a : ℕ) (ha : 1 ≤ a) (ham : a ≤ m) :
-    2 * SP.R (SP.staircase m) a = schr m a 0 0 ∧
-      (2 * SP.R (SP.staircase m) a : ℚ) = (m - a + 1 : ℚ) * ∑ d ∈ range (a + 1),
-        ((m + a - d).factorial : ℚ) / ((d.factorial : ℚ) * (m + 1 - d).factorial * (a - d).factorial) ∧
-      (2 * SP.R (SP.staircase m) a : ℚ) = (m - a + 1 : ℚ) / (m + 1) * ∑ j ∈ range (a + 1),
-        ((m + 1).choose (a - j) : ℚ) * (m + j).choose j := by
-  sorry
-
-/-- **Proposition 18 (b).** Truncated staircases. -/
-theorem prop_schroder_b (m a s : ℕ) (ha : 1 ≤ a) (ham : a ≤ m) (hs : 1 ≤ s) (hsm : s ≤ m) :
-    (2 * SP.R (SP.truncStaircase m s) a : ℤ) = schr m a (m - s) 0 - schr m a (m - s) 1 := by
-  sorry
-
 /-! ### Multinomial Pascal rule -/
 
 theorem Mult_nat (e v d : ℕ) :
@@ -312,6 +298,294 @@ theorem content_lt_part0 (μ : SP) (u : Cell μ.parts.length (fun i => μ.parts.
   have : t < μ.parts.get ⟨i, hi⟩ := ht
   simp only [content, SP.part]
   omega
+
+/-! ### Proposition 18 (a), (b): the one-row count as a Schröder path count
+
+`2 R_a(λ)` is the weighted count `Gw` of flagged sequences (Corollary 15). For a truncated
+staircase its peeling recursion `Gw_succ` is the first-step recursion of `schr` after the path
+reversal `(x, y) ↦ (C - y, C - x)`, which is read off the reflection formula (c). -/
+
+theorem schr_col_fu (N k q : ℕ) (hkN : k ≤ N) (hq : q ≤ N) : ∀ j, k + 1 - q = j →
+    schr N k N q = if q ≤ k then 1 else 0 := by
+  intro j
+  induction j generalizing q with
+  | zero =>
+    intro hj
+    rw [schr, dif_pos (by omega)]; simp; omega
+  | succ j ih =>
+    intro hj
+    rw [schr, dif_neg (by omega)]
+    by_cases h2 : N = N ∧ q = k
+    · rw [dif_pos h2]; simp [h2.2]
+    rw [dif_neg h2]
+    have e1 : schr N k (N + 1) q = 0 := by rw [schr, dif_pos (by omega)]
+    have e2 : schr N k (N + 1) (q + 1) = 0 := by rw [schr, dif_pos (by omega)]
+    rw [e1, e2]
+    by_cases hqN : q + 1 ≤ N
+    · rw [ih (q + 1) hqN (by omega)]
+      simp [show q + 1 ≤ k by omega, show q ≤ k by omega]
+    · rw [schr, dif_pos (by omega)]
+      simp; omega
+
+theorem schr_row_fu (N k p : ℕ) : ∀ j, N + 1 - p = j →
+    schr N k p k = if k ≤ p ∧ p ≤ N then 1 else 0 := by
+  intro j
+  induction j generalizing p with
+  | zero =>
+    intro hj
+    rw [schr, dif_pos (by omega)]; simp; omega
+  | succ j ih =>
+    intro hj
+    rw [schr]
+    by_cases h1 : k > p ∨ p > N ∨ k > k
+    · rw [dif_pos h1]; simp; omega
+    rw [dif_neg h1]
+    by_cases h2 : p = N ∧ k = k
+    · rw [dif_pos h2]; simp; omega
+    rw [dif_neg h2]
+    have e1 : schr N k p (k + 1) = 0 := by rw [schr, dif_pos (by omega)]
+    have e2 : schr N k (p + 1) (k + 1) = 0 := by rw [schr, dif_pos (by omega)]
+    rw [e1, e2, ih (p + 1) (by omega), if_pos ⟨by omega, by omega⟩, if_pos ⟨by omega, by omega⟩]
+
+theorem schr_above_fu (n k : ℕ) (hnk : n < k) : ∀ N, ∀ p q : ℕ, (n + 1 - p) + (k + 1 - q) = N →
+    schr n k p q = 0 := by
+  intro N
+  induction N using Nat.strong_induction_on with
+  | _ N ih =>
+  intro p q hN
+  rw [schr]
+  by_cases h₁ : q > p ∨ p > n ∨ q > k
+  · rw [dif_pos h₁]
+  rw [dif_neg h₁, dif_neg (by omega)]
+  rw [ih _ (by omega) (p + 1) q rfl, ih _ (by omega) p (q + 1) rfl, ih _ (by omega) (p + 1) (q + 1) rfl]
+
+theorem sum_range_trunc_fu (f : ℕ → ℤ) (K N : ℕ) (hKN : K ≤ N) (hf : ∀ d, K ≤ d → f d = 0) :
+    ∑ d ∈ range N, f d = ∑ d ∈ range K, f d := by
+  symm
+  apply Finset.sum_subset (range_subset_range.2 hKN)
+  intro d _ hd
+  exact hf d (by simpa using hd)
+
+theorem Mult_swap_fu (a b c : ℤ) : Mult a b c = Mult b a c := by
+  unfold Mult
+  rw [show b + a + c = a + b + c by ring]
+  congr 1
+  · simp only [or_comm, or_left_comm]
+  · rw [Nat.mul_comm b.toNat.factorial]
+
+/-- Path reversal `(x,y) ↦ (C-y, C-x)`. -/
+theorem schr_symm_fu (p q n k C : ℕ) (hqp : q ≤ p) (hpn : p ≤ n) (hqk : q ≤ k) (hkn : k ≤ n)
+    (hC : n ≤ C) : schr n k p q = schr (C - q) (C - p) (C - k) (C - n) := by
+  have h1 := prop_schroder_c p q n k hqp hpn hqk hkn
+  have h2 := prop_schroder_c (C - k) (C - n) (C - q) (C - p) (by omega) (by omega) (by omega)
+    (by omega)
+  rw [Nat.cast_sub (show q ≤ C by omega), Nat.cast_sub (show k ≤ C by omega), Nat.cast_sub hC,
+    Nat.cast_sub (show p ≤ C by omega)] at h2
+  have : (schr n k p q : ℤ) = schr (C - q) (C - p) (C - k) (C - n) := by
+    rw [h1, h2, sum_range_trunc_fu _ (k - q + 1) (n + k + 2) (by omega),
+      sum_range_trunc_fu _ (k - q + 1) (C - q + (C - p) + 2) (by omega)]
+    · apply sum_congr rfl
+      intro d _
+      rw [Mult_swap_fu ((n : ℤ) - p - d)]
+      ring_nf
+    · intro d hd
+      rw [Mult_neg (by omega), Mult_neg (by omega)]; simp
+    · intro d hd
+      rw [Mult_neg (by omega), Mult_neg (by omega)]; simp
+  exact_mod_cast this
+
+theorem truncStair_len_fu (m s : ℕ) (hs : s ≤ m) : (SP.truncStaircase m s).len = s := by
+  simp [SP.truncStaircase, SP.trunc, SP.len, SP.staircase]; omega
+
+theorem truncStair_part_fu (m s k : ℕ) (hk : k < s) (hs : s ≤ m) :
+    (SP.truncStaircase m s).part k = m - k := by
+  have := staircase_part m k (by omega)
+  simp only [SP.truncStaircase, SP.trunc, SP.part] at this ⊢
+  rw [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hk, ← List.getD_eq_getElem?_getD]
+  exact this
+
+theorem truncStair_f_fu (m s t : ℕ) (hs : s ≤ m) :
+    (SP.truncStaircase m s).f t = min s (m - t) := by
+  unfold SP.f
+  rw [truncStair_len_fu m s hs]
+  have : (range s).filter (fun k => t < (SP.truncStaircase m s).part k) = range (min s (m - t)) := by
+    ext k
+    simp only [mem_filter, mem_range]
+    constructor
+    · rintro ⟨h1, h2⟩; rw [truncStair_part_fu m s k h1 hs] at h2; omega
+    · intro h; refine ⟨by omega, ?_⟩; rw [truncStair_part_fu m s k (by omega) hs]; omega
+  rw [this, card_range]
+
+theorem Gw_trunc_fu (m s B : ℕ) (F : ℕ → ℕ) (hs : s ≤ m)
+    (hF : ∀ t, t ≤ m → F t = min s (m - t)) (hB : s < B) :
+    ∀ n, n ≤ m + 1 → ∀ c, c ≤ s + 1 →
+      OneRow.Gw B F n c = (schr (m + 1) (s + 1) (m + 1 - n) c : ℤ) - schr m (s + 1) (m + 1 - n) c := by
+  intro n
+  induction n with
+  | zero =>
+    intro _ c hc
+    rw [OneRow.Gw_zero, Nat.sub_zero, schr_col_fu (m + 1) (s + 1) c (by omega) (by omega) _ rfl,
+      if_pos hc]
+    rw [schr, dif_pos (by omega)]
+    simp
+  | succ n ih =>
+    intro hn
+    have hFn : F n < B := by rw [hF n (by omega)]; omega
+    suffices H : ∀ j c, s + 1 - c = j → c ≤ s + 1 → OneRow.Gw B F (n + 1) c =
+        (schr (m + 1) (s + 1) (m + 1 - (n + 1)) c : ℤ) - schr m (s + 1) (m + 1 - (n + 1)) c by
+      intro c hc; exact H _ c rfl hc
+    intro j
+    induction j with
+    | zero =>
+      intro c hj hc
+      have : c = s + 1 := by omega
+      subst this
+      rw [OneRow.Gw_empty B F n (s + 1) (by rw [hF n (by omega)]; omega)]
+      rw [schr_row_fu (m + 1) (s + 1) _ _ rfl, schr_row_fu m (s + 1) _ _ rfl]
+      by_cases h : s + 1 ≤ m + 1 - (n + 1)
+      · rw [if_pos ⟨h, by omega⟩, if_pos ⟨h, by omega⟩]; simp
+      · rw [if_neg (by omega), if_neg (by omega)]; simp
+    | succ j ihj =>
+      intro c hj hc
+      by_cases hcp : c ≤ m - n
+      · rw [OneRow.Gw_succ B F n c hFn, ihj (c + 1) (by omega) (by omega),
+          if_pos (by rw [hF n (by omega)]; omega), ih (by omega) c hc, ih (by omega) (c + 1) (by omega)]
+        have e : m + 1 - n = m + 1 - (n + 1) + 1 := by omega
+        rw [e]
+        have e1 : schr (m + 1) (s + 1) (m + 1 - (n + 1)) c =
+            schr (m + 1) (s + 1) (m + 1 - (n + 1) + 1) c + schr (m + 1) (s + 1) (m + 1 - (n + 1)) (c + 1) +
+              schr (m + 1) (s + 1) (m + 1 - (n + 1) + 1) (c + 1) := by
+          rw [schr, dif_neg (by omega), dif_neg (by omega)]
+        have e2 : schr m (s + 1) (m + 1 - (n + 1)) c =
+            schr m (s + 1) (m + 1 - (n + 1) + 1) c + schr m (s + 1) (m + 1 - (n + 1)) (c + 1) +
+              schr m (s + 1) (m + 1 - (n + 1) + 1) (c + 1) := by
+          rw [schr, dif_neg (by omega), dif_neg (by omega)]
+        rw [e1, e2]
+        push_cast; ring
+      · rw [OneRow.Gw_empty B F n c (by rw [hF n (by omega)]; omega)]
+        rw [schr, dif_pos (by omega), schr, dif_pos (by omega)]
+        simp
+
+theorem twoR_eq_Gw_fu (la : SP) (a : ℕ) (ha : 1 ≤ a) :
+    2 * (SP.R la a : ℤ) = OneRow.Gw (∑ t : Fin a, la.conj (t + 1) + 1)
+      (fun t => if h : t < a then la.conj (t + 1) else 0) a 1 := by
+  rw [cor_onerow la a ha, ← thm_onerow a (fun i => la.conj (i + 1)) (fun i j hij => by
+    simp only [SP.conj, Nat.add_sub_cancel]; exact SP.f_anti la hij), OneRow.Wflag_eq_Gw]
+
+/-- **Proposition 18 (b).** Truncated staircases. -/
+theorem prop_schroder_b (m a s : ℕ) (ha : 1 ≤ a) (ham : a ≤ m) (hs : 1 ≤ s) (hsm : s ≤ m) :
+    (2 * SP.R (SP.truncStaircase m s) a : ℤ) = schr m a (m - s) 0 - schr m a (m - s) 1 := by
+  rw [twoR_eq_Gw_fu _ a ha]
+  set B := ∑ t : Fin a, (SP.truncStaircase m s).conj (t + 1) + 1
+  have hB : s < B := by
+    have h1 : (SP.truncStaircase m s).conj (0 + 1) ≤ ∑ t : Fin a, (SP.truncStaircase m s).conj (t + 1) :=
+      Finset.single_le_sum (f := fun t : Fin a => (SP.truncStaircase m s).conj (t.val + 1))
+        (fun _ _ => Nat.zero_le _) (mem_univ ⟨0, by omega⟩)
+    have h0 : (SP.truncStaircase m s).conj (0 + 1) = s := by
+      simp [SP.conj, truncStair_f_fu m s 0 hsm]; omega
+    omega
+  rw [OneRow.Gw_congr B _ (fun t => min s (m - t)) a 1 (fun t ht => by
+      simp only [dif_pos ht, SP.conj, Nat.add_sub_cancel, truncStair_f_fu m s t hsm]),
+    Gw_trunc_fu m s B _ hsm (fun t _ => rfl) hB a (by omega) 1 (by omega)]
+  have k1 := schr_symm_fu (m - s) 0 m a (m + 1) (by omega) (by omega) (by omega) ham (by omega)
+  rw [show m + 1 - 0 = m + 1 by omega, show m + 1 - (m - s) = s + 1 by omega,
+    show m + 1 - m = 1 by omega] at k1
+  rw [k1]
+  congr 1
+  rcases Nat.lt_or_ge s m with hlt | hge
+  · have k2 := schr_symm_fu (m - s) 1 m a (m + 1) (by omega) (by omega) (by omega) ham (by omega)
+    rw [show m + 1 - 1 = m by omega, show m + 1 - (m - s) = s + 1 by omega,
+      show m + 1 - m = 1 by omega] at k2
+    rw [k2]
+  · have : s = m := by omega
+    subst this
+    rw [schr_above_fu s (s + 1) (by omega) _ _ _ rfl, Nat.sub_self, schr, dif_pos (by omega)]
+
+
+theorem schr_term_fu (m a d : ℕ) (hda : d ≤ a) (ham : a ≤ m) :
+    ((Mult ((m : ℤ) - d) ((a : ℤ) - d) d - Mult ((m : ℤ) + 1 - d) ((a : ℤ) - 1 - d) d : ℤ) : ℚ) =
+      ((m : ℚ) - a + 1) * ((m + a - d).factorial : ℚ) /
+        ((d.factorial : ℚ) * (m + 1 - d).factorial * (a - d).factorial) := by
+  obtain ⟨x, rfl⟩ : ∃ x, m = d + x := ⟨m - d, by omega⟩
+  obtain ⟨y, rfl⟩ : ∃ y, a = d + y := ⟨a - d, by omega⟩
+  rw [show d + x + (d + y) - d = x + y + d by omega, show d + x + 1 - d = x + 1 by omega,
+    show d + y - d = y by omega]
+  rw [show ((d + x : ℕ) : ℤ) - d = ((x : ℕ) : ℤ) by push_cast; ring,
+    show ((d + y : ℕ) : ℤ) - d = ((y : ℕ) : ℤ) by push_cast; ring,
+    show ((d + x : ℕ) : ℤ) + 1 - d = ((x + 1 : ℕ) : ℤ) by push_cast; ring]
+  have hx : ((d + x : ℕ) : ℚ) - ((d + y : ℕ) : ℚ) + 1 = (x : ℚ) + 1 - y := by push_cast; ring
+  rw [hx]
+  rcases y with _ | y
+  · rw [Mult_neg (e := ((x + 1 : ℕ) : ℤ)) (v := ((d + 0 : ℕ) : ℤ) - 1 - d) (d := (d : ℤ))
+      (by push_cast; omega)]
+    rw [sub_zero, Mult_nat, Nat.factorial_succ x]
+    push_cast
+    field_simp <;> ring
+  · rw [show ((d + (y + 1) : ℕ) : ℤ) - 1 - d = ((y : ℕ) : ℤ) by push_cast; ring]
+    rw [Int.cast_sub, Mult_nat, Mult_nat,
+      show x + (y + 1) + d = x + 1 + y + d by ring, Nat.factorial_succ x, Nat.factorial_succ y]
+    push_cast
+    field_simp <;> ring
+
+theorem schr_closed1_fu (m a : ℕ) (ham : a ≤ m) :
+    (schr m a 0 0 : ℚ) = (m - a + 1 : ℚ) * ∑ d ∈ range (a + 1),
+      ((m + a - d).factorial : ℚ) / ((d.factorial : ℚ) * (m + 1 - d).factorial * (a - d).factorial) := by
+  have h := prop_schroder_c 0 0 m a le_rfl (Nat.zero_le _) (Nat.zero_le _) ham
+  rw [sum_range_trunc_fu _ (a + 1) _ (by omega)] at h
+  · have h' : (schr m a 0 0 : ℚ) = ((schr m a 0 0 : ℤ) : ℚ) := by norm_cast
+    rw [h', h, Int.cast_sum, mul_sum]
+    apply sum_congr rfl
+    intro d hd
+    have hd' : d ≤ a := by simp at hd; omega
+    simp only [Nat.cast_zero, sub_zero]
+    rw [← mul_div_assoc, ← schr_term_fu m a d hd' ham]
+  · intro d hd
+    rw [Mult_neg (by push_cast; omega), Mult_neg (by push_cast; omega)]; simp
+
+theorem schr_closed2_fu (m a : ℕ) (ham : a ≤ m) :
+    (m - a + 1 : ℚ) * ∑ d ∈ range (a + 1),
+      ((m + a - d).factorial : ℚ) / ((d.factorial : ℚ) * (m + 1 - d).factorial * (a - d).factorial) =
+    (m - a + 1 : ℚ) / (m + 1) * ∑ j ∈ range (a + 1), ((m + 1).choose (a - j) : ℚ) * (m + j).choose j := by
+  have hr := Finset.sum_range_reflect
+    (fun d => ((m + 1).choose d : ℚ) * (m + a - d).choose (a - d)) (a + 1)
+  have hs : ∑ j ∈ range (a + 1), ((m + 1).choose (a - j) : ℚ) * (m + j).choose j =
+      ∑ j ∈ range (a + 1), ((m + 1).choose (a + 1 - 1 - j) : ℚ) *
+        (m + a - (a + 1 - 1 - j)).choose (a - (a + 1 - 1 - j)) := by
+    apply sum_congr rfl
+    intro j hj
+    have : j ≤ a := by simp at hj; omega
+    rw [show a + 1 - 1 - j = a - j by omega, show m + a - (a - j) = m + j by omega,
+      show a - (a - j) = j by omega]
+  rw [hs, hr, mul_sum, mul_sum]
+  apply sum_congr rfl
+  intro d hd
+  have hda : d ≤ a := by simp at hd; omega
+  rw [Nat.cast_choose ℚ (show d ≤ m + 1 by omega), Nat.cast_choose ℚ (show a - d ≤ m + a - d by omega),
+    show m + a - d - (a - d) = m by omega, Nat.factorial_succ m]
+  have hm : (m : ℚ) + 1 ≠ 0 := by positivity
+  push_cast
+  field_simp
+
+theorem staircase_trunc_self_fu (m : ℕ) : SP.truncStaircase m m = SP.staircase m := by
+  apply SP.ext
+  simp [SP.truncStaircase, SP.trunc, SP.staircase]
+
+/-- **Proposition 18 (a).** `2 R_a(δ_m) = S(0,0 → m,a)` and its two closed forms. -/
+theorem prop_schroder_a (m a : ℕ) (ha : 1 ≤ a) (ham : a ≤ m) :
+    2 * SP.R (SP.staircase m) a = schr m a 0 0 ∧
+      (2 * SP.R (SP.staircase m) a : ℚ) = (m - a + 1 : ℚ) * ∑ d ∈ range (a + 1),
+        ((m + a - d).factorial : ℚ) / ((d.factorial : ℚ) * (m + 1 - d).factorial * (a - d).factorial) ∧
+      (2 * SP.R (SP.staircase m) a : ℚ) = (m - a + 1 : ℚ) / (m + 1) * ∑ j ∈ range (a + 1),
+        ((m + 1).choose (a - j) : ℚ) * (m + j).choose j := by
+  have hb := prop_schroder_b m a m ha ham (by omega) le_rfl
+  have e : schr m a 0 1 = 0 := by rw [schr, dif_pos (by omega)]
+  rw [staircase_trunc_self_fu, Nat.sub_self, e] at hb
+  have h1 : 2 * SP.R (SP.staircase m) a = schr m a 0 0 := by simp at hb; omega
+  have h2 : (2 * SP.R (SP.staircase m) a : ℚ) = schr m a 0 0 := by exact_mod_cast h1
+  refine ⟨h1, ?_, ?_⟩
+  · rw [h2, schr_closed1_fu m a ham]
+  · rw [h2, schr_closed1_fu m a ham, schr_closed2_fu m a ham]
+
 
 /-! ### The large-letter set and the two relabellings -/
 
@@ -1036,33 +1310,279 @@ theorem prop_vanish (μ : SP) (hμ : 0 < μ.len) (P : ℚ[X])
 
 /-! ## Explicit staircase polynomials (proved in the note by interpolation + Theorem 19) -/
 
+/-! ### Explicit staircase polynomials: exact values and interpolation -/
+
+/-- `2 R_a(δ_m^{(s)})` by the reflection formula (computable). -/
+def R2_fu (m a s : ℕ) : ℤ :=
+  (∑ d ∈ range (m + a + 2), (Mult ((m : ℤ) - (m - s : ℕ) - d) ((a : ℤ) - 0 - d) d -
+      Mult ((m : ℤ) - 0 + 1 - d) ((a : ℤ) - (m - s : ℕ) - 1 - d) d)) -
+  if s < m then ∑ d ∈ range (m + a + 2), (Mult ((m : ℤ) - (m - s : ℕ) - d) ((a : ℤ) - 1 - d) d -
+      Mult ((m : ℤ) - 1 + 1 - d) ((a : ℤ) - (m - s : ℕ) - 1 - d) d) else 0
+
+def W_fu (m a s : ℕ) : ℤ := if s = 0 then 0 else R2_fu m a s
+
+def TV_fu (m a b : ℕ) : ℤ :=
+  ∑ s ∈ range m, (W_fu m a (s + 1) * W_fu m b s - W_fu m a s * W_fu m b (s + 1))
+
+theorem R2_fu_eq (m a s : ℕ) (ha : 1 ≤ a) (ham : a ≤ m) (hs : 1 ≤ s) (hsm : s ≤ m) :
+    2 * (SP.R (SP.truncStaircase m s) a : ℤ) = R2_fu m a s := by
+  rw [prop_schroder_b m a s ha ham hs hsm, prop_schroder_c (m - s) 0 m a (by omega) (by omega)
+    (by omega) ham, R2_fu]
+  congr 1
+  rcases Nat.lt_or_ge s m with h | h
+  · rw [if_pos h, prop_schroder_c (m - s) 1 m a (by omega) (by omega) (by omega) ham]; simp
+  · rw [if_neg (by omega), show m - s = 0 by omega, schr, dif_pos (by omega)]; simp
+
+theorem R_trunc_zero_fu (la : SP) (a : ℕ) : SP.R (la.trunc 0) a = if a = 0 then 1 else 0 := by
+  classical
+  unfold SP.R
+  split_ifs with h
+  · rfl
+  · apply Finset.card_eq_zero.2
+    apply Finset.eq_empty_of_forall_notMem
+    intro T _
+    have hl : 0 < [a].length := by simp
+    have h0 : 0 < [a].get ⟨0, hl⟩ := by simp; omega
+    have := (T ⟨⟨0, hl⟩, ⟨0, h0⟩⟩).1.isLt
+    simp [SP.trunc, SP.len] at this
+
+theorem W_fu_eq (m a s : ℕ) (ha : 1 ≤ a) (ham : a ≤ m) (hsm : s ≤ m) :
+    W_fu m a s = 2 * (SP.R ((SP.staircase m).trunc s) a : ℤ) := by
+  unfold W_fu
+  split_ifs with h
+  · subst h; rw [R_trunc_zero_fu, if_neg (by omega)]; simp
+  · rw [← R2_fu_eq m a s ha ham (by omega) hsm]; rfl
+
+theorem T_val_fu (m a b : ℕ) (hab : b < a) (hb : 1 ≤ b) (ham : a ≤ m) :
+    4 * (SP.T (SP.staircase m) a b : ℤ) = TV_fu m a b := by
+  rw [cor_tworow _ a b hab hb, staircase_len, OneRow.sum_Icc_one, mul_sum, TV_fu]
+  apply sum_congr rfl
+  intro s hs
+  have hs' : s < m := by simpa using hs
+  rw [W_fu_eq m a (s + 1) (by omega) ham (by omega), W_fu_eq m b s hb (by omega) (by omega),
+    W_fu_eq m a s (by omega) ham (by omega), W_fu_eq m b (s + 1) hb (by omega) (by omega),
+    Nat.add_sub_cancel]
+  ring
+
+theorem interp_fu (μ : SP) (hμ : 0 < μ.len) (a D : ℕ) (ha : μ.part 0 = a) (hD : μ.size = D)
+    (P : Polynomial ℚ) (hP : P.natDegree ≤ D)
+    (hv : ∀ i ≤ D, P.eval ((a + i : ℕ) : ℚ) = SP.sootCard (SP.staircase (a + i)) μ) :
+    ∀ m, a ≤ m → P.eval (m : ℚ) = SP.sootCard (SP.staircase m) μ := by
+  obtain ⟨Q, hQd, -, -, hQ⟩ := thm_stpoly μ hμ
+  rw [ha, hD] at *
+  have hPQ : P = Q := by
+    apply Polynomial.eq_of_degree_sub_lt_of_eval_finset_eq
+      ((range (D + 1)).image fun i => ((a + i : ℕ) : ℚ))
+    · rw [card_image_of_injective _ (fun i j h => by simpa using h), card_range]
+      refine lt_of_le_of_lt (Polynomial.degree_sub_le P Q) ?_
+      refine max_lt ?_ ?_
+      · exact lt_of_le_of_lt (Polynomial.degree_le_of_natDegree_le hP) (by exact_mod_cast Nat.lt_succ_self D)
+      · exact lt_of_le_of_lt (Polynomial.degree_le_of_natDegree_le hQd.le)
+          (by exact_mod_cast Nat.lt_succ_self D)
+    · intro x hx
+      obtain ⟨i, hi, rfl⟩ := mem_image.1 hx
+      rw [hv i (by simpa [Nat.lt_succ_iff] using hi), hQ _ (by omega)]
+  intro m hm
+  rw [hPQ, hQ m hm]
+
+def sp2_fu (a b : ℕ) (h : b < a) (hb : 0 < b) : SP :=
+  ⟨[a, b], by simpa using h, by intro p hp; simp at hp; omega⟩
+
+theorem soot_sp2_fu (m a b : ℕ) (h : b < a) (hb : 0 < b) (ham : a ≤ m) :
+    (SP.sootCard (SP.staircase m) (sp2_fu a b h hb) : ℚ) = (TV_fu m a b : ℚ) / 4 := by
+  have := T_val_fu m a b h hb ham
+  have e : SP.sootCard (SP.staircase m) (sp2_fu a b h hb) = SP.T (SP.staircase m) a b := by
+    simp [SP.sootCard, SP.T, sp2_fu, show b ≠ 0 by omega]
+  rw [e, ← this]; push_cast; ring
+
 theorem T21_staircase (m : ℕ) (hm : 2 ≤ m) :
-    (SP.T (SP.staircase m) 2 1 : ℚ) = (m - 1) * (m ^ 2 + m - 3) / 3 := by sorry
+    (SP.T (SP.staircase m) 2 1 : ℚ) = (m - 1) * (m ^ 2 + m - 3) / 3 := by
+  set P : Polynomial ℚ := Polynomial.C (1 / 3 : ℚ) * ((Polynomial.X - 1) * (Polynomial.X ^ 2 + Polynomial.X - 3))
+  have hP : P.natDegree ≤ 3 := by simp only [P]; compute_degree
+  have key := interp_fu (sp2_fu 2 1 (by norm_num) (by norm_num)) (by decide) 2 3 rfl rfl P hP
+    (fun i hi => by
+      rw [soot_sp2_fu _ 2 1 _ _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (2 + 0) 2 1 = 4 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (2 + 1) 2 1 = 24 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (2 + 2) 2 1 = 68 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (2 + 3) 2 1 = 144 by decide]; simp [P]; norm_num) m hm
+  have e : SP.T (SP.staircase m) 2 1 =
+      SP.sootCard (SP.staircase m) (sp2_fu 2 1 (by norm_num) (by norm_num)) := by
+    simp [SP.sootCard, SP.T, sp2_fu]
+  rw [e, ← key]; simp [P]; ring
 theorem T31_staircase (m : ℕ) (hm : 3 ≤ m) :
-    (SP.T (SP.staircase m) 3 1 : ℚ) = (m ^ 2 - 3) * (m ^ 2 - 4) / 3 := by sorry
+    (SP.T (SP.staircase m) 3 1 : ℚ) = (m ^ 2 - 3) * (m ^ 2 - 4) / 3 := by
+  set P : Polynomial ℚ := Polynomial.C (1 / 3 : ℚ) * ((Polynomial.X ^ 2 - 3) * (Polynomial.X ^ 2 - 4))
+  have hP : P.natDegree ≤ 4 := by simp only [P]; compute_degree
+  have key := interp_fu (sp2_fu 3 1 (by norm_num) (by norm_num)) (by decide) 3 4 rfl rfl P hP
+    (fun i hi => by
+      rw [soot_sp2_fu _ 3 1 _ _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (3 + 0) 3 1 = 40 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 1) 3 1 = 208 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 2) 3 1 = 616 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 3) 3 1 = 1408 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 4) 3 1 = 2760 by decide]; simp [P]; norm_num) m hm
+  have e : SP.T (SP.staircase m) 3 1 =
+      SP.sootCard (SP.staircase m) (sp2_fu 3 1 (by norm_num) (by norm_num)) := by
+    simp [SP.sootCard, SP.T, sp2_fu]
+  rw [e, ← key]; simp [P]; ring
 theorem T32_staircase (m : ℕ) (hm : 3 ≤ m) :
     (SP.T (SP.staircase m) 3 2 : ℚ) =
-      (m - 2) * (2 * m ^ 4 + 4 * m ^ 3 - 17 * m ^ 2 - 34 * m + 60) / 15 := by sorry
+      (m - 2) * (2 * m ^ 4 + 4 * m ^ 3 - 17 * m ^ 2 - 34 * m + 60) / 15 := by
+  set P : Polynomial ℚ := Polynomial.C (1 / 15 : ℚ) * ((Polynomial.X - 2) * (2 * Polynomial.X ^ 4 + 4 * Polynomial.X ^ 3 - 17 * Polynomial.X ^ 2 - 34 * Polynomial.X + 60))
+  have hP : P.natDegree ≤ 5 := by simp only [P]; compute_degree
+  have key := interp_fu (sp2_fu 3 2 (by norm_num) (by norm_num)) (by decide) 3 5 rfl rfl P hP
+    (fun i hi => by
+      rw [soot_sp2_fu _ 3 2 _ _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (3 + 0) 3 2 = 20 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 1) 3 2 = 224 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 2) 3 2 = 972 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 3) 3 2 = 2880 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 4) 3 2 = 6884 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 5) 3 2 = 14304 by decide]; simp [P]; norm_num) m hm
+  have e : SP.T (SP.staircase m) 3 2 =
+      SP.sootCard (SP.staircase m) (sp2_fu 3 2 (by norm_num) (by norm_num)) := by
+    simp [SP.sootCard, SP.T, sp2_fu]
+  rw [e, ← key]; simp [P]; ring
 theorem T41_staircase (m : ℕ) (hm : 4 ≤ m) :
     (SP.T (SP.staircase m) 4 1 : ℚ) = (m - 3) * (m ^ 4 + 3 * m ^ 3 - m ^ 2 - 13 * m - 15) / 5 := by
-  sorry
+  set P : Polynomial ℚ := Polynomial.C (1 / 5 : ℚ) * ((Polynomial.X - 3) * (Polynomial.X ^ 4 + 3 * Polynomial.X ^ 3 - Polynomial.X ^ 2 - 13 * Polynomial.X - 15))
+  have hP : P.natDegree ≤ 5 := by simp only [P]; compute_degree
+  have key := interp_fu (sp2_fu 4 1 (by norm_num) (by norm_num)) (by decide) 4 5 rfl rfl P hP
+    (fun i hi => by
+      rw [soot_sp2_fu _ 4 1 _ _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (4 + 0) 4 1 = 292 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 1) 4 1 = 1432 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 2) 4 1 = 4356 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 3) 4 1 = 10480 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 4) 4 1 = 21796 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 5) 4 1 = 40968 by decide]; simp [P]; norm_num) m hm
+  have e : SP.T (SP.staircase m) 4 1 =
+      SP.sootCard (SP.staircase m) (sp2_fu 4 1 (by norm_num) (by norm_num)) := by
+    simp [SP.sootCard, SP.T, sp2_fu]
+  rw [e, ← key]; simp [P]; ring
 theorem T42_staircase (m : ℕ) (hm : 4 ≤ m) :
     (SP.T (SP.staircase m) 4 2 : ℚ) =
-      (m - 3) * (m ^ 5 + 3 * m ^ 4 - 8 * m ^ 3 - 36 * m ^ 2 + 16 * m + 60) / 9 := by sorry
+      (m - 3) * (m ^ 5 + 3 * m ^ 4 - 8 * m ^ 3 - 36 * m ^ 2 + 16 * m + 60) / 9 := by
+  set P : Polynomial ℚ := Polynomial.C (1 / 9 : ℚ) * ((Polynomial.X - 3) * (Polynomial.X ^ 5 + 3 * Polynomial.X ^ 4 - 8 * Polynomial.X ^ 3 - 36 * Polynomial.X ^ 2 + 16 * Polynomial.X + 60))
+  have hP : P.natDegree ≤ 6 := by simp only [P]; compute_degree
+  have key := interp_fu (sp2_fu 4 2 (by norm_num) (by norm_num)) (by decide) 4 6 rfl rfl P hP
+    (fun i hi => by
+      rw [soot_sp2_fu _ 4 2 _ _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (4 + 0) 4 2 = 368 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 1) 4 2 = 2880 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 2) 4 2 = 11728 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 3) 4 2 = 34976 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 4) 4 2 = 86320 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 5) 4 2 = 187168 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 6) 4 2 = 369040 by decide]; simp [P]; norm_num) m hm
+  have e : SP.T (SP.staircase m) 4 2 =
+      SP.sootCard (SP.staircase m) (sp2_fu 4 2 (by norm_num) (by norm_num)) := by
+    simp [SP.sootCard, SP.T, sp2_fu]
+  rw [e, ← key]; simp [P]; ring
 theorem T43_staircase (m : ℕ) (hm : 4 ≤ m) :
     (SP.T (SP.staircase m) 4 3 : ℚ) =
       (m - 3) * (2 * m ^ 6 + 6 * m ^ 5 - 31 * m ^ 4 - 135 * m ^ 3 + 197 * m ^ 2 + 633 * m - 861) /
-        63 := by sorry
+        63 := by
+  set P : Polynomial ℚ := Polynomial.C (1 / 63 : ℚ) * ((Polynomial.X - 3) * (2 * Polynomial.X ^ 6 + 6 * Polynomial.X ^ 5 - 31 * Polynomial.X ^ 4 - 135 * Polynomial.X ^ 3 + 197 * Polynomial.X ^ 2 + 633 * Polynomial.X - 861))
+  have hP : P.natDegree ≤ 7 := by simp only [P]; compute_degree
+  have key := interp_fu (sp2_fu 4 3 (by norm_num) (by norm_num)) (by decide) 4 7 rfl rfl P hP
+    (fun i hi => by
+      rw [soot_sp2_fu _ 4 3 _ _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (4 + 0) 4 3 = 164 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 1) 4 3 = 2664 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 2) 4 3 = 15364 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 3) 4 3 = 58064 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 4) 4 3 = 171940 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 5) 4 3 = 432824 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 6) 4 3 = 968964 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (4 + 7) 4 3 = 1983904 by decide]; simp [P]; norm_num) m hm
+  have e : SP.T (SP.staircase m) 4 3 =
+      SP.sootCard (SP.staircase m) (sp2_fu 4 3 (by norm_num) (by norm_num)) := by
+    simp [SP.sootCard, SP.T, sp2_fu]
+  rw [e, ← key]; simp [P]; ring
 theorem T51_staircase (m : ℕ) (hm : 5 ≤ m) :
     (SP.T (SP.staircase m) 5 1 : ℚ) =
-      2 * (m + 2) * (m - 4) * (2 * m ^ 4 + 4 * m ^ 3 - m ^ 2 - 30 * m - 45) / 45 := by sorry
+      2 * (m + 2) * (m - 4) * (2 * m ^ 4 + 4 * m ^ 3 - m ^ 2 - 30 * m - 45) / 45 := by
+  set P : Polynomial ℚ := Polynomial.C (2 / 45 : ℚ) * ((Polynomial.X + 2) * (Polynomial.X - 4) * (2 * Polynomial.X ^ 4 + 4 * Polynomial.X ^ 3 - Polynomial.X ^ 2 - 30 * Polynomial.X - 45))
+  have hP : P.natDegree ≤ 6 := by simp only [P]; compute_degree
+  have key := interp_fu (sp2_fu 5 1 (by norm_num) (by norm_num)) (by decide) 5 6 rfl rfl P hP
+    (fun i hi => by
+      rw [soot_sp2_fu _ 5 1 _ _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (5 + 0) 5 1 = 1904 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (5 + 1) 5 1 = 9088 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (5 + 2) 5 1 = 28176 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (5 + 3) 5 1 = 70336 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (5 + 4) 5 1 = 152944 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (5 + 5) 5 1 = 301504 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (5 + 6) 5 1 = 551824 by decide]; simp [P]; norm_num) m hm
+  have e : SP.T (SP.staircase m) 5 1 =
+      SP.sootCard (SP.staircase m) (sp2_fu 5 1 (by norm_num) (by norm_num)) := by
+    simp [SP.sootCard, SP.T, sp2_fu]
+  rw [e, ← key]; simp [P]; ring
 
 /-- The shape `(3,2,1)`. -/
 def shape321 : SP := ⟨[3, 2, 1], by decide, by decide⟩
 
+theorem pf321_fu (E : ℕ → ℕ → ℤ) :
+    pfParts E [3, 2, 1] = E 3 2 * E 1 0 - E 3 1 * E 2 0 + E 3 0 * E 2 1 := by
+  rw [show pfParts E [3, 2, 1] = pf (fun i j => E (([3, 2, 1, 0] : List ℕ).getD i 0)
+    (([3, 2, 1, 0] : List ℕ).getD j 0)) [0, 1, 2, 3] from rfl]
+  simp [pf, Fin.sum_univ_succ, List.eraseIdx]
+  ring
+
+theorem shape321_sub_fu (m : ℕ) (hm : 3 ≤ m) : shape321.Subset (SP.staircase m) := by
+  refine ⟨by simp [SP.len, shape321, SP.staircase]; omega, fun i => ?_⟩
+  match i with
+  | 0 => rw [staircase_part m 0 (by omega)]; simp [SP.part, shape321]; omega
+  | 1 => rw [staircase_part m 1 (by omega)]; simp [SP.part, shape321]; omega
+  | 2 => rw [staircase_part m 2 (by omega)]; simp [SP.part, shape321]; omega
+  | i + 3 => simp [SP.part, shape321]
+
+theorem soot321_val_fu (m : ℕ) (hm : 3 ≤ m) :
+    (SP.sootCard (SP.staircase m) shape321 : ℚ) =
+      ((TV_fu m 3 2 * R2_fu m 1 m - TV_fu m 3 1 * R2_fu m 2 m + TV_fu m 2 1 * R2_fu m 3 m : ℤ) : ℚ) / 8 := by
+  have h := cor_pf (SP.staircase m) shape321 (shape321_sub_fu m hm)
+  have hp : shape321.parts = [3, 2, 1] := rfl
+  rw [hp, pf321_fu] at h
+  have hR : ∀ a, 1 ≤ a → a ≤ m → (SP.T (SP.staircase m) a 0 : ℤ) * 2 = R2_fu m a m := by
+    intro a ha ham
+    rw [← R2_fu_eq m a m ha ham (by omega) le_rfl, staircase_trunc_self_fu]
+    simp [SP.T]; ring
+  rw [← T_val_fu m 3 2 (by norm_num) (by norm_num) hm, ← T_val_fu m 3 1 (by norm_num) (by norm_num) hm,
+    ← T_val_fu m 2 1 (by norm_num) (by norm_num) (by omega), ← hR 1 le_rfl (by omega),
+    ← hR 2 (by norm_num) (by omega), ← hR 3 (by norm_num) hm]
+  have h' : (SP.sootCard (SP.staircase m) shape321 : ℚ) = ((SP.sootCard (SP.staircase m) shape321 : ℤ) : ℚ) := by
+    norm_cast
+  rw [h', h]
+  push_cast; ring
+
 theorem soot321_staircase (m : ℕ) (hm : 3 ≤ m) :
     (SP.sootCard (SP.staircase m) shape321 : ℚ) =
-      (m - 2) * (m ^ 5 + 2 * m ^ 4 - 16 * m ^ 3 - 32 * m ^ 2 + 135 * m - 45) / 45 := by sorry
+      (m - 2) * (m ^ 5 + 2 * m ^ 4 - 16 * m ^ 3 - 32 * m ^ 2 + 135 * m - 45) / 45 := by
+  set P : Polynomial ℚ := Polynomial.C (1 / 45 : ℚ) * ((Polynomial.X - 2) * (Polynomial.X ^ 5 +
+    2 * Polynomial.X ^ 4 - 16 * Polynomial.X ^ 3 - 32 * Polynomial.X ^ 2 + 135 * Polynomial.X - 45))
+  have hP : P.natDegree ≤ 6 := by simp only [P]; compute_degree
+  have key := interp_fu shape321 (by decide) 3 6 rfl rfl P hP
+    (fun i hi => by
+      rw [soot321_val_fu _ (by omega)]
+      interval_cases i
+      · rw [show TV_fu (3 + 0) 3 2 * R2_fu (3 + 0) 1 (3 + 0) - TV_fu (3 + 0) 3 1 * R2_fu (3 + 0) 2 (3 + 0) + TV_fu (3 + 0) 2 1 * R2_fu (3 + 0) 3 (3 + 0) = 8 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 1) 3 2 * R2_fu (3 + 1) 1 (3 + 1) - TV_fu (3 + 1) 3 1 * R2_fu (3 + 1) 2 (3 + 1) + TV_fu (3 + 1) 2 1 * R2_fu (3 + 1) 3 (3 + 1) = 176 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 2) 3 2 * R2_fu (3 + 2) 1 (3 + 2) - TV_fu (3 + 2) 3 1 * R2_fu (3 + 2) 2 (3 + 2) + TV_fu (3 + 2) 2 1 * R2_fu (3 + 2) 3 (3 + 2) = 1176 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 3) 3 2 * R2_fu (3 + 3) 1 (3 + 3) - TV_fu (3 + 3) 3 1 * R2_fu (3 + 3) 2 (3 + 3) + TV_fu (3 + 3) 2 1 * R2_fu (3 + 3) 3 (3 + 3) = 4640 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 4) 3 2 * R2_fu (3 + 4) 1 (3 + 4) - TV_fu (3 + 4) 3 1 * R2_fu (3 + 4) 2 (3 + 4) + TV_fu (3 + 4) 2 1 * R2_fu (3 + 4) 3 (3 + 4) = 13736 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 5) 3 2 * R2_fu (3 + 5) 1 (3 + 5) - TV_fu (3 + 5) 3 1 * R2_fu (3 + 5) 2 (3 + 5) + TV_fu (3 + 5) 2 1 * R2_fu (3 + 5) 3 (3 + 5) = 33872 by decide]; simp [P]; norm_num
+      · rw [show TV_fu (3 + 6) 3 2 * R2_fu (3 + 6) 1 (3 + 6) - TV_fu (3 + 6) 3 1 * R2_fu (3 + 6) 2 (3 + 6) + TV_fu (3 + 6) 2 1 * R2_fu (3 + 6) 3 (3 + 6) = 73528 by decide]; simp [P]; norm_num) m hm
+  rw [← key]; simp [P]; ring
+
 
 end ShiftedOOF
 
@@ -1071,3 +1591,8 @@ end ShiftedOOF
 #print axioms ShiftedOOF.thm_stpoly_binom
 #print axioms ShiftedOOF.cmu_top
 #print axioms ShiftedOOF.prop_vanish
+#print axioms ShiftedOOF.prop_schroder_a
+#print axioms ShiftedOOF.prop_schroder_b
+#print axioms ShiftedOOF.T21_staircase
+#print axioms ShiftedOOF.T43_staircase
+#print axioms ShiftedOOF.soot321_staircase

@@ -1266,12 +1266,257 @@ theorem cor_onerow (la : SP) (a : ℕ) (ha : 1 ≤ a) :
   push_cast
   rw [← pow_succ', Nat.sub_add_cancel hpos]
 
+/-! ## Corollary 16 from the two-path formula `W_explicit`
+
+`cor_tworow` is derived from `W_explicit` (the two-path case of Stembridge's theorem, stated in
+`Pfaffian.lean`): a one-row tableau of `SOOT(λ/(a))` whose first entry has row index `≤ s` is a
+one-row tableau of `SOOT(λ^{(s)}/(a))`, so the counts by first entry are differences of the
+`R_a(λ^{(s)})`, and the double sum telescopes. -/
+
+section TwoRow
+variable {ℓ : ℕ} {sh : Fin ℓ → ℕ}
+
+theorem code_succ_le_iff_fu (x y : ℕ) (p q : Bool) :
+    code (x + 1) p ≤ code (y + 1) q ↔ x < y ∨ (x = y ∧ (p = true ∨ q = false)) := by
+  cases p <;> cases q <;> simp [code] <;> omega
+
+theorem isMSTP_transfer_fu {n n' : ℕ} (T : Filling n ℓ sh) (T' : Filling n' ℓ sh)
+    (hpr : ∀ u, (T' u).2 = (T u).2)
+    (hlt : ∀ u v, (T' u).1.val < (T' v).1.val ↔ (T u).1.val < (T v).1.val)
+    (heq : ∀ u v, (T' u).1.val = (T' v).1.val ↔ (T u).1.val = (T v).1.val)
+    (hT : IsMSTP T) : IsMSTP T' := by
+  have hcd : ∀ u v, T'.cd u ≤ T'.cd v ↔ T.cd u ≤ T.cd v := by
+    intro u v
+    simp only [Filling.cd, Filling.absv, Filling.pr]
+    rw [code_succ_le_iff_fu, code_succ_le_iff_fu, hlt, heq, hpr, hpr]
+  have hab : ∀ u v, T'.absv u = T'.absv v ↔ T.absv u = T.absv v := by
+    intro u v
+    simp only [Filling.absv]
+    have := heq u v
+    omega
+  have hp : ∀ u, T'.pr u = T.pr u := hpr
+  constructor
+  · intro i t h; rw [hcd]; exact hT.row_mono i t h
+  · intro i i' t t' ht ht' h1 h2; rw [hcd]; exact hT.col_mono i i' t t' ht ht' h1 h2
+  · intro i t t' ht ht' htt h1 h2
+    rw [hp] at h1 h2
+    rw [Ne, hab]; exact hT.primed_row i t t' ht ht' htt h1 h2
+  · intro i i' t t' ht ht' hii h1 h2 h3
+    rw [hp] at h2 h3
+    rw [Ne, hab]; exact hT.unprimed_col i i' t t' ht ht' hii h1 h2 h3
+  · intro i h; rw [hp]; exact hT.diag i h
+
+
+end TwoRow
+
+open Classical in
+theorem flag_prod_fu (la : SP) (l : List ℕ) (T : Filling la.len l.length (fun i => l.get i))
+    (hT : T ∈ SP.MSTPL la.len l) :
+    ∏ u, flagWeight la (T.absv u) (T.pr u) (content u) =
+      if (∀ u, T.pr u = false → 0 < (la.toStrictPart.lam (T.r u) : ℤ) - content u) then 1 else 0 := by
+  simp only [flagWeight]
+  rw [Finset.prod_boole]
+  have hT' : IsMSTP T := by
+    simpa [SP.MSTPL, MSTP] using hT
+  have key : (∀ u, content u < la.toStrictPart.lam (la.len + 1 - T.absv u)) ↔
+      (∀ u, T.pr u = false → 0 < (la.toStrictPart.lam (T.r u) : ℤ) - content u) := by
+    have hr : ∀ u, la.len + 1 - T.absv u = T.r u := by
+      intro u; simp only [Filling.absv, Filling.r]; omega
+    constructor
+    · intro h u _
+      have := h u; rw [hr] at this; omega
+    · intro h u
+      obtain ⟨i, ⟨t, ht⟩⟩ := u
+      have hall := flag_remark la.toStrictPart (rowOf T hT' i) (fun t' ht' hp => by
+        rw [rowOf_primed T hT' i t' ht'] at hp
+        rw [gval_rowOf la.toStrictPart T hT' i t' ht']
+        exact h _ hp) t ht
+      rw [gval_rowOf la.toStrictPart T hT' i t ht] at hall
+      rw [hr]
+      simp only [content]
+      omega
+  split_ifs with h1 h2 h2
+  · rfl
+  · exact absurd (key.mp fun u => h1 u (Finset.mem_univ u)) h2
+  · exact absurd (fun u _ => key.mpr h2 u) h1
+  · rfl
+
+theorem mem_sootl_fu (la : SP) (l : List ℕ) (T : Filling la.len l.length (fun i => l.get i)) :
+    T ∈ SP.SOOTL la l ↔ IsMSTP T ∧
+      ∀ u, T.pr u = false → 0 < (la.toStrictPart.lam (T.r u) : ℤ) - content u := by
+  classical
+  simp [SP.SOOTL, SOOT, MSTP]
+
+theorem trunc_len_fu (la : SP) (s : ℕ) (hs : s ≤ la.len) : (la.trunc s).len = s := by
+  simp only [SP.trunc, SP.len, List.length_take] at hs ⊢
+  omega
+
+theorem trunc_part_fu (la : SP) (s j : ℕ) (hj : j < s) : (la.trunc s).part j = la.part j := by
+  simp only [SP.trunc, SP.part, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hj]
+
+open Classical in
+theorem cum_fu (la : SP) (a s : ℕ) (ha : 0 < a) (hs : s ≤ la.len) :
+    (SP.SOOTL (la.trunc s) [a]).card =
+      ((SP.SOOTL la [a]).filter fun T => la.len - s ≤ (T (OneRow.rc ⟨0, ha⟩)).1.val).card := by
+  have hm := trunc_len_fu la s hs
+  have hflag : ∀ k', k' < s → (la.trunc s).toStrictPart.lam ((la.trunc s).len - k') =
+      la.toStrictPart.lam (la.len - (k' + (la.len - s))) := by
+    intro k' hk
+    simp only [SP.toStrictPart]
+    rw [hm, trunc_part_fu la s _ (by omega)]
+    congr 1; omega
+  have hge : ∀ T ∈ (SP.SOOTL la [a]).filter (fun T => la.len - s ≤ (T (OneRow.rc ⟨0, ha⟩)).1.val),
+      ∀ u, la.len - s ≤ (T u).1.val := by
+    intro T hT u
+    rw [mem_filter] at hT
+    have hM := ((mem_sootl_fu la [a] T).1 hT.1).1
+    have := OneRow.row_k_le T hM (i := ⟨0, ha⟩) (j := OneRow.cj u) (Nat.zero_le _)
+    rw [OneRow.rc_cj] at this
+    omega
+  refine Finset.card_bij'
+    (fun T' _ => fun u => (⟨(T' u).1.val + (la.len - s), by have := (T' u).1.isLt; omega⟩, (T' u).2))
+    (fun T hT => fun u => (⟨(T u).1.val - (la.len - s), by
+      have := hge T hT u; have := (T u).1.isLt; omega⟩, (T u).2)) ?_ ?_ ?_ ?_
+  · intro T' hT'
+    rw [mem_sootl_fu] at hT'
+    rw [mem_filter, mem_sootl_fu]
+    refine ⟨⟨isMSTP_transfer_fu T' _ (fun u => rfl)
+      (fun u v => by show (T' u).1.val + _ < (T' v).1.val + _ ↔ _; omega)
+      (fun u v => by show (T' u).1.val + _ = (T' v).1.val + _ ↔ _; omega) hT'.1, fun u hp => ?_⟩,
+      Nat.le_add_left _ _⟩
+    have h1 := hT'.2 u hp
+    simp only [Filling.r] at h1 ⊢
+    rw [hflag _ (by have := (T' u).1.isLt; omega)] at h1
+    exact h1
+  · intro T hT
+    have hT0 := hT
+    rw [mem_filter, mem_sootl_fu] at hT0
+    rw [mem_sootl_fu]
+    refine ⟨isMSTP_transfer_fu T _ (fun u => rfl)
+      (fun u v => by
+        have := hge T hT u; have := hge T hT v
+        show (T u).1.val - _ < (T v).1.val - _ ↔ _; omega)
+      (fun u v => by
+        have := hge T hT u; have := hge T hT v
+        show (T u).1.val - _ = (T v).1.val - _ ↔ _; omega) hT0.1.1, fun u hp => ?_⟩
+    have h1 := hT0.1.2 u hp
+    simp only [Filling.r] at h1 ⊢
+    rw [hflag _ (by have := hge T hT u; have := (T u).1.isLt; omega),
+      Nat.sub_add_cancel (hge T hT u)]
+    exact h1
+  · intro T' _
+    funext u
+    apply Prod.ext
+    · apply Fin.ext; simp
+    · rfl
+  · intro T hT
+    funext u
+    apply Prod.ext
+    · apply Fin.ext
+      show (T u).1.val - (la.len - s) + (la.len - s) = (T u).1.val
+      exact Nat.sub_add_cancel (hge T hT u)
+    · rfl
+
+open Classical in
+theorem pRow_flag_fu (la : SP) (a y : ℕ) (ha : 0 < a) :
+    pRow la.len a (flagWeight la) y =
+      (((SP.SOOTL la [a]).filter fun T => T.absv (OneRow.rc ⟨0, ha⟩) = y).card : ℤ) := by
+  unfold pRow
+  rw [Finset.sum_congr rfl (fun T hT => flag_prod_fu la [a] T (Finset.mem_of_mem_filter _ hT)),
+    Finset.sum_boole]
+  congr 2
+  ext T
+  simp only [mem_filter, SP.SOOTL, SOOT, SP.MSTPL]
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨⟨h1, h3⟩, h2 ha⟩
+  · rintro ⟨⟨h1, h3⟩, h2⟩; exact ⟨⟨h1, fun _ => h2⟩, h3⟩
+
+theorem R_cum_fu (la : SP) (a s : ℕ) (ha : 0 < a) (hs : s ≤ la.len) :
+    (SP.R (la.trunc s) a : ℤ) =
+      ∑ t ∈ Icc 1 s, pRow la.len a (flagWeight la) (la.len + 1 - t) := by
+  classical
+  rw [SP.R, if_neg (by omega), cum_fu la a s ha hs,
+    Finset.card_eq_sum_card_fiberwise (f := fun T => la.len - (T (OneRow.rc ⟨0, ha⟩)).1.val)
+      (t := Icc 1 s)]
+  · push_cast
+    apply sum_congr rfl
+    intro t ht
+    rw [mem_Icc] at ht
+    rw [pRow_flag_fu la a _ ha, Finset.filter_filter]
+    congr 2
+    apply Finset.filter_congr
+    intro T _
+    have := (T (OneRow.rc ⟨0, ha⟩)).1.isLt
+    simp only [Filling.absv]
+    omega
+  · intro T hT
+    rw [Finset.mem_coe] at hT ⊢
+    rw [mem_filter] at hT
+    have := (T (OneRow.rc ⟨0, ha⟩)).1.isLt
+    simp only [mem_Icc]
+    omega
+
+theorem reflect_fu (n : ℕ) (g : ℕ → ℤ) : ∑ y ∈ Icc 1 n, g y = ∑ s ∈ Icc 1 n, g (n + 1 - s) := by
+  apply Finset.sum_bij' (fun y _ => n + 1 - y) (fun s _ => n + 1 - s)
+  · intro y hy; rw [mem_Icc] at hy ⊢; omega
+  · intro y hy; rw [mem_Icc] at hy ⊢; omega
+  · intro y hy; rw [mem_Icc] at hy; omega
+  · intro y hy; rw [mem_Icc] at hy; omega
+  · intro y hy; rw [mem_Icc] at hy; congr 1; omega
+
+theorem wronsk_fu (n : ℕ) (P Q : ℕ → ℤ) :
+    ∑ s ∈ Icc 1 n, ∑ s' ∈ Icc 1 n, (if s' < s then P s * Q s' - P s' * Q s else 0) =
+      ∑ s ∈ Icc 1 n, ((∑ t ∈ Icc 1 s, P t) * (∑ t ∈ Icc 1 (s - 1), Q t) -
+        (∑ t ∈ Icc 1 (s - 1), P t) * (∑ t ∈ Icc 1 s, Q t)) := by
+  apply sum_congr rfl
+  intro s hs
+  rw [mem_Icc] at hs
+  have hsplit : ∀ F : ℕ → ℤ, ∑ t ∈ Icc 1 s, F t = ∑ t ∈ Icc 1 (s - 1), F t + F s := by
+    intro F
+    obtain ⟨k, rfl⟩ : ∃ k, s = k + 1 := ⟨s - 1, by omega⟩
+    rw [Nat.add_sub_cancel, Finset.sum_Icc_succ_top (by omega)]
+  have hin : ∑ s' ∈ Icc 1 n, (if s' < s then P s * Q s' - P s' * Q s else 0) =
+      ∑ s' ∈ Icc 1 (s - 1), (P s * Q s' - P s' * Q s) := by
+    rw [← Finset.sum_filter]
+    congr 1
+    ext x; simp only [mem_filter, mem_Icc]; omega
+  rw [hin, hsplit P, hsplit Q, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.sum_mul]
+  ring
+
 /-- **Corollary 16 (cor:tworow).** Two-row counts are discrete Wronskians of one-row counts. -/
 theorem cor_tworow (la : SP) (a b : ℕ) (hab : b < a) (hb : 1 ≤ b) :
     (SP.T la a b : ℤ) = ∑ s ∈ Icc 1 la.len,
       ((SP.R (la.trunc s) a : ℤ) * SP.R (la.trunc (s - 1)) b -
         (SP.R (la.trunc (s - 1)) a : ℤ) * SP.R (la.trunc s) b) := by
-  sorry
+  have hT : (SP.T la a b : ℤ) = W la.len [a, b] (flagWeight la) := by
+    rw [W_flag_eq_soot]; simp [SP.T, show b ≠ 0 by omega]
+  rw [hT, (W_explicit la.len a b hab hb (flagWeight la)).2, reflect_fu]
+  have hinner : ∀ s ∈ Icc 1 la.len,
+      (∑ y' ∈ Icc 1 la.len, if la.len + 1 - s < y' then
+        pRow la.len a (flagWeight la) (la.len + 1 - s) * pRow la.len b (flagWeight la) y' -
+          pRow la.len a (flagWeight la) y' * pRow la.len b (flagWeight la) (la.len + 1 - s)
+        else 0) =
+      ∑ s' ∈ Icc 1 la.len, if s' < s then
+        pRow la.len a (flagWeight la) (la.len + 1 - s) *
+            pRow la.len b (flagWeight la) (la.len + 1 - s') -
+          pRow la.len a (flagWeight la) (la.len + 1 - s') *
+            pRow la.len b (flagWeight la) (la.len + 1 - s)
+        else 0 := by
+    intro s hs
+    rw [mem_Icc] at hs
+    rw [reflect_fu]
+    apply sum_congr rfl
+    intro s' hs'
+    rw [mem_Icc] at hs'
+    exact if_congr (by omega) rfl rfl
+  refine (Finset.sum_congr rfl hinner).trans ?_
+  refine (wronsk_fu la.len (fun s => pRow la.len a (flagWeight la) (la.len + 1 - s))
+    (fun s => pRow la.len b (flagWeight la) (la.len + 1 - s))).trans ?_
+  apply sum_congr rfl
+  intro s hs
+  rw [mem_Icc] at hs
+  rw [R_cum_fu la a s (by omega) hs.2, R_cum_fu la b s (by omega) hs.2,
+    R_cum_fu la a (s - 1) (by omega) (by omega), R_cum_fu la b (s - 1) (by omega) (by omega)]
 
 /-- `S ⊆ [n+1]` is a union of disjoint consecutive pairs `{s, s+1}`. -/
 def IsDomino {N : ℕ} (S : Finset (Fin (N + 1))) : Prop :=
@@ -1286,13 +1531,30 @@ noncomputable def Xmat (la μ : SP) :
     else if s.val = la.len then -1 else 0
 
 open Classical in
-/-- **Corollary 17 (cor:closed).** Pfaffian form and minor-summation form. -/
-theorem cor_closed (la μ : SP) (h : μ.Subset la) :
-    (SP.sootCard la μ : ℤ) = pfParts (fun a b => (SP.T la a b : ℤ)) μ.parts ∧
-      (SP.sootCard la μ : ℤ) = (-1) ^ ((padEven μ.parts).length / 2) *
+/-- 📚 **Cited (Ishikawa–Wakayama).** Minor-summation form of Corollary 17, kept as `sorry`.
+  It is the Ishikawa–Wakayama minor summation formula `Pf(Xᵀ J X) = ∑_S Pf(J_S) det X_S` (not in
+  Mathlib) applied to `T = Xᵀ J X`, which follows from `cor_tworow`. Neither the formula nor this
+  application step is formalized here. -/
+theorem cor_closed_minor_IW_cited (la μ : SP) (h : μ.Subset la) :
+    (SP.sootCard la μ : ℤ) = (-1) ^ ((padEven μ.parts).length / 2) *
         ∑ S : {S : Finset (Fin (la.len + 1)) //
             S.card = (padEven μ.parts).length ∧ IsDomino S},
           ((Xmat la μ).submatrix (S.1.orderEmbOfFin S.2.1) id).det := by
   sorry
 
+open Classical in
+/-- **Corollary 17 (cor:closed).** Pfaffian form and minor-summation form. The Pfaffian form is
+  `cor_pf` (Theorem (Pfaffian)); the minor-summation form is `cor_closed_minor_IW_cited`, which
+  rests on the cited Ishikawa–Wakayama formula. -/
+theorem cor_closed (la μ : SP) (h : μ.Subset la) :
+    (SP.sootCard la μ : ℤ) = pfParts (fun a b => (SP.T la a b : ℤ)) μ.parts ∧
+      (SP.sootCard la μ : ℤ) = (-1) ^ ((padEven μ.parts).length / 2) *
+        ∑ S : {S : Finset (Fin (la.len + 1)) //
+            S.card = (padEven μ.parts).length ∧ IsDomino S},
+          ((Xmat la μ).submatrix (S.1.orderEmbOfFin S.2.1) id).det :=
+  ⟨cor_pf la μ h, cor_closed_minor_IW_cited la μ h⟩
+
 end ShiftedOOF
+
+#print axioms ShiftedOOF.cor_tworow
+#print axioms ShiftedOOF.cor_closed
