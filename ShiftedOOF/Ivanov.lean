@@ -473,7 +473,8 @@ theorem ppoly_symm (n : ℕ) (μ : SP) (a : ℕ → R) (ha1 : a 1 = 0) (σ : Equ
   by_cases hμ : μ.len ≤ n
   · let u : ℕ → MvPolynomial ℕ ℤ := fun k => if k = 1 then 0 else X k
     let ι := algebraMap (MvPolynomial ℕ ℤ) (FractionRing (MvPolynomial ℕ ℤ))
-    have hK : rename σ (Ppoly n μ.parts (fun k => ι (u k))) = Ppoly n μ.parts (fun k => ι (u k)) := by
+    have hK : rename σ (Ppoly n μ.parts (fun k => ι (u k))) =
+        Ppoly n μ.parts (fun k => ι (u k)) := by
       have ha : (fun k => ι (u k)) 1 = 0 := by simp [u]
       apply IsFractionRing.injective (MvPolynomial (Fin n) (FractionRing (MvPolynomial ℕ ℤ)))
         (FractionRing (MvPolynomial (Fin n) (FractionRing (MvPolynomial ℕ ℤ))))
@@ -504,7 +505,7 @@ theorem Ppoly_congr (n : ℕ) (l : List ℕ) (a a' : ℕ → R) (B : ℕ) (hl : 
   unfold Ppoly
   refine sum_congr rfl fun T _ => prod_congr rfl fun u _ => ?_
   have hu : content u + 1 ≤ B := by
-    have h1 := u.2.isLt
+    have h1 : u.2.val < l.get u.1 := u.2.isLt
     have h2 := hl _ (List.get_mem l u.1)
     simp only [content]
     omega
