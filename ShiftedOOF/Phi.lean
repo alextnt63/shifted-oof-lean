@@ -9103,6 +9103,263 @@ theorem std_isStd_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
       simp only [← hpp, ↓reduceIte]
       exact CanonEv.readPos_lt_ev _ (i, i + (t + 1)) (i + 1, i + 1 + t) m2 (Or.inl (by simp))
 
+/-! #### Step 1 of Lemma (lem:evacinv): uniqueness from `(st(T), wt(T))` -/
+
+theorem shape_getD_gen_ev {α : Type*} (X : List (List α)) (a : ℕ) :
+    (shapeOf X).getD a 0 = (X.getD a []).length := by
+  simp only [shapeOf, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases X[a]? <;> simp
+
+theorem map_getD_range_gen_ev {α : Type*} (l : List α) (d : α) :
+    (List.range l.length).map (fun j => l.getD j d) = l := by
+  apply List.ext_getElem (by simp)
+  intro n h1 h2
+  simp only [List.getElem_map, List.getElem_range]
+  exact List.getD_eq_getElem _ _ h2
+
+theorem coords_ev (T : STab) :
+    (cellsOf T).map (·.1) = (List.range T.length).flatMap fun i =>
+      (List.range (T.getD i []).length).map fun t => (i, i + t) := by
+  rw [cellsOf_eq_ev, List.map_flatMap]
+  apply List.flatMap_congr
+  intro i _
+  simp only [rowCells_ev, List.map_map]
+  have : ((fun x : (ℕ × ℕ) × ML => x.1) ∘ fun e : ML × ℕ => ((i, i + e.2), e.1)) =
+      (fun t => (i, i + t)) ∘ Prod.snd := by funext e; rfl
+  rw [this, ← List.map_map, List.zipIdx_map_snd, List.range_eq_range']
+
+theorem coords_eq_ev (T T' : STab) (hsh : shapeOf T = shapeOf T') :
+    (cellsOf T).map (·.1) = (cellsOf T').map (·.1) := by
+  have hl : T.length = T'.length := by simpa [shapeOf] using congrArg List.length hsh
+  have hr : ∀ i, (T.getD i []).length = (T'.getD i []).length := by
+    intro i
+    have := congrArg (fun l => l.getD i 0) hsh
+    simp only [shape_getD_gen_ev] at this
+    exact this
+  rw [coords_ev, coords_ev, hl]
+  apply List.flatMap_congr
+  intro i _
+  rw [hr]
+
+theorem abs_flat_ev (T : STab) : (cellsOf T).map (·.2.1) = (absRows T).flatten := by
+  rw [cellsOf_eq_ev, List.map_flatMap]
+  have h1 : ∀ i, (rowCells_ev T i).map (·.2.1) = (T.getD i []).map (·.1) := by
+    intro i
+    simp only [rowCells_ev, List.map_map]
+    have : ((fun x : (ℕ × ℕ) × ML => x.2.1) ∘ fun e : ML × ℕ => ((i, i + e.2), e.1)) =
+        (fun x : ML => x.1) ∘ Prod.fst := by funext e; rfl
+    rw [this, ← List.map_map, List.zipIdx_map_fst]
+  simp only [h1]
+  have h2 : (List.range T.length).flatMap (fun i => (T.getD i []).map (·.1)) =
+      ((List.range T.length).map fun i => T.getD i []).flatMap (fun row => row.map (·.1)) := by
+    rw [List.flatMap_map]
+  rw [h2, map_getD_range_gen_ev, absRows, List.flatMap_def]
+
+theorem abs_perm_ev (T T' : STab) (hwt : ∀ k, wtL (absRows T) k = wtL (absRows T') k) :
+    ((cellsOf T).map (·.2.1)).Perm ((cellsOf T').map (·.2.1)) := by
+  rw [abs_flat_ev, abs_flat_ev, List.perm_iff_count]
+  intro k
+  have := hwt k
+  simpa [wtL, List.count_flatten] using this
+
+theorem code_lt_of_lt_ev (a b : ℕ) (p q : Bool) (h : a < b) : code a p < code b q := by
+  cases p <;> cases q <;> simp [code] <;> omega
+
+theorem le_of_code_le_ev (a b : ℕ) (p q : Bool) (_ha : 1 ≤ a) (h : code a p ≤ code b q) : a ≤ b := by
+  cases p <;> cases q <;> simp [code] at h <;> omega
+
+theorem filter_abs_ev (C : List ((ℕ × ℕ) × ML)) (p : ℕ → Bool) :
+    ((C.map (·.2.1)).filter p).length = (C.filter fun f => p f.2.1).length := by
+  rw [List.filter_map, List.length_map]; rfl
+
+/-- Cells with smaller letters come first. -/
+theorem rk_ge_ev (C : List ((ℕ × ℕ) × ML)) (e : (ℕ × ℕ) × ML) :
+    ((C.map (·.2.1)).filter fun x => decide (x < e.2.1)).length ≤ rkS_ev C e := by
+  rw [filter_abs_ev]
+  unfold rkS_ev
+  apply CanonEv.length_filter_mono_ev
+  intro f _ hf
+  simp only [decide_eq_true_eq] at hf ⊢
+  exact Or.inl (code_lt_of_lt_ev _ _ _ _ hf)
+
+/-- Cells coming before `e` have letters `≤ |e|`, and `e` itself is not among them. -/
+theorem rk_lt2_ev (C : List ((ℕ × ℕ) × ML)) (hpos : PosC_ev C) (e : (ℕ × ℕ) × ML) (he : e ∈ C) :
+    rkS_ev C e < ((C.map (·.2.1)).filter fun x => decide (x < e.2.1 + 1)).length := by
+  rw [filter_abs_ev]
+  unfold rkS_ev
+  apply CanonEv.length_filter_lt_ev _ _ _ _ e he
+  · simpa using ltS_irrefl_ev _ e
+  · simp
+  · intro f hf hlt
+    simp only [decide_eq_true_eq] at hlt ⊢
+    have : mcode f.2 ≤ mcode e.2 := by
+      unfold ltS_ev at hlt
+      rcases hlt with h | ⟨h, -⟩ <;> omega
+    have := le_of_code_le_ev _ _ _ _ (hpos f hf) this
+    omega
+
+/-- The cell at row `i`, content `t`, with its entry. -/
+def cellAt_ev (T : STab) (i t : ℕ) : (ℕ × ℕ) × ML := ((i, i + t), (T.getD i []).getD t (0, false))
+
+theorem rp_ne_ev (T : STab) (e f : (ℕ × ℕ) × ML) (he : e ∈ cellsOf T) (hf : f ∈ cellsOf T)
+    (hc : e.1 ≠ f.1) :
+    readPos ((cellsOf T).map (·.1)) e.1 < readPos ((cellsOf T).map (·.1)) f.1 ∨
+      readPos ((cellsOf T).map (·.1)) f.1 < readPos ((cellsOf T).map (·.1)) e.1 := by
+  have hec : e.1 ∈ (cellsOf T).map (·.1) := List.mem_map.mpr ⟨e, he, rfl⟩
+  have hfc : f.1 ∈ (cellsOf T).map (·.1) := List.mem_map.mpr ⟨f, hf, rfl⟩
+  have hc' : e.1.1 ≠ f.1.1 ∨ e.1.2 ≠ f.1.2 := by
+    by_contra hh; push Not at hh; exact hc (Prod.ext hh.1 hh.2)
+  rcases Nat.lt_trichotomy e.1.1 f.1.1 with h1 | h1 | h1
+  · exact Or.inr (CanonEv.readPos_lt_ev _ e.1 f.1 hfc (Or.inl h1))
+  · rcases Nat.lt_or_gt_of_ne (hc'.resolve_left (by omega)) with h2 | h2
+    · exact Or.inl (CanonEv.readPos_lt_ev _ f.1 e.1 hec (Or.inr ⟨h1, h2⟩))
+    · exact Or.inr (CanonEv.readPos_lt_ev _ e.1 f.1 hfc (Or.inr ⟨h1.symm, h2⟩))
+  · exact Or.inl (CanonEv.readPos_lt_ev _ f.1 e.1 hec (Or.inl h1))
+
+/-- The letter of a cell is determined by its label and the weight. -/
+theorem abs_eq_ev (C C' : List ((ℕ × ℕ) × ML)) (hpos : PosC_ev C) (hpos' : PosC_ev C')
+    (hperm : (C.map (·.2.1)).Perm (C'.map (·.2.1))) (e e' : (ℕ × ℕ) × ML) (he : e ∈ C)
+    (he' : e' ∈ C') (hrk : rkS_ev C e = rkS_ev C' e') : e.2.1 = e'.2.1 := by
+  have a1 := rk_ge_ev C e
+  have a2 := rk_lt2_ev C hpos e he
+  have b1 := rk_ge_ev C' e'
+  have b2 := rk_lt2_ev C' hpos' e' he'
+  have hA : ∀ k, ((C.map (·.2.1)).filter fun x => decide (x < k)).length =
+      ((C'.map (·.2.1)).filter fun x => decide (x < k)).length :=
+    fun k => (hperm.filter _).length_eq
+  have hmono : ∀ k k', k ≤ k' → ((C.map (·.2.1)).filter fun x => decide (x < k)).length ≤
+      ((C.map (·.2.1)).filter fun x => decide (x < k')).length := by
+    intro k k' hkk
+    apply CanonEv.length_filter_mono_ev
+    intro x _ hx
+    simp only [decide_eq_true_eq] at hx ⊢
+    omega
+  rcases Nat.lt_trichotomy e.2.1 e'.2.1 with h | h | h
+  · have := hmono (e.2.1 + 1) e'.2.1 (by omega)
+    have := hA e'.2.1
+    omega
+  · exact h
+  · have := hmono (e'.2.1 + 1) e.2.1 (by omega)
+    have := hA (e'.2.1 + 1)
+    omega
+
+theorem exists_fo_ev (C : List ((ℕ × ℕ) × ML)) (cs : List (ℕ × ℕ)) (k : ℕ)
+    (h : ∃ e ∈ C, e.2.1 = k) :
+    ∃ u ∈ C, u.2.1 = k ∧ ∀ f ∈ C, f.2.1 = k → readPos cs u.1 ≤ readPos cs f.1 := by
+  classical
+  obtain ⟨e, he, hk⟩ := h
+  obtain ⟨u, hu, hmin⟩ := Finset.exists_min_image (C.toFinset.filter fun f => f.2.1 = k)
+    (fun f => readPos cs f.1) ⟨e, by simp [he, hk]⟩
+  simp only [Finset.mem_filter, List.mem_toFinset] at hu hmin
+  exact ⟨u, hu.1, hu.2, fun f hf hfk => hmin f ⟨hf, hfk⟩⟩
+
+/-- In a block whose first occurrence `u` is unprimed, a cell is primed iff its label is below
+  that of `u`. -/
+theorem primed_iff_ev (T : STab) (hpos : PosC_ev (cellsOf T)) (e u : (ℕ × ℕ) × ML)
+    (he : e ∈ cellsOf T) (hu : u ∈ cellsOf T) (hk : e.2.1 = u.2.1) (hu2 : u.2.2 = false)
+    (hmin : ∀ f ∈ cellsOf T, f.2.1 = u.2.1 →
+      readPos ((cellsOf T).map (·.1)) u.1 ≤ readPos ((cellsOf T).map (·.1)) f.1) :
+    e.2.2 = true ↔ rkS_ev (cellsOf T) e < rkS_ev (cellsOf T) u := by
+  have hp := hpos u hu
+  constructor
+  · intro hp2
+    apply rk_lt_ev _ hpos e u he hp
+    left
+    simp only [mcode, hk, hp2, hu2, code, ↓reduceIte, Bool.false_eq_true]
+    omega
+  · intro hlt
+    by_contra hne
+    have he2 : e.2.2 = false := by simpa using hne
+    by_cases heu : e = u
+    · rw [heu] at hlt; omega
+    · have hc : e.1 ≠ u.1 := fun hh => heu (cells_coord_ev T e u he hu hh)
+      have hm := hmin e he hk
+      rcases rp_ne_ev T e u he hu hc with h1 | h1
+      · omega
+      · have := rk_lt_ev _ hpos u e hu (hpos e he) (Or.inr ⟨by
+          simp only [mcode, hk, he2, hu2], by simp only [he2, Bool.false_eq_true, ↓reduceIte]; exact h1⟩)
+        omega
+
+theorem canon_unique_ev (n : ℕ) (T T' : STab) (hsh : shapeOf T = shapeOf T')
+    (hr : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) (hr' : ∀ row ∈ T', ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (hc : IsCanonical T) (hc' : IsCanonical T') (hst : stdRows T = stdRows T')
+    (hwt : ∀ k, wtL (absRows T) k = wtL (absRows T') k) : T = T' := by
+  have hpos := posC_ev n T hr
+  have hpos' := posC_ev n T' hr'
+  have hcs := coords_eq_ev T T' hsh
+  have hperm := abs_perm_ev T T' hwt
+  have hl : T.length = T'.length := by simpa [shapeOf] using congrArg List.length hsh
+  have hrl : ∀ i, (T.getD i []).length = (T'.getD i []).length := by
+    intro i
+    have := congrArg (fun l => l.getD i 0) hsh
+    simp only [shape_getD_gen_ev] at this
+    exact this
+  have hmem : ∀ i t, i < T.length → t < (T.getD i []).length →
+      cellAt_ev T i t ∈ cellsOf T ∧ cellAt_ev T' i t ∈ cellsOf T' := fun i t hi ht =>
+    ⟨(mem_cells_ev T i t hi ht).1, (mem_cells_ev T' i t (by omega) (by rw [← hrl]; exact ht)).1⟩
+  have hrk : ∀ i t, i < T.length → t < (T.getD i []).length →
+      rkS_ev (cellsOf T) (cellAt_ev T i t) = rkS_ev (cellsOf T') (cellAt_ev T' i t) := by
+    intro i t hi ht
+    have : ((stdRows T).getD i []).getD t 0 = ((stdRows T').getD i []).getD t 0 := by rw [hst]
+    rw [stdRows_getD_ev T i t ht, stdRows_getD_ev T' i t (by rw [← hrl]; exact ht)] at this
+    unfold cellAt_ev
+    omega
+  have habs : ∀ i t, i < T.length → t < (T.getD i []).length →
+      (cellAt_ev T i t).2.1 = (cellAt_ev T' i t).2.1 := fun i t hi ht =>
+    abs_eq_ev _ _ hpos hpos' hperm _ _ (hmem i t hi ht).1 (hmem i t hi ht).2 (hrk i t hi ht)
+  unfold IsCanonical at hc hc'
+  dsimp only at hc hc'
+  have hmark : ∀ i t, i < T.length → t < (T.getD i []).length →
+      (cellAt_ev T i t).2.2 = (cellAt_ev T' i t).2.2 := by
+    intro i t hi ht
+    obtain ⟨u, huC, huk, humin⟩ := exists_fo_ev (cellsOf T) ((cellsOf T).map (·.1))
+      (cellAt_ev T i t).2.1 ⟨_, (hmem i t hi ht).1, rfl⟩
+    obtain ⟨a, b, ha, hb, rfl⟩ := (CanonEv.mem_cellsOf_ev T u).mp huC
+    have huC' := (hmem a b ha hb).2
+    have huk' : (cellAt_ev T' a b).2.1 = (cellAt_ev T i t).2.1 := by
+      rw [← habs a b ha hb]; exact huk
+    have humin' : ∀ f' ∈ cellsOf T', f'.2.1 = (cellAt_ev T' a b).2.1 →
+        readPos ((cellsOf T').map (·.1)) (cellAt_ev T' a b).1 ≤
+          readPos ((cellsOf T').map (·.1)) f'.1 := by
+      intro f' hf' hfk
+      obtain ⟨c, d, hc1, hd1, rfl⟩ := (CanonEv.mem_cellsOf_ev T' f').mp hf'
+      have hc2 : c < T.length := by omega
+      have hd2 : d < (T.getD c []).length := by rw [hrl]; exact hd1
+      have := humin (cellAt_ev T c d) (hmem c d hc2 hd2).1 (by
+        rw [habs c d hc2 hd2]; exact hfk.trans huk')
+      rw [← hcs]; exact this
+    have hu2 : (cellAt_ev T a b).2.2 = false :=
+      hc _ huC (fun f hf hfk => humin f hf (hfk.trans huk))
+    have hu2' : (cellAt_ev T' a b).2.2 = false := hc' _ huC' humin'
+    have p1 := primed_iff_ev T hpos (cellAt_ev T i t) (cellAt_ev T a b) (hmem i t hi ht).1 huC
+      huk.symm hu2 (fun f hf hfk => humin f hf (hfk.trans huk))
+    have p2 := primed_iff_ev T' hpos' (cellAt_ev T' i t) (cellAt_ev T' a b) (hmem i t hi ht).2 huC'
+      ((habs i t hi ht).symm.trans huk'.symm) hu2' humin'
+    rw [hrk i t hi ht, hrk a b ha hb] at p1
+    have : (cellAt_ev T i t).2.2 = true ↔ (cellAt_ev T' i t).2.2 = true := p1.trans p2.symm
+    cases h1 : (cellAt_ev T i t).2.2 with
+    | false =>
+      cases h2 : (cellAt_ev T' i t).2.2 with
+      | false => rfl
+      | true =>
+        have h3 := this.mpr h2
+        rw [h1] at h3
+        exact Bool.noConfusion h3
+    | true => exact (this.mp h1).symm
+  apply List.ext_getElem hl
+  intro i h1 h2
+  have hrl' := hrl i
+  rw [List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2] at hrl'
+  apply List.ext_getElem hrl'
+  intro t ht1 ht2
+  have ht : t < (T.getD i []).length := by rw [List.getD_eq_getElem _ _ h1]; exact ht1
+  have ea := habs i t h1 ht
+  have em := hmark i t h1 ht
+  unfold cellAt_ev at ea em
+  simp only [List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2,
+    List.getD_eq_getElem _ _ ht1, List.getD_eq_getElem _ _ ht2] at ea em
+  exact Prod.ext ea em
+
 end StdEv
 
 /-! ### CITED BLOCK (standard shifted evacuation; phi-evac session) -/
@@ -9146,13 +9403,15 @@ theorem std_isStd_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts
     IsStdShifted_ev μ.parts (stdRows T) :=
   StdEv.std_isStd_ev n μ T hT
 
-/-- **Paper step** (Lemma (lem:evacinv), Step 1): a canonical tableau is determined by its
+/-- Lemma (lem:evacinv), Step 1: a canonical tableau is determined by its
   standardization and its weight. -/
 theorem canon_unique_step_ev (n : ℕ) (μ : SP) (T T' : STab) (hT : InMSTP n μ.parts T)
     (hT' : InMSTP n μ.parts T') (hc : IsCanonical T) (hc' : IsCanonical T')
     (hst : stdRows T = stdRows T') (hwt : ∀ k, wtL (absRows T) k = wtL (absRows T') k) :
     T = T' := by
-  sorry
+  obtain ⟨-, hs, hr, -⟩ := hT
+  obtain ⟨-, hs', hr', -⟩ := hT'
+  exact StdEv.canon_unique_ev n T T' (hs.trans hs'.symm) hr hr' hc hc' hst hwt
 
 theorem wt_out_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (k : ℕ)
     (hk : ¬ (1 ≤ k ∧ k ≤ n)) : wtL (absRows T) k = 0 := by
