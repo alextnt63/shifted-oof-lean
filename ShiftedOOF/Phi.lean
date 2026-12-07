@@ -5390,6 +5390,70 @@ def stdRows (T : STab) : OTab := rowsOf (stdMarked (cellsOf T)) T.length
 def evStd (S : OTab) : OTab :=
   absRows (shiftedEvac (S.map List.length).sum (unprimedSTab S))
 
+/-! ### CITED BLOCK (standard shifted evacuation; phi-evac session) -/
+
+/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50
+  (1989), Prop. 8.7 with Cor. 6.3 and Cor. 5.5 (uniqueness of shifted rectification); Step 3 of
+  Lemma (lem:evacinv) in the note. For a standard shifted tableau `S` of shape `μ`, bringing `S`
+  to anti-normal shape and reflecting back gives the standard shifted evacuation `ev(S)`, again a
+  standard shifted tableau of shape `μ`; `ev(S) = rect(S*)`, and `ev(ev(S)) = S`. Here `evStd S`
+  is `rect(S*)` computed by `shiftedEvac`. Checked by `#eval` on all 29 standard shifted tableaux
+  of the shapes with `|μ| ≤ 5`, `(5,1)`, `(4,2)`, `(4,3)`, `(3,2,1)`. -/
+theorem haiman_prop8_7_evStd_cited (μ : SP) (S : OTab) (hS : IsStdShifted_ev μ.parts S) :
+    IsStdShifted_ev μ.parts (evStd S) ∧ evStd (evStd S) = S := by
+  sorry
+
+/-! ### End of CITED BLOCK (standard shifted evacuation) -/
+
+namespace EvInvEv
+
+/-- **Paper step** (Lemma (lem:evacinv), Step 4): `E(T)` is a canonical element of `MST_P(μ, n)`
+  of reversed weight. The note derives this from the fact that shifted jeu de taquin preserves
+  the admissibility of standardized marked tableaux (Haiman, loc. cit., §1, pp. 198–199; Sagan,
+  *Shifted tableaux, Schur Q-functions, and a conjecture of R. Stanley*, §9) and from
+  Lemma (lem:canon)(a). The citation is not yet separated from the note's reconstruction of the
+  marks. -/
+theorem admissible_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T)
+    (hc : IsCanonical T) :
+    InMSTP n μ.parts (shiftedEvac n T) ∧ IsCanonical (shiftedEvac n T) ∧
+      (∀ k, 1 ≤ k → k ≤ n → wtL (absRows (shiftedEvac n T)) k = wtL (absRows T) (n + 1 - k)) := by
+  sorry
+
+/-- **Paper step** (Lemma (lem:evacinv), Steps 2–4): `st(E(T)) = ev(st(T))`; reflection commutes
+  with standardization, `st(T*) = (st T)*`, and `st(E(T)) = rect(st(T*))`. -/
+theorem std_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (hc : IsCanonical T) :
+    stdRows (shiftedEvac n T) = evStd (stdRows T) := by
+  sorry
+
+/-- **Paper step** (used tacitly in Lemma (lem:evacinv)): the standardization of a tableau of
+  `MST_P(μ, n)` is a standard shifted tableau of shape `μ`. -/
+theorem std_isStd_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
+    IsStdShifted_ev μ.parts (stdRows T) := by
+  sorry
+
+/-- **Paper step** (Lemma (lem:evacinv), Step 1): a canonical tableau is determined by its
+  standardization and its weight. -/
+theorem canon_unique_step_ev (n : ℕ) (μ : SP) (T T' : STab) (hT : InMSTP n μ.parts T)
+    (hT' : InMSTP n μ.parts T') (hc : IsCanonical T) (hc' : IsCanonical T')
+    (hst : stdRows T = stdRows T') (hwt : ∀ k, wtL (absRows T) k = wtL (absRows T') k) :
+    T = T' := by
+  sorry
+
+theorem wt_out_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (k : ℕ)
+    (hk : ¬ (1 ≤ k ∧ k ≤ n)) : wtL (absRows T) k = 0 := by
+  obtain ⟨-, -, hr, -⟩ := hT
+  unfold wtL
+  apply List.sum_eq_zero
+  intro x hx
+  simp only [absRows, List.map_map, List.mem_map, Function.comp_apply] at hx
+  obtain ⟨row, hrow, rfl⟩ := hx
+  apply List.count_eq_zero.mpr
+  intro hmem
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp hmem
+  exact hk (hr row hrow e he)
+
+end EvInvEv
+
 /-- **Lemma (lem:evacinv).** `E` maps canonical `MST_P(μ, n)` to itself, reverses the weight,
   satisfies `st(E(T)) = ev(st(T))`, and is an involution. Proof in the note uses Haiman
   [Prop. 8.7, Cor. 6.3, Cor. 5.5, pp. 198–199] (cited). -/
@@ -5398,7 +5462,90 @@ theorem lem_evacinv (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (h
       (∀ k, 1 ≤ k → k ≤ n → wtL (absRows (shiftedEvac n T)) k = wtL (absRows T) (n + 1 - k)) ∧
       stdRows (shiftedEvac n T) = evStd (stdRows T) ∧
       shiftedEvac n (shiftedEvac n T) = T := by
+  obtain ⟨hT1, hc1, hw1⟩ := EvInvEv.admissible_step_ev n μ T hT hc
+  have hs1 := EvInvEv.std_step_ev n μ T hT hc
+  refine ⟨hT1, hc1, hw1, hs1, ?_⟩
+  obtain ⟨hT2, hc2, hw2⟩ := EvInvEv.admissible_step_ev n μ _ hT1 hc1
+  have hs2 := EvInvEv.std_step_ev n μ _ hT1 hc1
+  apply EvInvEv.canon_unique_step_ev n μ _ T hT2 hT hc2 hc
+  · rw [hs2, hs1]
+    exact (haiman_prop8_7_evStd_cited μ _ (EvInvEv.std_isStd_step_ev n μ T hT)).2
+  · intro k
+    by_cases hk : 1 ≤ k ∧ k ≤ n
+    · rw [hw2 k hk.1 hk.2, hw1 (n + 1 - k) (by omega) (by omega)]
+      congr 1; omega
+    · rw [EvInvEv.wt_out_ev n μ _ hT2 k hk, EvInvEv.wt_out_ev n μ T hT k hk]
+
+/-! ### CITED BLOCK (hook subwords; phi-evac session) -/
+
+/-- A hook word: strictly decreasing, then weakly increasing (`a` is the 0-based position of the
+  last letter of the decreasing part). (Same as `IsHookWord_eb` of the phi-ebsoot branch;
+  deduplicate on merge.) -/
+def IsHookWord_ev (v : List ℕ) : Prop :=
+  ∃ a, (∀ i, i + 1 ≤ a → i + 1 < v.length → v.getD (i + 1) 0 < v.getD i 0) ∧
+    (∀ i, a ≤ i → i + 1 < v.length → v.getD i 0 ≤ v.getD (i + 1) 0)
+
+/-- **Cited** — L. Serrano, *The shifted plactic monoid*, Math. Z. 266 (2010), Thm. 2.25 (with
+  Haiman, loc. cit., Thm. 6.10): the first row of the mixed insertion tableau `P_mix(u)` has the
+  length of a longest hook subword of `u`. (Same statement as `serrano_firstrow_hook_cited` of
+  the phi-ebsoot branch, where it was checked by `#eval`; deduplicate on merge.) -/
+theorem serrano_thm2_25_firstrow_cited (u : List ℕ) :
+    (∃ v, v.Sublist u ∧ IsHookWord_ev v ∧ v.length = ((Pmix u).getD 0 []).length) ∧
+    ∀ v, v.Sublist u → IsHookWord_ev v → v.length ≤ ((Pmix u).getD 0 []).length := by
   sorry
+
+/-! ### End of CITED BLOCK (hook subwords) -/
+
+namespace HookEv
+
+/-- The cells `u = (i, j)` (row, column) of `S` with `n + 1 - S(u) ≤ k`, with their entries: the
+  cells of the skew tableau `Y` in the proof of Lemma (lem:hook). -/
+def hookCells_ev (n k : ℕ) (S : OTab) : List ((ℕ × ℕ) × ℕ) :=
+  ((List.range S.length).flatMap fun i =>
+    ((S.getD i []).zipIdx).map fun e => ((i, i + e.2), e.1)).filter
+      fun c => decide (n + 1 - c.2 ≤ k)
+
+/-- Reading position of `u*` in `Y`: by increasing column of `u`, within a column bottom to top. -/
+def rpY_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) : ℕ :=
+  (cs.filter fun d => d.1.2 < c.1.2 ∨ (d.1.2 = c.1.2 ∧ d.1.1 > c.1.1)).length
+
+/-- Label of `u*` in the standardization of `Y` (0-based): by decreasing `S(u)`, equal letters
+  against the reading order. -/
+def labY_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) : ℕ :=
+  (cs.filter fun d => d.2 > c.2 ∨ (d.2 = c.2 ∧ rpY_ev cs d > rpY_ev cs c)).length
+
+/-- The inverse `v⁻¹` of the reading word `v` of the standardization of `Y`: the reading
+  positions (`+1`) of the cells in the order of their labels. -/
+def vinv_ev (n k : ℕ) (S : OTab) : List ℕ :=
+  let cs := hookCells_ev n k S
+  (List.range cs.length).map fun l =>
+    match cs.find? (fun c => labY_ev cs c == l) with
+    | some c => rpY_ev cs c + 1
+    | none => 0
+
+/-- **Paper step** (Lemma (lem:hook), "Reduction to a hook statistic"): the entries `≤ k` of
+  `E(S)` form `rect(Y)`, whose shape is that of `P_mix(v⁻¹)`. The note uses: restriction to an
+  initial segment of labels commutes with jeu de taquin slides; the rectification of a shifted
+  tableau is that of its reading word (Sagan; Worley; Choi–Nam–Oh, Prop. 2.4) and equals the
+  Worley–Sagan insertion tableau (Haiman, Cor. 6.3), whose shape is that of `Q_mix(v⁻¹)`, hence
+  of `P_mix(v⁻¹)` (Haiman, Thm. 6.10). These citations are not yet separated from the note's
+  own reduction. Checked by `#eval` on 2299 pairs `(S, k)`. -/
+theorem rect_step_ev (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (hk : 1 ≤ k ∧ k ≤ n) :
+    (((shiftedEvac n (unprimedSTab X)).getD 0 []).filter fun e => decide (e.1 ≤ k)).length =
+      ((Pmix (vinv_ev n k X)).getD 0 []).length := by
+  sorry
+
+/-- **Paper step** (Lemma (lem:hook), "Translation back to `S`" and the two parts): a hook subword
+  of `v⁻¹` has length at most `λ_{n+1-k}`. Checked by `#eval` on 3027 triples `(λ, S, k)`. -/
+theorem bound_step_ev (la μ : SP) (h : μ.Subset la)
+    (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (hF : F ∈ EB la μ)
+    (k : ℕ) (hk : 1 ≤ k ∧ k ≤ la.len) (v : List ℕ)
+    (hv : v.Sublist (vinv_ev la.len k (arrayRows F))) (hh : IsHookWord_ev v) :
+    v.length ≤ la.part (la.len - k) := by
+  sorry
+
+end HookEv
 
 /-- **Lemma (lem:hook).** The first row of `E(S)` has at most `λ_{n+1-k}` entries `≤ k`. -/
 theorem lem_hook (la μ : SP) (h : μ.Subset la)
@@ -5406,7 +5553,11 @@ theorem lem_hook (la μ : SP) (h : μ.Subset la)
     (k : ℕ) (hk : 1 ≤ k ∧ k ≤ la.len) :
     (((shiftedEvac la.len (unprimedSTab (arrayRows F))).getD 0 []).filter
       fun e => decide (e.1 ≤ k)).length ≤ la.part (la.len - k) := by
-  sorry
+  have hB : IsBArray la μ F := by simpa [EB] using hF
+  rw [HookEv.rect_step_ev la.len k μ _ (MixEv.arr_unprimedTab_ev F hB) hk]
+  obtain ⟨v, hv1, hv2, hv3⟩ := (serrano_thm2_25_firstrow_cited (HookEv.vinv_ev la.len k (arrayRows F))).1
+  rw [← hv3]
+  exact HookEv.bound_step_ev la μ h F hF k hk v hv1 hv2
 
 /-! ### Helpers for `thm_evac` -/
 
