@@ -5498,6 +5498,10 @@ theorem serrano_thm2_25_firstrow_cited (u : List ℕ) :
 
 namespace HookEv
 
+open CanonEv
+
+variable {la μ : SP}
+
 /-- The cells `u = (i, j)` (row, column) of `S` with `n + 1 - S(u) ≤ k`, with their entries: the
   cells of the skew tableau `Y` in the proof of Lemma (lem:hook). -/
 def hookCells_ev (n k : ℕ) (S : OTab) : List ((ℕ × ℕ) × ℕ) :=
@@ -5536,14 +5540,353 @@ theorem rect_step_ev (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.p
       ((Pmix (vinv_ev n k X)).getD 0 []).length := by
   sorry
 
-/-- **Paper step** (Lemma (lem:hook), "Translation back to `S`" and the two parts): a hook subword
-  of `v⁻¹` has length at most `λ_{n+1-k}`. Checked by `#eval` on 3027 triples `(λ, S, k)`. -/
+/-! #### Ranks in the two orders -/
+
+theorem rp_lt_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ cs)
+    (h : c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ c.1.1 > d.1.1)) : rpY_ev cs c < rpY_ev cs d := by
+  unfold rpY_ev
+  apply length_filter_lt_ev _ _ _ _ c hc
+  · simp
+  · simp only [decide_eq_true_eq]; omega
+  · intro x _ hx
+    simp only [decide_eq_true_eq] at hx ⊢
+    omega
+
+theorem rp_lt_len_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) (hc : c ∈ cs) :
+    rpY_ev cs c < cs.length := by
+  unfold rpY_ev
+  rw [List.length_filter_lt_length_iff_exists]
+  exact ⟨c, hc, by simp⟩
+
+theorem lab_lt_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ cs)
+    (h : c.2 > d.2 ∨ (c.2 = d.2 ∧ rpY_ev cs c > rpY_ev cs d)) : labY_ev cs c < labY_ev cs d := by
+  unfold labY_ev
+  apply length_filter_lt_ev _ _ _ _ c hc
+  · simp
+  · simp only [decide_eq_true_eq]; omega
+  · intro x _ hx
+    simp only [decide_eq_true_eq] at hx ⊢
+    omega
+
+theorem lab_lt_len_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) (hc : c ∈ cs) :
+    labY_ev cs c < cs.length := by
+  unfold labY_ev
+  rw [List.length_filter_lt_length_iff_exists]
+  exact ⟨c, hc, by simp⟩
+
+/-- Cells are determined by their coordinates. -/
+def CoordInj_ev (cs : List ((ℕ × ℕ) × ℕ)) : Prop := ∀ c ∈ cs, ∀ d ∈ cs, c.1 = d.1 → c = d
+
+theorem rp_inj_ev (cs : List ((ℕ × ℕ) × ℕ)) (hcs : CoordInj_ev cs) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : rpY_ev cs c = rpY_ev cs d) : c = d := by
+  apply hcs c hc d hd
+  by_contra hne
+  have hne' : c.1.1 ≠ d.1.1 ∨ c.1.2 ≠ d.1.2 := by
+    by_contra hh
+    push Not at hh
+    exact hne (Prod.ext hh.1 hh.2)
+  rcases Nat.lt_trichotomy c.1.2 d.1.2 with h1 | h1 | h1
+  · have := rp_lt_ev cs c d hc (Or.inl h1); omega
+  · rcases Nat.lt_trichotomy c.1.1 d.1.1 with h2 | h2 | h2
+    · have := rp_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · omega
+    · have := rp_lt_ev cs c d hc (Or.inr ⟨h1, h2⟩); omega
+  · have := rp_lt_ev cs d c hd (Or.inl h1); omega
+
+theorem rp_lt_iff_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : rpY_ev cs c < rpY_ev cs d) :
+    c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ c.1.1 > d.1.1) := by
+  by_contra hh
+  rcases Nat.lt_trichotomy c.1.2 d.1.2 with h1 | h1 | h1
+  · exact hh (Or.inl h1)
+  · rcases Nat.lt_trichotomy c.1.1 d.1.1 with h2 | h2 | h2
+    · have := rp_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · have : rpY_ev cs c = rpY_ev cs d := by
+        unfold rpY_ev; rw [h1, h2]
+      omega
+    · exact hh (Or.inr ⟨h1, h2⟩)
+  · have := rp_lt_ev cs d c hd (Or.inl h1); omega
+
+theorem lab_lt_iff_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : labY_ev cs c < labY_ev cs d) :
+    c.2 > d.2 ∨ (c.2 = d.2 ∧ rpY_ev cs c > rpY_ev cs d) := by
+  by_contra hh
+  rcases Nat.lt_trichotomy c.2 d.2 with h1 | h1 | h1
+  · have := lab_lt_ev cs d c hd (Or.inl h1); omega
+  · rcases Nat.lt_trichotomy (rpY_ev cs c) (rpY_ev cs d) with h2 | h2 | h2
+    · have := lab_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · have : labY_ev cs c = labY_ev cs d := by
+        unfold labY_ev; rw [h1, h2]
+      omega
+    · exact hh (Or.inr ⟨h1, h2⟩)
+  · exact hh (Or.inl h1)
+
+theorem lab_inj_ev (cs : List ((ℕ × ℕ) × ℕ)) (hcs : CoordInj_ev cs) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : labY_ev cs c = labY_ev cs d) : c = d := by
+  apply rp_inj_ev cs hcs c d hc hd
+  by_contra hne
+  rcases Nat.lt_trichotomy c.2 d.2 with h1 | h1 | h1
+  · have := lab_lt_ev cs d c hd (Or.inl h1); omega
+  · rcases Nat.lt_or_gt_of_ne hne with h2 | h2
+    · have := lab_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · have := lab_lt_ev cs c d hc (Or.inr ⟨h1, h2⟩); omega
+  · have := lab_lt_ev cs c d hc (Or.inl h1); omega
+
+/-- Every label `l < L` is taken. -/
+theorem lab_surj_ev (cs : List ((ℕ × ℕ) × ℕ)) (hcs : CoordInj_ev cs) (hnd : cs.Nodup) (l : ℕ)
+    (hl : l < cs.length) : ∃ c ∈ cs, labY_ev cs c = l := by
+  classical
+  have himg : cs.toFinset.image (labY_ev cs) = Finset.range cs.length := by
+    apply Finset.eq_of_subset_of_card_le
+    · intro x hx
+      obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hx
+      exact Finset.mem_range.mpr (lab_lt_len_ev cs c (List.mem_toFinset.mp hc))
+    · rw [Finset.card_image_of_injOn, List.toFinset_card_of_nodup hnd, Finset.card_range]
+      intro c hc d hd h
+      exact lab_inj_ev cs hcs c d (List.mem_toFinset.mp hc) (List.mem_toFinset.mp hd) h
+  have : l ∈ cs.toFinset.image (labY_ev cs) := by rw [himg]; exact Finset.mem_range.mpr hl
+  obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp this
+  exact ⟨c, List.mem_toFinset.mp hc, rfl⟩
+
+/-! #### The cells of `Y` for an array -/
+
+theorem mem_hookCells_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (n k : ℕ) (c : (ℕ × ℕ) × ℕ) :
+    c ∈ hookCells_ev n k (arrayRows F) ↔
+      ∃ v : Cell μ.parts.length (fun i => μ.parts.get i),
+        c = ((v.1.val, v.1.val + v.2.val), v.1.val + 1 + (F v).val) ∧ n + 1 - c.2 ≤ k := by
+  have hlen : (arrayRows F).length = μ.parts.length := by simp [arrayRows]
+  unfold hookCells_ev
+  simp only [List.mem_filter, List.mem_flatMap, List.mem_range, List.mem_map,
+    List.mem_zipIdx_iff_getElem?, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨i, hi, ⟨x, t⟩, hx, rfl⟩, hk⟩
+    have hi' : i < μ.parts.length := by omega
+    rw [arrayRows_row F i hi'] at hx
+    simp only at hx
+    have ht : t < μ.parts.get ⟨i, hi'⟩ := by
+      by_contra hc
+      rw [List.getElem?_eq_none (by simp only [List.length_ofFn]; exact Nat.le_of_not_lt hc)] at hx
+      simp at hx
+    rw [List.getElem?_eq_getElem (by simpa using ht)] at hx
+    simp only [List.getElem_ofFn, Option.some.injEq] at hx
+    exact ⟨⟨⟨i, hi'⟩, ⟨t, ht⟩⟩, by simp [← hx], hk⟩
+  · rintro ⟨v, rfl, hk⟩
+    refine ⟨⟨v.1.val, by rw [hlen]; exact v.1.isLt, (v.1.val + 1 + (F v).val, v.2.val), ?_, rfl⟩, hk⟩
+    rw [arrayRows_row F _ v.1.isLt]
+    simp only
+    rw [List.getElem?_eq_getElem (by simp)]
+    simp
+
+theorem coordInj_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (n k : ℕ) :
+    CoordInj_ev (hookCells_ev n k (arrayRows F)) := by
+  intro c hc d hd h
+  obtain ⟨v, rfl, -⟩ := (mem_hookCells_ev F n k c).mp hc
+  obtain ⟨w, rfl, -⟩ := (mem_hookCells_ev F n k d).mp hd
+  obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := v
+  obtain ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩ := w
+  simp only [Prod.mk.injEq] at h
+  obtain rfl : i = i' := h.1
+  obtain rfl : t = t' := by omega
+  rfl
+
+theorem nodup_hookCells_ev (n k : ℕ) (S : OTab) : (hookCells_ev n k S).Nodup := by
+  unfold hookCells_ev
+  apply List.Nodup.filter
+  rw [List.nodup_flatMap]
+  refine ⟨fun i _ => ?_, ?_⟩
+  · apply List.Nodup.map
+    · intro a b hab
+      simp only [Prod.mk.injEq] at hab
+      exact Prod.ext hab.2 (by omega)
+    · apply List.Nodup.of_map Prod.snd
+      rw [List.zipIdx_map_snd]
+      exact List.nodup_range' ..
+  · apply List.Pairwise.imp_of_mem (R := fun a b => a ≠ b)
+    · intro a b _ _ hab x hxa hxb
+      simp only [List.mem_map] at hxa hxb
+      obtain ⟨e, -, rfl⟩ := hxa
+      obtain ⟨e', -, he⟩ := hxb
+      simp only [Prod.mk.injEq] at he
+      exact hab he.1.1.symm
+    · exact List.nodup_range
+
+theorem cs_facts_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (n k : ℕ) (c : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ hookCells_ev n k (arrayRows F)) :
+    c.1.1 ≤ c.1.2 ∧ 1 ≤ c.2 ∧ c.2 ≤ la.len ∧ n + 1 - c.2 ≤ k ∧
+      c.1.2 - c.1.1 < la.part (c.2 - 1) := by
+  obtain ⟨v, rfl, hk⟩ := (mem_hookCells_ev F n k c).mp hc
+  have := hF.fits v
+  simp only at hk ⊢
+  refine ⟨by omega, by omega, by omega, hk, ?_⟩
+  rw [show v.1.val + v.2.val - v.1.val = v.2.val by omega,
+    show v.1.val + 1 + (F v).val - 1 = v.1.val + (F v).val by omega]
+  exact this.2
+
+/-- Down a column of `S` the entries strictly increase. -/
+theorem cs_col_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (n k : ℕ) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ hookCells_ev n k (arrayRows F)) (hd : d ∈ hookCells_ev n k (arrayRows F))
+    (hcol : c.1.2 = d.1.2) (hrow : c.1.1 < d.1.1) : c.2 < d.2 := by
+  obtain ⟨v, rfl, -⟩ := (mem_hookCells_ev F n k c).mp hc
+  obtain ⟨w, rfl, -⟩ := (mem_hookCells_ev F n k d).mp hd
+  obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := v
+  obtain ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩ := w
+  simp only at hcol hrow ⊢
+  have := col_chain hF (i' - i) ⟨i, hi⟩ ⟨i', hi'⟩ t t' ht ht' (by simp; omega) (by simpa using hcol)
+  omega
+
+/-- The claim `g(u_{t+1}) ≥ g(u_t) + 1` of Lemma (lem:hook), with `g(u) = λ_{S(u)} - c(u)`:
+  `d` lies in a column left of `c`, and `S(d) ≤ S(c)` if `d` is not above `c`. -/
+theorem cs_g_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (n k : ℕ) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ hookCells_ev n k (arrayRows F)) (hd : d ∈ hookCells_ev n k (arrayRows F))
+    (hcol : d.1.2 < c.1.2) (hs : c.1.1 ≤ d.1.1 → d.2 ≤ c.2) :
+    la.part (c.2 - 1) + (d.1.2 - d.1.1) + 1 ≤ la.part (d.2 - 1) + (c.1.2 - c.1.1) := by
+  obtain ⟨v, rfl, -⟩ := (mem_hookCells_ev F n k c).mp hc
+  obtain ⟨w, rfl, -⟩ := (mem_hookCells_ev F n k d).mp hd
+  obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := v
+  obtain ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩ := w
+  simp only at hcol hs ⊢
+  have fv := hF.fits ⟨⟨i, hi⟩, ⟨t, ht⟩⟩
+  have fw := hF.fits ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩
+  simp only at fv fw
+  rw [show i + t - i = t by omega, show i' + t' - i' = t' by omega]
+  by_cases hii : i ≤ i'
+  · have h1 := hs hii
+    have := part_gap la (k := i' + 1 + (F ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩).val - 1)
+      (i := i + 1 + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+    omega
+  · have hg := part_gap μ (k := i') (i := i) (by omega) hi
+    rw [part_eq_get' μ i hi, part_eq_get' μ i' hi'] at hg
+    have ht0 : t < μ.parts.get ⟨i, hi⟩ := ht
+    have ht0' : t' < μ.parts.get ⟨i', hi'⟩ := ht'
+    have hx : i + t - i' < μ.parts.get ⟨i', hi'⟩ := by omega
+    have r := row_chain hF ⟨i', hi'⟩ (i + t - i' - t') t' ht' (by
+      rw [show t' + (i + t - i' - t') = i + t - i' by omega]; exact hx)
+    simp only [show t' + (i + t - i' - t') = i + t - i' by omega] at r
+    have cc := col_chain hF (i - i') ⟨i', hi'⟩ ⟨i, hi⟩ (i + t - i') t hx ht (by simp; omega)
+      (by simp; omega)
+    have := part_gap la (k := i' + 1 + (F ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩).val - 1)
+      (i := i + 1 + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+    omega
+
+/-- The letter of `v⁻¹` at label `l`. -/
+def phi_ev (cs : List ((ℕ × ℕ) × ℕ)) (l : ℕ) : ℕ :=
+  match cs.find? (fun c => labY_ev cs c == l) with
+  | some c => rpY_ev cs c + 1
+  | none => 0
+
+theorem vinv_eq_ev (n k : ℕ) (S : OTab) :
+    vinv_ev n k S =
+      (List.range (hookCells_ev n k S).length).map (phi_ev (hookCells_ev n k S)) := rfl
+
+/-- **Lemma (lem:hook)**, "Translation back to `S`" and the two parts: a hook subword of `v⁻¹`
+  has length at most `λ_{n+1-k}`. -/
 theorem bound_step_ev (la μ : SP) (h : μ.Subset la)
     (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (hF : F ∈ EB la μ)
     (k : ℕ) (hk : 1 ≤ k ∧ k ≤ la.len) (v : List ℕ)
     (hv : v.Sublist (vinv_ev la.len k (arrayRows F))) (hh : IsHookWord_ev v) :
     v.length ≤ la.part (la.len - k) := by
-  sorry
+  have hB : IsBArray la μ F := by simpa [EB] using hF
+  have hcs := coordInj_ev F la.len k
+  have hnd := nodup_hookCells_ev la.len k (arrayRows F)
+  rw [vinv_eq_ev] at hv
+  obtain ⟨ls, hls, rfl⟩ := List.sublist_map_iff.mp hv
+  have hsorted : ls.Pairwise (· < ·) := List.Pairwise.sublist hls List.pairwise_lt_range
+  have hmem : ∀ l ∈ ls, l < (hookCells_ev la.len k (arrayRows F)).length :=
+    fun l hl => List.mem_range.mp (hls.subset hl)
+  -- the cell with a given label
+  have key : ∀ i, i < ls.length → ∃ c, c ∈ hookCells_ev la.len k (arrayRows F) ∧
+      labY_ev (hookCells_ev la.len k (arrayRows F)) c = ls.getD i 0 ∧
+      (ls.map (phi_ev (hookCells_ev la.len k (arrayRows F)))).getD i 0 =
+        rpY_ev (hookCells_ev la.len k (arrayRows F)) c + 1 := by
+    intro i hi
+    have e1 : (ls.map (phi_ev (hookCells_ev la.len k (arrayRows F)))).getD i 0 =
+        phi_ev (hookCells_ev la.len k (arrayRows F)) ls[i] := by
+      rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map]
+    have e2 : ls.getD i 0 = ls[i] := List.getD_eq_getElem _ _ hi
+    rw [e1, e2]
+    obtain ⟨c0, hc0, hl0⟩ := lab_surj_ev _ hcs hnd ls[i] (hmem _ (List.getElem_mem hi))
+    unfold phi_ev
+    cases hf : (hookCells_ev la.len k (arrayRows F)).find?
+        (fun c => labY_ev (hookCells_ev la.len k (arrayRows F)) c == ls[i]) with
+    | none =>
+      have := List.find?_eq_none.mp hf c0 hc0
+      simp [hl0] at this
+    | some c =>
+      exact ⟨c, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf, rfl⟩
+  choose! D hD using key
+  obtain ⟨a, hdec, hinc⟩ := hh
+  simp only [List.length_map] at hdec hinc ⊢
+  -- labels increase along the subword
+  have hlab : ∀ i, i + 1 < ls.length →
+      (D i).2 > (D (i + 1)).2 ∨ ((D i).2 = (D (i + 1)).2 ∧
+        rpY_ev (hookCells_ev la.len k (arrayRows F)) (D i) >
+          rpY_ev (hookCells_ev la.len k (arrayRows F)) (D (i + 1))) := by
+    intro i hi
+    apply lab_lt_iff_ev _ _ _ (hD i (by omega)).1 (hD (i + 1) hi).1
+    rw [(hD i (by omega)).2.1, (hD (i + 1) hi).2.1, List.getD_eq_getElem _ _ (by omega),
+      List.getD_eq_getElem _ _ hi]
+    exact List.pairwise_iff_getElem.mp hsorted i (i + 1) (by omega) hi (by omega)
+  -- first part: g grows along the decreasing part
+  have part1 : ∀ i, i ≤ a → i < ls.length →
+      (D i).1.2 - (D i).1.1 + i + 1 ≤ la.part ((D i).2 - 1) := by
+    intro i
+    induction i with
+    | zero =>
+      intro _ h0
+      have := (cs_facts_ev F hB la.len k (D 0) (hD 0 h0).1).2.2.2.2
+      omega
+    | succ i ih =>
+      intro hia him
+      have ih' := ih (by omega) (by omega)
+      have hd := hdec i hia him
+      rw [(hD i (by omega)).2.2, (hD (i + 1) him).2.2] at hd
+      have hl := hlab i him
+      rcases rp_lt_iff_ev _ _ _ (hD (i + 1) him).1 (hD i (by omega)).1 (by omega) with hc | hc
+      · have := cs_g_ev F hB la.len k (D i) (D (i + 1)) (hD i (by omega)).1 (hD (i + 1) him).1 hc
+          (fun _ => by omega)
+        omega
+      · have := cs_col_ev F hB la.len k (D i) (D (i + 1)) (hD i (by omega)).1 (hD (i + 1) him).1
+          hc.1.symm hc.2
+        omega
+  -- second part: S strictly decreases along the increasing part
+  have part2 : ∀ d i, a ≤ i → i + d < ls.length → (D (i + d)).2 + d ≤ (D i).2 := by
+    intro d
+    induction d with
+    | zero => intro i _ _; exact le_refl _
+    | succ d ih =>
+      intro i hai hid
+      have ih' := ih i hai (by omega)
+      have hi := hinc (i + d) (by omega) (by omega)
+      rw [(hD (i + d) (by omega)).2.2, (hD (i + d + 1) (by omega)).2.2] at hi
+      have hl := hlab (i + d) (by omega)
+      rw [show i + (d + 1) = i + d + 1 by omega]
+      omega
+  rcases Nat.eq_zero_or_pos ls.length with h0 | hpos
+  · omega
+  · -- the turning cell
+    have hlast := (cs_facts_ev F hB la.len k (D (ls.length - 1)) (hD _ (by omega)).1)
+    by_cases ha : a ≤ ls.length - 1
+    · have p1 := part1 a (le_refl _) (by omega)
+      have p2 := part2 (ls.length - 1 - a) a (le_refl _) (by omega)
+      rw [show a + (ls.length - 1 - a) = ls.length - 1 by omega] at p2
+      have fa := cs_facts_ev F hB la.len k (D a) (hD a (by omega)).1
+      have := part_gap la (k := la.len - k) (i := (D a).2 - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+      omega
+    · have p1 := part1 (ls.length - 1) (by omega) (by omega)
+      have := part_gap la (k := la.len - k) (i := (D (ls.length - 1)).2 - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+      omega
 
 end HookEv
 
