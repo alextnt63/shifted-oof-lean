@@ -140,13 +140,741 @@ theorem prop_bounds_a (la μ : SP) (h : μ.Subset la) :
     rw [one_mul]
     exact bounds_upper_fu la μ T hT (hpos T hT)
 
-/-- **Proposition (prop:bounds)(b).** Staircase asymptotics. -/
+/-! ### Proposition (prop:bounds)(b): elementary symmetric sums and limits -/
+
+/-- `e_k` of the values `f x`, `x ∈ s`. -/
+noncomputable def Esum_fu (f : ℕ → ℝ) (s : Finset ℕ) (k : ℕ) : ℝ :=
+  ∑ A ∈ s.powersetCard k, ∏ x ∈ A, f x
+
+theorem Esum_zero_fu (f : ℕ → ℝ) (s : Finset ℕ) : Esum_fu f s 0 = 1 := by
+  simp [Esum_fu]
+
+theorem Esum_empty_fu (f : ℕ → ℝ) (k : ℕ) : Esum_fu f ∅ (k + 1) = 0 := by
+  unfold Esum_fu
+  rw [Finset.powersetCard_eq_empty.2 (by simp), Finset.sum_empty]
+
+theorem Esum_insert_fu (f : ℕ → ℝ) (s : Finset ℕ) (x : ℕ) (hx : x ∉ s) (k : ℕ) :
+    Esum_fu f (insert x s) (k + 1) = Esum_fu f s (k + 1) + f x * Esum_fu f s k := by
+  classical
+  unfold Esum_fu
+  rw [Finset.powersetCard_succ_insert hx, Finset.sum_union, Finset.sum_image, Finset.mul_sum]
+  · congr 1
+    apply Finset.sum_congr rfl
+    intro C hC
+    have hxC : x ∉ C := fun h => hx ((Finset.mem_powersetCard.1 hC).1 h)
+    rw [Finset.prod_insert hxC]
+  · intro C hC C' hC' h
+    have hxC : x ∉ C := fun h => hx ((Finset.mem_powersetCard.1 hC).1 h)
+    have hxC' : x ∉ C' := fun h => hx ((Finset.mem_powersetCard.1 hC').1 h)
+    have := congrArg (fun D => D.erase x) h
+    simpa [Finset.erase_insert hxC, Finset.erase_insert hxC'] using this
+  · rw [Finset.disjoint_left]
+    intro A hA hB
+    obtain ⟨C, -, rfl⟩ := Finset.mem_image.1 hB
+    exact hx ((Finset.mem_powersetCard.1 hA).1 (Finset.mem_insert_self x C))
+
+theorem Esum_nonneg_fu (f : ℕ → ℝ) (s : Finset ℕ) (hf : ∀ x ∈ s, 0 ≤ f x) (k : ℕ) :
+    0 ≤ Esum_fu f s k := by
+  apply Finset.sum_nonneg
+  intro A hA
+  exact Finset.prod_nonneg fun x hx => hf x ((Finset.mem_powersetCard.1 hA).1 hx)
+
+theorem pow_bernoulli_fu (p f : ℝ) (hp : 0 ≤ p) (hf : 0 ≤ f) (k : ℕ) :
+    p ^ (k + 1) + (k + 1) * f * p ^ k ≤ (p + f) ^ (k + 1) := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    have h1 : (p + f) * (p ^ (k + 1) + (k + 1) * f * p ^ k) ≤ (p + f) * (p + f) ^ (k + 1) :=
+      mul_le_mul_of_nonneg_left ih (by positivity)
+    have key : (p + f) * (p ^ (k + 1) + (k + 1) * f * p ^ k) =
+        p ^ (k + 1 + 1) + ((k : ℝ) + 1 + 1) * f * p ^ (k + 1) + (k + 1) * f ^ 2 * p ^ k := by ring
+    have h2 : (0 : ℝ) ≤ (k + 1) * f ^ 2 * p ^ k := by positivity
+    have h3 : (p + f) * (p + f) ^ (k + 1) = (p + f) ^ (k + 1 + 1) := by ring
+    push_cast
+    linarith
+
+theorem pow_sub_le_fu (a c : ℝ) (ha : 0 ≤ a) (hac : a ≤ c) (k : ℕ) :
+    c ^ (k + 1) - a ^ (k + 1) ≤ (k + 1) * (c - a) * c ^ k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    have hc : 0 ≤ c := ha.trans hac
+    have h1 : a ^ (k + 1) ≤ c ^ (k + 1) := pow_le_pow_left₀ ha hac _
+    have e : c ^ (k + 1 + 1) - a ^ (k + 1 + 1) =
+        c * (c ^ (k + 1) - a ^ (k + 1)) + a ^ (k + 1) * (c - a) := by ring
+    have h2 : c * (c ^ (k + 1) - a ^ (k + 1)) ≤ c * ((k + 1) * (c - a) * c ^ k) :=
+      mul_le_mul_of_nonneg_left ih hc
+    have h3 : a ^ (k + 1) * (c - a) ≤ c ^ (k + 1) * (c - a) :=
+      mul_le_mul_of_nonneg_right h1 (by linarith)
+    have e2 : c * ((k + 1) * (c - a) * c ^ k) + c ^ (k + 1) * (c - a) =
+        ((k : ℝ) + 1 + 1) * (c - a) * c ^ (k + 1) := by ring
+    push_cast
+    linarith
+
+theorem Esum_upper_fu (f : ℕ → ℝ) (hf : ∀ x, 0 ≤ f x) (s : Finset ℕ) :
+    ∀ k, Esum_fu f s k * k.factorial ≤ (∑ x ∈ s, f x) ^ k := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    intro k
+    cases k with
+    | zero => simp [Esum_zero_fu]
+    | succ k => simp [Esum_empty_fu]
+  | insert x s hx ih =>
+    intro k
+    cases k with
+    | zero => simp [Esum_zero_fu]
+    | succ k =>
+      rw [Esum_insert_fu f s x hx, Finset.sum_insert hx, Nat.factorial_succ]
+      have h1 := ih (k + 1)
+      have h2 := ih k
+      rw [Nat.factorial_succ] at h1
+      have hp : 0 ≤ ∑ x ∈ s, f x := Finset.sum_nonneg fun x _ => hf x
+      have hb := pow_bernoulli_fu (∑ x ∈ s, f x) (f x) hp (hf x) k
+      have h3 : (k + 1 : ℝ) * f x * (Esum_fu f s k * k.factorial) ≤
+          (k + 1 : ℝ) * f x * (∑ x ∈ s, f x) ^ k :=
+        mul_le_mul_of_nonneg_left h2 (by have := hf x; positivity)
+      push_cast at h1 ⊢
+      have e : f x + ∑ x ∈ s, f x = ∑ x ∈ s, f x + f x := add_comm _ _
+      rw [e]
+      nlinarith
+
+theorem Esum_lower_fu (f : ℕ → ℝ) (F : ℝ) (hF : 0 ≤ F) (s : Finset ℕ)
+    (hf : ∀ x ∈ s, 0 ≤ f x ∧ f x ≤ F) :
+    ∀ k : ℕ, (max (∑ x ∈ s, f x - (k : ℝ) * F) 0) ^ k ≤ Esum_fu f s k * k.factorial := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    intro k
+    cases k with
+    | zero => simp [Esum_zero_fu]
+    | succ k =>
+      have : max ((0 : ℝ) - ((k + 1 : ℕ) : ℝ) * F) 0 = 0 := by
+        apply max_eq_right
+        have : (0 : ℝ) ≤ ((k + 1 : ℕ) : ℝ) * F := by positivity
+        linarith
+      rw [Finset.sum_empty, this, Esum_empty_fu]; simp
+  | insert x s hx ih =>
+    have hfs : ∀ y ∈ s, 0 ≤ f y ∧ f y ≤ F := fun y hy => hf y (Finset.mem_insert_of_mem hy)
+    have hfx := hf x (Finset.mem_insert_self x s)
+    intro k
+    cases k with
+    | zero => simp [Esum_zero_fu]
+    | succ k =>
+      rw [Esum_insert_fu f s x hx, Finset.sum_insert hx, Nat.factorial_succ]
+      have h1 := ih hfs (k + 1)
+      have h2 := ih hfs k
+      rw [Nat.factorial_succ] at h1
+      set p := ∑ x ∈ s, f x with hp
+      set a := max (p - ((k + 1 : ℕ) : ℝ) * F) 0 with ha
+      set b := max (p - (k : ℝ) * F) 0 with hb
+      set c := max (f x + p - ((k + 1 : ℕ) : ℝ) * F) 0 with hc
+      have ha0 : 0 ≤ a := le_max_right _ _
+      have hb0 : 0 ≤ b := le_max_right _ _
+      have hc0 : 0 ≤ c := le_max_right _ _
+      have hcb : c ≤ b := by
+        apply max_le _ hb0
+        have : f x + p - ((k + 1 : ℕ) : ℝ) * F ≤ p - (k : ℝ) * F := by push_cast; linarith [hfx.2]
+        exact this.trans (le_max_left _ _)
+      have hcaf : c ≤ a + f x := by
+        apply max_le
+        · have : p - ((k + 1 : ℕ) : ℝ) * F ≤ a := le_max_left _ _
+          linarith
+        · linarith [hfx.1]
+      -- `c^{k+1} ≤ a^{k+1} + (k+1) f b^k`
+      have key : c ^ (k + 1) ≤ a ^ (k + 1) + (k + 1) * f x * b ^ k := by
+        rcases le_total c a with hca | hac
+        · have h3 : c ^ (k + 1) ≤ a ^ (k + 1) := pow_le_pow_left₀ hc0 hca _
+          have h4 : (0 : ℝ) ≤ (k + 1) * f x * b ^ k := by have := hfx.1; positivity
+          linarith
+        · have h3 := pow_sub_le_fu a c ha0 hac k
+          have h4 : c ^ k ≤ b ^ k := pow_le_pow_left₀ hc0 hcb _
+          have h5 : (k + 1 : ℝ) * (c - a) * c ^ k ≤ (k + 1) * f x * b ^ k := by
+            apply mul_le_mul _ h4 (by positivity) (by have := hfx.1; positivity)
+            apply mul_le_mul_of_nonneg_left _ (by positivity)
+            linarith
+          linarith
+      have h6 : (k + 1 : ℝ) * f x * b ^ k ≤ (k + 1 : ℝ) * f x * (Esum_fu f s k * k.factorial) :=
+        mul_le_mul_of_nonneg_left h2 (by have := hfx.1; positivity)
+      push_cast at h1 ⊢
+      nlinarith
+
+/-! Limits of the rational functions of `m` that occur. `N_m = m(m+1)/2`. -/
+
+open Filter Topology in
+theorem tendsto_quad_fu (a b c a' b' c' : ℝ) (ha : a ≠ 0) (ha' : a' ≠ 0) :
+    Tendsto (fun m : ℕ => (a * (m : ℝ) ^ 2 + b * m + c) / (a' * (m : ℝ) ^ 2 + b' * m + c')) atTop
+      (𝓝 (a / a')) := by
+  have h := Polynomial.div_tendsto_atTop_leadingCoeff_div_of_degree_eq
+    (P := Polynomial.C a * Polynomial.X ^ 2 + Polynomial.C b * Polynomial.X + Polynomial.C c)
+    (Q := Polynomial.C a' * Polynomial.X ^ 2 + Polynomial.C b' * Polynomial.X + Polynomial.C c')
+    (by rw [Polynomial.degree_quadratic ha, Polynomial.degree_quadratic ha'])
+  rw [Polynomial.leadingCoeff_quadratic ha, Polynomial.leadingCoeff_quadratic ha'] at h
+  have h2 := h.comp tendsto_natCast_atTop_atTop
+  refine h2.congr (fun m => ?_)
+  simp
+
+/-- `N_m - i` as a real number. -/
+noncomputable def Nm_fu (m : ℕ) : ℝ := (m : ℝ) * (m + 1) / 2
+
+open Filter Topology in
+theorem tendsto_ratio_fu (c : ℝ) (k : ℕ) :
+    Tendsto (fun m : ℕ => ∏ i ∈ range k, ((Nm_fu m + c * m) / (Nm_fu m - i))) atTop (𝓝 1) := by
+  have : (1 : ℝ) = ∏ _i ∈ range k, (1 : ℝ) := by simp
+  rw [this]
+  apply tendsto_finsetProd
+  intro i _
+  have h := tendsto_quad_fu (1 / 2) (1 / 2 + c) 0 (1 / 2) (1 / 2) (-(i : ℝ)) (by norm_num) (by norm_num)
+  rw [div_self (by norm_num : (1 / 2 : ℝ) ≠ 0)] at h
+  refine h.congr (fun m => ?_)
+  unfold Nm_fu
+  congr 1 <;> ring
+
+open Filter Topology in
+theorem tendsto_small_fu (a : ℝ) (k : ℕ) :
+    Tendsto (fun m : ℕ => (1 / (m : ℝ)) * ∏ i ∈ range k, (((m : ℝ) * (m + a)) / (Nm_fu m - i)))
+      atTop (𝓝 0) := by
+  have hprod : Tendsto (fun m : ℕ => ∏ i ∈ range k, (((m : ℝ) * (m + a)) / (Nm_fu m - i))) atTop
+      (𝓝 (∏ _i ∈ range k, (2 : ℝ))) := by
+    apply tendsto_finsetProd
+    intro i _
+    have h := tendsto_quad_fu 1 a 0 (1 / 2) (1 / 2) (-(i : ℝ)) (by norm_num) (by norm_num)
+    rw [show (1 : ℝ) / (1 / 2) = 2 by norm_num] at h
+    refine h.congr (fun m => ?_)
+    unfold Nm_fu
+    congr 1 <;> ring
+  have h0 : Tendsto (fun m : ℕ => 1 / (m : ℝ)) atTop (𝓝 0) := tendsto_one_div_atTop_nhds_zero_nat
+  have := h0.mul hprod
+  rwa [zero_mul] at this
+
+/-! Tableau side: `S(m) = ∑_{T ∈ SOOT(δ_m/μ)} ∏_u factor`, split by the set of large letters. -/
+
+theorem stair_factor_fu (μ : SP) (m : ℕ)
+    (T : Filling (SP.staircase m).len μ.parts.length (fun i => μ.parts.get i))
+    (hT : T ∈ SP.SOOTL (SP.staircase m) μ.parts) (u : Cell μ.parts.length (fun i => μ.parts.get i)) :
+    (1 : ℚ) ≤ factor (SP.staircase m).toStrictPart.lam T u ∧
+      ((T u).1.val : ℚ) + 1 - μ.part 0 ≤ factor (SP.staircase m).toStrictPart.lam T u ∧
+      factor (SP.staircase m).toStrictPart.lam T u ≤ ((T u).1.val : ℚ) + 1 + μ.part 0 := by
+  have hc := content_lt_part0 μ u
+  have hk := ((mem_soot_staircase m _ T).1 hT).2 u
+  have hcq : (content u : ℚ) < μ.part 0 := by exact_mod_cast hc
+  have hkq : (content u : ℚ) ≤ (T u).1.val := by exact_mod_cast hk
+  have h0 : (0 : ℚ) ≤ content u := by positivity
+  have h1 : (0 : ℚ) ≤ ((T u).1.val : ℚ) := by positivity
+  unfold factor
+  rw [lam_r_staircase]
+  push_cast
+  split_ifs <;> refine ⟨by linarith, by linarith, by linarith⟩
+
+/-- The weight of a tableau, as a real number. -/
+noncomputable def wR_fu (μ : SP) (m : ℕ)
+    (T : Filling (SP.staircase m).len μ.parts.length (fun i => μ.parts.get i)) : ℝ :=
+  ∏ u, ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ)
+
+theorem card_cells_fu (μ : SP) :
+    (univ : Finset (Cell μ.parts.length (fun i => μ.parts.get i))).card = μ.size := by
+  have := sum_get_eq_size μ
+  simpa [Fintype.card_sigma] using this
+
+theorem wR_bounds_fu (μ : SP) (m : ℕ)
+    (T : Filling (SP.staircase m).len μ.parts.length (fun i => μ.parts.get i))
+    (hT : T ∈ SP.SOOTL (SP.staircase m) μ.parts) :
+    0 ≤ wR_fu μ m T ∧ wR_fu μ m T ≤ ((m : ℝ) + μ.part 0) ^ μ.size := by
+  have hnn : ∀ u, (0 : ℝ) ≤ ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) := by
+    intro u
+    have := (stair_factor_fu μ m T hT u).1
+    have h2 : ((1 : ℚ) : ℝ) ≤ ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) := by
+      exact_mod_cast this
+    push_cast at h2; linarith
+  refine ⟨Finset.prod_nonneg fun u _ => hnn u, ?_⟩
+  unfold wR_fu
+  calc ∏ u, ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ)
+      ≤ ∏ _u : Cell μ.parts.length (fun i => μ.parts.get i), ((m : ℝ) + μ.part 0) := by
+        apply Finset.prod_le_prod₀ (fun u _ => hnn u)
+        intro u _
+        have := (stair_factor_fu μ m T hT u).2.2
+        have h2 : ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) ≤
+            ((((T u).1.val : ℚ) + 1 + μ.part 0 : ℚ) : ℝ) := by exact_mod_cast this
+        have h3 : (T u).1.val < m := lt_of_lt_of_eq (T u).1.isLt (staircase_len m)
+        have h4 : (((T u).1.val : ℕ) : ℝ) + 1 ≤ m := by exact_mod_cast h3
+        push_cast at h2
+        linarith
+    _ = ((m : ℝ) + μ.part 0) ^ μ.size := by rw [Finset.prod_const, card_cells_fu]
+
+theorem wR_kpart_fu (μ : SP) (m : ℕ)
+    (T : Filling (SP.staircase m).len μ.parts.length (fun i => μ.parts.get i))
+    (hT : T ∈ SP.SOOTL (SP.staircase m) μ.parts)
+    (hc : (bigSet (μ.part 0 - 1) T).card = μ.size) :
+    ∏ x ∈ bigSet (μ.part 0 - 1) T, ((x : ℝ) + 1 - μ.part 0) ≤ wR_fu μ m T ∧
+      wR_fu μ m T ≤ ∏ x ∈ bigSet (μ.part 0 - 1) T, ((x : ℝ) + 1 + μ.part 0) := by
+  classical
+  have hsub : bigSet (μ.part 0 - 1) T ⊆ univ.image fun u => (T u).1.val := Finset.filter_subset _ _
+  have hle : (univ.image fun u => (T u).1.val).card ≤ μ.size := by
+    rw [← card_cells_fu μ]; exact Finset.card_image_le
+  have himg : bigSet (μ.part 0 - 1) T = univ.image fun u => (T u).1.val :=
+    Finset.eq_of_subset_of_card_le hsub (by rw [hc]; exact hle)
+  have hinj : Set.InjOn (fun u => (T u).1.val)
+      ↑(univ : Finset (Cell μ.parts.length (fun i => μ.parts.get i))) := by
+    apply Finset.card_image_iff.1
+    rw [← himg, hc, card_cells_fu]
+  have hge : ∀ u, μ.part 0 - 1 ≤ (T u).1.val := by
+    intro u
+    have : (T u).1.val ∈ bigSet (μ.part 0 - 1) T := by
+      rw [himg]; exact Finset.mem_image_of_mem _ (Finset.mem_univ u)
+    exact (mem_bigSet.1 this).1
+  have hprod : ∀ G : ℕ → ℝ, ∏ x ∈ bigSet (μ.part 0 - 1) T, G x = ∏ u, G (T u).1.val := by
+    intro G
+    rw [himg, Finset.prod_image]
+    intro x hx y hy hxy
+    exact hinj (Finset.mem_coe.2 hx) (Finset.mem_coe.2 hy) hxy
+  have hnn : ∀ u, (0 : ℝ) ≤ ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) := by
+    intro u
+    have := (stair_factor_fu μ m T hT u).1
+    have h2 : ((1 : ℚ) : ℝ) ≤ ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) := by
+      exact_mod_cast this
+    push_cast at h2; linarith
+  rw [hprod, hprod]
+  unfold wR_fu
+  constructor
+  · apply Finset.prod_le_prod₀
+    · intro u _
+      have := hge u
+      have h2 : (μ.part 0 : ℝ) ≤ ((T u).1.val : ℝ) + 1 := by exact_mod_cast (by omega : μ.part 0 ≤ (T u).1.val + 1)
+      linarith
+    · intro u _
+      have := (stair_factor_fu μ m T hT u).2.1
+      have h2 : ((((T u).1.val : ℚ) + 1 - μ.part 0 : ℚ) : ℝ) ≤
+          ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) := by exact_mod_cast this
+      push_cast at h2
+      linarith
+  · apply Finset.prod_le_prod₀ (fun u _ => hnn u)
+    intro u _
+    have := (stair_factor_fu μ m T hT u).2.2
+    have h2 : ((factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) ≤
+        ((((T u).1.val : ℚ) + 1 + μ.part 0 : ℚ) : ℝ) := by exact_mod_cast this
+    push_cast at h2
+    linarith
+
+theorem bigSet_maps_fu (μ : SP) (m : ℕ)
+    (T : Filling (SP.staircase m).len μ.parts.length (fun i => μ.parts.get i)) :
+    bigSet (μ.part 0 - 1) T ⊆ Ico (μ.part 0 - 1) m := by
+  intro x hx
+  obtain ⟨h1, u, rfl⟩ := mem_bigSet.1 hx
+  have h3 : (T u).1.val < m := lt_of_lt_of_eq (T u).1.isLt (staircase_len m)
+  exact mem_Ico.2 ⟨h1, h3⟩
+
+open Classical in
+theorem kpart_sum_fu (μ : SP) (hμ : 0 < μ.len) (m : ℕ) (hm : μ.part 0 ≤ m) :
+    (cmu μ μ.size : ℝ) * Esum_fu (fun x => (x : ℝ) + 1 - μ.part 0) (Ico (μ.part 0 - 1) m) μ.size ≤
+        ∑ T ∈ (SP.SOOTL (SP.staircase m) μ.parts).filter
+          (fun T => (bigSet (μ.part 0 - 1) T).card = μ.size), wR_fu μ m T ∧
+      ∑ T ∈ (SP.SOOTL (SP.staircase m) μ.parts).filter
+          (fun T => (bigSet (μ.part 0 - 1) T).card = μ.size), wR_fu μ m T ≤
+        (cmu μ μ.size : ℝ) * Esum_fu (fun x => (x : ℝ) + 1 + μ.part 0) (Ico (μ.part 0 - 1) m) μ.size := by
+  set S := SP.SOOTL (SP.staircase m) μ.parts with hS
+  set SK := S.filter (fun T => (bigSet (μ.part 0 - 1) T).card = μ.size) with hSK
+  have hmaps : ∀ T ∈ SK, bigSet (μ.part 0 - 1) T ∈ (Ico (μ.part 0 - 1) m).powersetCard μ.size := by
+    intro T hT
+    rw [hSK, mem_filter] at hT
+    exact mem_powersetCard.2 ⟨bigSet_maps_fu μ m T, hT.2⟩
+  have hfib : ∀ A ∈ (Ico (μ.part 0 - 1) m).powersetCard μ.size,
+      SK.filter (fun T => bigSet (μ.part 0 - 1) T = A) =
+        S.filter (fun T => bigSet (μ.part 0 - 1) T = A) := by
+    intro A hA
+    rw [hSK, Finset.filter_filter]
+    apply Finset.filter_congr
+    intro T _
+    constructor
+    · exact fun h => h.2
+    · intro h; exact ⟨by rw [h]; exact (mem_powersetCard.1 hA).2, h⟩
+  have hcard : ∀ A ∈ (Ico (μ.part 0 - 1) m).powersetCard μ.size,
+      (S.filter (fun T => bigSet (μ.part 0 - 1) T = A)).card = cmu μ μ.size := by
+    intro A hA
+    rw [hS, stair_fiber_card μ hμ m hm A (mem_powersetCard.1 hA).1, (mem_powersetCard.1 hA).2]
+  rw [← Finset.sum_fiberwise_of_maps_to hmaps (fun T => wR_fu μ m T)]
+  unfold Esum_fu
+  rw [Finset.mul_sum, Finset.mul_sum]
+  constructor
+  · apply Finset.sum_le_sum
+    intro A hA
+    rw [hfib A hA]
+    calc (cmu μ μ.size : ℝ) * ∏ x ∈ A, ((x : ℝ) + 1 - μ.part 0)
+        = ∑ _T ∈ S.filter (fun T => bigSet (μ.part 0 - 1) T = A),
+            ∏ x ∈ A, ((x : ℝ) + 1 - μ.part 0) := by
+          rw [Finset.sum_const, hcard A hA, nsmul_eq_mul]
+      _ ≤ _ := Finset.sum_le_sum (fun T hT => by
+          rw [mem_filter] at hT
+          have := (wR_kpart_fu μ m T hT.1 (by rw [hT.2]; exact (mem_powersetCard.1 hA).2)).1
+          rw [hT.2] at this
+          exact this)
+  · apply Finset.sum_le_sum
+    intro A hA
+    rw [hfib A hA]
+    calc ∑ T ∈ S.filter (fun T => bigSet (μ.part 0 - 1) T = A), wR_fu μ m T
+        ≤ ∑ _T ∈ S.filter (fun T => bigSet (μ.part 0 - 1) T = A),
+            ∏ x ∈ A, ((x : ℝ) + 1 + μ.part 0) := Finset.sum_le_sum (fun T hT => by
+          rw [mem_filter] at hT
+          have := (wR_kpart_fu μ m T hT.1 (by rw [hT.2]; exact (mem_powersetCard.1 hA).2)).2
+          rw [hT.2] at this
+          exact this)
+      _ = _ := by rw [Finset.sum_const, hcard A hA, nsmul_eq_mul]
+
+theorem part0_le_size_fu (μ : SP) (hμ : 0 < μ.len) : μ.part 0 ≤ μ.size := by
+  obtain ⟨p, rest, hp⟩ : ∃ p rest, μ.parts = p :: rest := List.exists_cons_of_length_pos hμ
+  simp [SP.part, SP.size, hp]
+
+open Classical in
+theorem rest_card_fu (μ : SP) (hμ : 0 < μ.len) (m : ℕ) (hm : μ.part 0 ≤ m) :
+    ((SP.SOOTL (SP.staircase m) μ.parts).filter
+        (fun T => ¬ (bigSet (μ.part 0 - 1) T).card = μ.size)).card ≤
+      (∑ j ∈ Icc 1 (μ.size - 1), cmu μ j) * m ^ (μ.size - 1) := by
+  have ha := part0_pos μ hμ
+  have hk1 : 1 ≤ μ.size := Nat.succ_le_of_lt (lt_of_lt_of_le ha (part0_le_size_fu μ hμ))
+  set S := SP.SOOTL (SP.staircase m) μ.parts with hS
+  set SK := S.filter (fun T => (bigSet (μ.part 0 - 1) T).card = μ.size) with hSK
+  have hsplit := Finset.card_filter_add_card_filter_not (s := S)
+    (fun T => (bigSet (μ.part 0 - 1) T).card = μ.size)
+  have hmaps : ∀ T ∈ SK, bigSet (μ.part 0 - 1) T ∈ (Ico (μ.part 0 - 1) m).powersetCard μ.size := by
+    intro T hT
+    rw [hSK, mem_filter] at hT
+    exact mem_powersetCard.2 ⟨bigSet_maps_fu μ m T, hT.2⟩
+  have hSKc : SK.card = (m - μ.part 0 + 1).choose μ.size * cmu μ μ.size := by
+    rw [Finset.card_eq_sum_card_fiberwise
+      (fun T hT => Finset.mem_coe.2 (hmaps T (Finset.mem_coe.1 hT)))]
+    rw [Finset.sum_congr rfl (g := fun _ => cmu μ μ.size)]
+    · rw [Finset.sum_const, Finset.card_powersetCard, Nat.card_Ico, smul_eq_mul,
+        show m - (μ.part 0 - 1) = m - μ.part 0 + 1 by omega]
+    · intro A hA
+      rw [hSK, Finset.filter_filter]
+      have hc := stair_fiber_card μ hμ m hm A (mem_powersetCard.1 hA).1
+      rw [(mem_powersetCard.1 hA).2] at hc
+      rw [← hc]
+      congr 1
+      apply Finset.filter_congr
+      intro T _
+      constructor
+      · exact fun h => h.2
+      · intro h; exact ⟨by rw [h]; exact (mem_powersetCard.1 hA).2, h⟩
+  have hbin := thm_stpoly_binom μ hμ m hm
+  unfold SP.sootCard at hbin
+  have hI : Icc 1 μ.size = insert μ.size (Icc 1 (μ.size - 1)) := by
+    ext x; simp only [mem_Icc, mem_insert]; omega
+  rw [hI, Finset.sum_insert (by simp only [mem_Icc]; omega)] at hbin
+  have hrest : (S.filter (fun T => ¬ (bigSet (μ.part 0 - 1) T).card = μ.size)).card =
+      ∑ j ∈ Icc 1 (μ.size - 1), cmu μ j * (m - μ.part 0 + 1).choose j := by
+    have h1 : SK.card + (S.filter (fun T => ¬ (bigSet (μ.part 0 - 1) T).card = μ.size)).card =
+        S.card := hsplit
+    rw [hSKc, hbin] at h1
+    linarith
+  rw [hrest, Finset.sum_mul]
+  apply Finset.sum_le_sum
+  intro j hj
+  rw [mem_Icc] at hj
+  apply Nat.mul_le_mul_left
+  calc (m - μ.part 0 + 1).choose j ≤ (m - μ.part 0 + 1) ^ j := Nat.choose_le_pow _ _
+    _ ≤ m ^ j := Nat.pow_le_pow_left (by omega) j
+    _ ≤ m ^ (μ.size - 1) := Nat.pow_le_pow_right (by omega) hj.2
+
+theorem sum_range_lin_fu (m : ℕ) (c : ℝ) :
+    ∑ x ∈ range m, ((x : ℝ) + c) = (m : ℝ) * (m - 1) / 2 + c * m := by
+  induction m with
+  | zero => simp
+  | succ m ih => rw [Finset.sum_range_succ, ih]; push_cast; ring
+
+open Classical in
+/-- The two-sided estimate of `S(m)`. -/
+theorem S_bounds_fu (μ : SP) (hμ : 0 < μ.len) (m : ℕ) (hm : μ.part 0 ≤ m) :
+    (cmu μ μ.size : ℝ) * (max (Nm_fu m + (-((μ.part 0 : ℝ) + μ.size)) * m) 0) ^ μ.size /
+        μ.size.factorial ≤ ∑ T ∈ SP.SOOTL (SP.staircase m) μ.parts, wR_fu μ m T ∧
+      ∑ T ∈ SP.SOOTL (SP.staircase m) μ.parts, wR_fu μ m T ≤
+        (cmu μ μ.size : ℝ) * (Nm_fu m + μ.part 0 * m) ^ μ.size / μ.size.factorial +
+          ((∑ j ∈ Icc 1 (μ.size - 1), cmu μ j : ℕ) : ℝ) *
+            ((m : ℝ) ^ (μ.size - 1) * ((m : ℝ) + μ.part 0) ^ μ.size) := by
+  have ha := part0_pos μ hμ
+  have haR : (1 : ℝ) ≤ μ.part 0 := by exact_mod_cast ha
+  have hmR : (μ.part 0 : ℝ) ≤ m := by exact_mod_cast hm
+  have hfac : (0 : ℝ) < μ.size.factorial := by exact_mod_cast Nat.factorial_pos _
+  have hc0 : (0 : ℝ) ≤ cmu μ μ.size := by positivity
+  set S := SP.SOOTL (SP.staircase m) μ.parts with hS
+  have hsplit := Finset.sum_filter_add_sum_filter_not S
+    (fun T => (bigSet (μ.part 0 - 1) T).card = μ.size) (fun T => wR_fu μ m T)
+  have hk := kpart_sum_fu μ hμ m hm
+  -- the rest
+  have hrest0 : 0 ≤ ∑ T ∈ S.filter (fun T => ¬ (bigSet (μ.part 0 - 1) T).card = μ.size),
+      wR_fu μ m T :=
+    Finset.sum_nonneg fun T hT => (wR_bounds_fu μ m T (Finset.mem_of_mem_filter _ hT)).1
+  have hrest1 : ∑ T ∈ S.filter (fun T => ¬ (bigSet (μ.part 0 - 1) T).card = μ.size),
+      wR_fu μ m T ≤ ((∑ j ∈ Icc 1 (μ.size - 1), cmu μ j : ℕ) : ℝ) *
+        ((m : ℝ) ^ (μ.size - 1) * ((m : ℝ) + μ.part 0) ^ μ.size) := by
+    have h1 := Finset.sum_le_card_nsmul
+      (S.filter (fun T => ¬ (bigSet (μ.part 0 - 1) T).card = μ.size)) (fun T => wR_fu μ m T)
+      (((m : ℝ) + μ.part 0) ^ μ.size)
+      (fun T hT => (wR_bounds_fu μ m T (Finset.mem_of_mem_filter _ hT)).2)
+    rw [nsmul_eq_mul] at h1
+    have h2 : ((S.filter (fun T => ¬ (bigSet (μ.part 0 - 1) T).card = μ.size)).card : ℝ) ≤
+        ((∑ j ∈ Icc 1 (μ.size - 1), cmu μ j : ℕ) : ℝ) * (m : ℝ) ^ (μ.size - 1) := by
+      exact_mod_cast rest_card_fu μ hμ m hm
+    have h3 : (0 : ℝ) ≤ ((m : ℝ) + μ.part 0) ^ μ.size := by positivity
+    calc _ ≤ _ := h1
+      _ ≤ (((∑ j ∈ Icc 1 (μ.size - 1), cmu μ j : ℕ) : ℝ) * (m : ℝ) ^ (μ.size - 1)) *
+          ((m : ℝ) + μ.part 0) ^ μ.size := mul_le_mul_of_nonneg_right h2 h3
+      _ = _ := by ring
+  -- `e_k` bounds
+  have hup : Esum_fu (fun x => (x : ℝ) + 1 + μ.part 0) (Ico (μ.part 0 - 1) m) μ.size ≤
+      (Nm_fu m + μ.part 0 * m) ^ μ.size / μ.size.factorial := by
+    rw [le_div_iff₀ hfac]
+    refine (Esum_upper_fu _ (fun x => by positivity) _ _).trans ?_
+    apply pow_le_pow_left₀ (Finset.sum_nonneg fun x _ => by positivity)
+    calc ∑ x ∈ Ico (μ.part 0 - 1) m, ((x : ℝ) + 1 + μ.part 0)
+        ≤ ∑ x ∈ range m, ((x : ℝ) + 1 + μ.part 0) := by
+          apply Finset.sum_le_sum_of_subset_of_nonneg
+          · intro x hx; rw [mem_Ico] at hx; exact mem_range.2 hx.2
+          · intro x _ _; positivity
+      _ = Nm_fu m + μ.part 0 * m := by
+          have e : ∀ x ∈ range m, ((x : ℝ) + 1 + μ.part 0) = (x : ℝ) + (1 + μ.part 0) :=
+            fun x _ => add_assoc _ _ _
+          rw [Finset.sum_congr rfl e, sum_range_lin_fu]
+          unfold Nm_fu; ring
+  have hlo : (max (Nm_fu m + (-((μ.part 0 : ℝ) + μ.size)) * m) 0) ^ μ.size / μ.size.factorial ≤
+      Esum_fu (fun x => (x : ℝ) + 1 - μ.part 0) (Ico (μ.part 0 - 1) m) μ.size := by
+    rw [div_le_iff₀ hfac]
+    have hf : ∀ x ∈ Ico (μ.part 0 - 1) m,
+        0 ≤ (x : ℝ) + 1 - μ.part 0 ∧ (x : ℝ) + 1 - μ.part 0 ≤ m := by
+      intro x hx
+      rw [mem_Ico] at hx
+      have h1 : (μ.part 0 : ℝ) ≤ (x : ℝ) + 1 := by exact_mod_cast (by omega : μ.part 0 ≤ x + 1)
+      have h2 : (x : ℝ) + 1 ≤ m := by exact_mod_cast hx.2
+      constructor <;> linarith
+    refine le_trans ?_ (Esum_lower_fu _ (m : ℝ) (by positivity) _ hf μ.size)
+    apply pow_le_pow_left₀ (le_max_right _ _)
+    apply max_le_max _ le_rfl
+    have hp : ∑ x ∈ Ico (μ.part 0 - 1) m, ((x : ℝ) + 1 - μ.part 0) =
+        ((m : ℝ) - μ.part 0 + 1) * ((m : ℝ) - μ.part 0) / 2 := by
+      rw [Finset.sum_Ico_eq_sum_range]
+      have hb : ((μ.part 0 - 1 : ℕ) : ℝ) = (μ.part 0 : ℝ) - 1 := by
+        rw [Nat.cast_sub ha]; simp
+      have e : ∀ y ∈ range (m - (μ.part 0 - 1)),
+          (((μ.part 0 - 1 + y : ℕ) : ℝ) + 1 - μ.part 0) = (y : ℝ) + 0 := by
+        intro y _
+        rw [Nat.cast_add, hb]; ring
+      rw [Finset.sum_congr rfl e, sum_range_lin_fu]
+      have hM : ((m - (μ.part 0 - 1) : ℕ) : ℝ) = (m : ℝ) - μ.part 0 + 1 := by
+        rw [Nat.cast_sub (by omega), hb]; ring
+      rw [hM]; ring
+    rw [hp]
+    unfold Nm_fu
+    nlinarith [mul_nonneg (sub_nonneg.2 haR) (le_trans zero_le_one haR)]
+  constructor
+  · rw [← hsplit]
+    have h1 : (cmu μ μ.size : ℝ) * (max (Nm_fu m + (-((μ.part 0 : ℝ) + μ.size)) * m) 0) ^ μ.size /
+        μ.size.factorial ≤ (cmu μ μ.size : ℝ) *
+          Esum_fu (fun x => (x : ℝ) + 1 - μ.part 0) (Ico (μ.part 0 - 1) m) μ.size := by
+      rw [mul_div_assoc]
+      exact mul_le_mul_of_nonneg_left hlo hc0
+    linarith [hk.1]
+  · rw [← hsplit]
+    have h1 : (cmu μ μ.size : ℝ) *
+        Esum_fu (fun x => (x : ℝ) + 1 + μ.part 0) (Ico (μ.part 0 - 1) m) μ.size ≤
+        (cmu μ μ.size : ℝ) * (Nm_fu m + μ.part 0 * m) ^ μ.size / μ.size.factorial := by
+      rw [mul_div_assoc]
+      exact mul_le_mul_of_nonneg_left hup hc0
+    linarith [hk.2]
+
+/-! The squeeze. -/
+
+theorem staircase_size_fu (m : ℕ) : (SP.staircase m).size * 2 = m * (m + 1) := by
+  have h : ∀ m : ℕ, (List.range' 1 m).sum * 2 = m * (m + 1) := by
+    intro m
+    induction m with
+    | zero => simp
+    | succ m ih => rw [List.range'_concat, List.sum_append, add_mul, ih]; simp; ring
+  simp only [SP.size, SP.staircase, List.sum_reverse]
+  exact h m
+
+theorem subset_staircase_fu (μ : SP) (m : ℕ) (hm : μ.part 0 ≤ m) : μ.Subset (SP.staircase m) := by
+  have key : ∀ i, i < μ.len → μ.part i + i ≤ m := by
+    intro i hi
+    have := strict_gap μ.parts μ.strict (k := 0) (i := i) (Nat.zero_le _) hi
+    simp only [SP.part] at hm ⊢
+    omega
+  have hpos : ∀ i, i < μ.len → 0 < μ.part i := by
+    intro i hi
+    simp only [SP.part]
+    rw [getD_eq_get' _ i hi]
+    exact μ.pos _ (List.get_mem _ _)
+  refine ⟨?_, fun i => ?_⟩
+  · rw [staircase_len]
+    by_contra hc
+    have h1 := key m (by omega)
+    have h2 := hpos m (by omega)
+    omega
+  · by_cases hi : i < μ.len
+    · have h1 := key i hi
+      have h2 := hpos i hi
+      rw [staircase_part m i (by omega)]
+      omega
+    · have : μ.part i = 0 := by
+        simp only [SP.part, List.getD_eq_getElem?_getD]
+        rw [List.getElem?_eq_none (by unfold SP.len at hi; omega)]; rfl
+      omega
+
+open Filter Topology in
+/-- **Proposition (prop:bounds)(b)**, first limit. -/
+theorem bounds_b_first_fu (μ : SP) (hμ : 0 < μ.len) :
+    Tendsto (fun m : ℕ => (SP.g (SP.staircase m) μ : ℝ) / SP.g (SP.staircase m) SP.empty) atTop
+      (𝓝 (2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℝ) / μ.size.factorial)) := by
+  classical
+  have ha := part0_pos μ hμ
+  have hk1 : 1 ≤ μ.size := Nat.succ_le_of_lt (lt_of_lt_of_le ha (part0_le_size_fu μ hμ))
+  have hfac : (0 : ℝ) < μ.size.factorial := by exact_mod_cast Nat.factorial_pos _
+  set c0 : ℝ := (cmu μ μ.size : ℝ) with hc0
+  set K : ℝ := ((∑ j ∈ Icc 1 (μ.size - 1), cmu μ j : ℕ) : ℝ) with hK
+  have hc0' : c0 / μ.size.factorial = 2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℝ) / μ.size.factorial := by
+    rw [hc0, cmu_top μ hμ]; push_cast; ring
+  rw [← hc0']
+  have hlo : Tendsto (fun m : ℕ => c0 / μ.size.factorial *
+      ∏ i ∈ range μ.size, ((Nm_fu m + (-((μ.part 0 : ℝ) + μ.size)) * m) / (Nm_fu m - i))) atTop
+      (𝓝 (c0 / μ.size.factorial)) := by
+    have := (tendsto_ratio_fu (-((μ.part 0 : ℝ) + μ.size)) μ.size).const_mul (c0 / μ.size.factorial)
+    rwa [mul_one] at this
+  have hhi : Tendsto (fun m : ℕ => c0 / μ.size.factorial *
+      ∏ i ∈ range μ.size, ((Nm_fu m + (μ.part 0 : ℝ) * m) / (Nm_fu m - i)) +
+      K * ((1 / (m : ℝ)) * ∏ i ∈ range μ.size, (((m : ℝ) * (m + μ.part 0)) / (Nm_fu m - i)))) atTop
+      (𝓝 (c0 / μ.size.factorial)) := by
+    have h1 := (tendsto_ratio_fu (μ.part 0 : ℝ) μ.size).const_mul (c0 / μ.size.factorial)
+    have h2 := (tendsto_small_fu (μ.part 0 : ℝ) μ.size).const_mul K
+    have := h1.add h2
+    rwa [mul_one, mul_zero, add_zero] at this
+  -- the pointwise estimates, for large `m`
+  have hev : ∀ᶠ m : ℕ in atTop,
+      c0 / μ.size.factorial *
+        ∏ i ∈ range μ.size, ((Nm_fu m + (-((μ.part 0 : ℝ) + μ.size)) * m) / (Nm_fu m - i)) ≤
+        (SP.g (SP.staircase m) μ : ℝ) / SP.g (SP.staircase m) SP.empty ∧
+      (SP.g (SP.staircase m) μ : ℝ) / SP.g (SP.staircase m) SP.empty ≤
+        c0 / μ.size.factorial *
+          ∏ i ∈ range μ.size, ((Nm_fu m + (μ.part 0 : ℝ) * m) / (Nm_fu m - i)) +
+        K * ((1 / (m : ℝ)) * ∏ i ∈ range μ.size, (((m : ℝ) * (m + μ.part 0)) / (Nm_fu m - i))) := by
+    filter_upwards [eventually_ge_atTop (2 * (μ.part 0 + μ.size) + 1)] with m hm0
+    have hm : μ.part 0 ≤ m := by omega
+    have hmk : μ.size + 1 ≤ m := by omega
+    have hmR : ((2 * (μ.part 0 + μ.size) + 1 : ℕ) : ℝ) ≤ m := by exact_mod_cast hm0
+    push_cast at hmR
+    have hm1 : (1 : ℝ) ≤ m := by
+      have : (0 : ℝ) ≤ (μ.part 0 : ℝ) + μ.size := by positivity
+      linarith
+    have hNm : (m : ℝ) ≤ Nm_fu m := by unfold Nm_fu; nlinarith
+    -- the denominator
+    have hn : ((SP.staircase m).size : ℝ) = Nm_fu m := by
+      have := staircase_size_fu m
+      have h2 : (((SP.staircase m).size * 2 : ℕ) : ℝ) = ((m * (m + 1) : ℕ) : ℝ) := by rw [this]
+      push_cast at h2
+      unfold Nm_fu; linarith
+    have hkn : μ.size ≤ (SP.staircase m).size := by
+      have : (μ.size : ℝ) ≤ (SP.staircase m).size := by
+        rw [hn]
+        have : ((μ.size + 1 : ℕ) : ℝ) ≤ m := by exact_mod_cast hmk
+        push_cast at this; linarith
+      exact_mod_cast this
+    have hD : (((SP.staircase m).size.descFactorial μ.size : ℕ) : ℝ) =
+        ∏ i ∈ range μ.size, (Nm_fu m - i) := by
+      rw [Nat.descFactorial_eq_prod_range, Nat.cast_prod]
+      apply Finset.prod_congr rfl
+      intro i hi
+      rw [mem_range] at hi
+      rw [Nat.cast_sub (by omega), hn]
+    have hdi : ∀ i ∈ range μ.size, 0 < Nm_fu m - i := by
+      intro i hi
+      rw [mem_range] at hi
+      have h1 : ((i + 1 : ℕ) : ℝ) ≤ μ.size := by exact_mod_cast hi
+      have h2 : ((μ.size + 1 : ℕ) : ℝ) ≤ m := by exact_mod_cast hmk
+      push_cast at h1 h2
+      linarith
+    have hDpos : 0 < ∏ i ∈ range μ.size, (Nm_fu m - i) := Finset.prod_pos hdi
+    -- Theorem A
+    have hsub := subset_staircase_fu μ m hm
+    have thA := (theorem_A_full (SP.staircase m) μ hsub).1
+    have hg0 : (0 : ℝ) < SP.g (SP.staircase m) SP.empty := by exact_mod_cast g_pos _ _
+    have hS : ((∑ T ∈ SP.SOOTL (SP.staircase m) μ.parts,
+        ∏ u, factor (SP.staircase m).toStrictPart.lam T u : ℚ) : ℝ) =
+        ∑ T ∈ SP.SOOTL (SP.staircase m) μ.parts, wR_fu μ m T := by
+      rw [Rat.cast_sum]
+      apply Finset.sum_congr rfl
+      intro T _
+      rw [Rat.cast_prod]; rfl
+    have hratio : (SP.g (SP.staircase m) μ : ℝ) / SP.g (SP.staircase m) SP.empty =
+        (∑ T ∈ SP.SOOTL (SP.staircase m) μ.parts, wR_fu μ m T) /
+          ∏ i ∈ range μ.size, (Nm_fu m - i) := by
+      have h1 := congrArg (fun q : ℚ => (q : ℝ)) thA
+      simp only [Rat.cast_mul, Rat.cast_div, Rat.cast_natCast] at h1
+      rw [hS, hD] at h1
+      rw [h1]
+      field_simp
+    have hb := S_bounds_fu μ hμ m hm
+    have hx : 0 ≤ Nm_fu m + (-((μ.part 0 : ℝ) + μ.size)) * m := by
+      have e : Nm_fu m + (-((μ.part 0 : ℝ) + μ.size)) * m =
+          (m : ℝ) * ((m : ℝ) + 1 - 2 * ((μ.part 0 : ℝ) + μ.size)) / 2 := by unfold Nm_fu; ring
+      rw [e]
+      have : (0 : ℝ) ≤ (m : ℝ) * ((m : ℝ) + 1 - 2 * ((μ.part 0 : ℝ) + μ.size)) :=
+        mul_nonneg (by positivity) (by linarith)
+      linarith
+    have hprod : ∀ x : ℝ, ∏ i ∈ range μ.size, (x / (Nm_fu m - i)) =
+        x ^ μ.size / ∏ i ∈ range μ.size, (Nm_fu m - i) := by
+      intro x
+      rw [Finset.prod_div_distrib, Finset.prod_const, Finset.card_range]
+    rw [hratio, hprod, hprod, hprod]
+    constructor
+    · rw [max_eq_left hx] at hb
+      have h1 := div_le_div_of_nonneg_right hb.1 hDpos.le
+      refine le_trans (le_of_eq ?_) h1
+      field_simp
+      rw [hc0]; ring
+    · have h1 := div_le_div_of_nonneg_right hb.2 hDpos.le
+      refine le_trans h1 (le_of_eq ?_)
+      have hm0' : (m : ℝ) ≠ 0 := by linarith
+      have e : (m : ℝ) ^ μ.size = (m : ℝ) ^ (μ.size - 1) * m := by
+        rw [← pow_succ, Nat.sub_add_cancel hk1]
+      rw [mul_pow, e]
+      field_simp
+      rw [hc0, hK]; ring
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le' hlo hhi
+    (hev.mono fun m h => h.1) (hev.mono fun m h => h.2)
+
+open Filter Topology in
+/-- **Proposition (prop:bounds)(b)**, second limit (from `thm_stpoly`). -/
+theorem bounds_b_second_fu (μ : SP) (hμ : 0 < μ.len) :
+    Tendsto (fun m : ℕ => (SP.sootCard (SP.staircase m) μ : ℝ) / (m : ℝ) ^ μ.size) atTop
+      (𝓝 (2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℝ) / μ.size.factorial)) := by
+  obtain ⟨P, hdeg, hlead, -, hP⟩ := thm_stpoly μ hμ
+  have hP0 : P ≠ 0 := by
+    intro h
+    have := part0_pos μ hμ
+    have hk1 : 1 ≤ μ.size := Nat.succ_le_of_lt (lt_of_lt_of_le this (part0_le_size_fu μ hμ))
+    rw [h, Polynomial.natDegree_zero] at hdeg
+    omega
+  have h := Polynomial.div_tendsto_atTop_leadingCoeff_div_of_degree_eq
+    (P := P.map (algebraMap ℚ ℝ)) (Q := (Polynomial.X : Polynomial ℝ) ^ μ.size)
+    (by rw [Polynomial.degree_map, Polynomial.degree_eq_natDegree hP0, hdeg, Polynomial.degree_X_pow])
+  rw [Polynomial.leadingCoeff_map, Polynomial.leadingCoeff_X_pow, div_one, hlead] at h
+  have h2 := h.comp tendsto_natCast_atTop_atTop
+  have e : (algebraMap ℚ ℝ) (2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℚ) / μ.size.factorial) =
+      2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℝ) / μ.size.factorial := by
+    simp
+  rw [e] at h2
+  refine h2.congr' ?_
+  filter_upwards [eventually_ge_atTop (μ.part 0)] with m hm
+  simp only [Function.comp_apply, Polynomial.eval_pow, Polynomial.eval_X]
+  rw [Polynomial.eval_natCast_map, hP m hm]
+  simp
+
+/-- **Proposition (prop:bounds)(b).** Staircase asymptotics. The first limit is the squeeze
+  `bounds_b_first_fu` (Theorem A, the fibres of Theorem (stpoly) and bounds for `e_k`); the second
+  is `thm_stpoly`. -/
 theorem prop_bounds_b (μ : SP) (hμ : 0 < μ.len) :
     Tendsto (fun m : ℕ => (SP.g (SP.staircase m) μ : ℝ) / SP.g (SP.staircase m) SP.empty) atTop
         (𝓝 (2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℝ) / μ.size.factorial)) ∧
       Tendsto (fun m : ℕ => (SP.sootCard (SP.staircase m) μ : ℝ) / (m : ℝ) ^ μ.size) atTop
-        (𝓝 (2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℝ) / μ.size.factorial)) := by
-  sorry
+        (𝓝 (2 ^ (μ.size - μ.len) * (SP.g μ SP.empty : ℝ) / μ.size.factorial)) :=
+  ⟨bounds_b_first_fu μ hμ, bounds_b_second_fu μ hμ⟩
 
 /-! ## 1. The image of `Φ` -/
 
@@ -978,3 +1706,5 @@ end ShiftedOOF
 #print axioms ShiftedOOF.typeD_b_fu
 #print axioms ShiftedOOF.prop_typeD
 #print axioms ShiftedOOF.prop_phiimage
+#print axioms ShiftedOOF.bounds_b_second_fu
+#print axioms ShiftedOOF.prop_bounds_b
