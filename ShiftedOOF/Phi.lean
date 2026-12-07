@@ -6666,6 +6666,15 @@ theorem schensted_Prsk_semistandard_cited (n : ℕ) (u : List ℕ) (hu : ∀ x �
     IsSSYT_ev n (Prsk u) := by
   sorry
 
+/-- **Cited** — C. Schensted, *Longest increasing and decreasing subsequences*, Canad. J. Math. 13
+  (1961); M.-P. Schützenberger (1963); see Sagan, *The Symmetric Group*, 2nd ed., Thm. 3.6.6:
+  the symmetry of the Robinson–Schensted correspondence, `Q_RSK(w) = P_RSK(w⁻¹)` for a
+  permutation `w` (used in Step 1 of Lemma (lem:Q) of the note). Checked by `#eval` on all
+  permutations of length `≤ 7`. -/
+theorem schensted_symmetry_cited (w : List ℕ) (hw : w.Perm (List.range' 1 w.length)) :
+    Qrsk w = Prsk (invPerm_eb w) := by
+  sorry
+
 /-! ### End of CITED BLOCK (Schensted insertion and evacuation) -/
 
 namespace TypeAEv
@@ -7623,16 +7632,218 @@ theorem letter_mono_ev (u : List ℕ) (a b : ℕ) (ha : a ∈ standardize u) (hb
     List.getD_eq_getElem _ _ (by rw [standardize_length_eb]; exact hi)] at this
   omega
 
-/-- **Paper step** (proof of Prop. (prop:typeA): "every shape during the Schensted insertion of
-  `u` is strict"). In the note this follows from `Q_RSK(u) = U^o_μ`, i.e. from Lemma
-  (lem:inC1) and Step 1 of the proof of Lemma (lem:Q) (proved on the phi-ebsoot branch as
-  `Prsk_inv_C1_eb`, in the form `P_RSK(w⁻¹) = U^o_μ`) together with Schensted's symmetry
-  `Q_RSK(w) = P_RSK(w⁻¹)`: the letters of block `i` create the cells of row `i` from left to
-  right. Checked by `#eval` on 923 tableaux `X`. -/
+/-! #### The recording tableau records the shapes of the prefixes -/
+
+/-- One step of `rskPQ`. -/
+def stepPQ_ev (PQ : OTab × OTab) (xt : ℕ × ℕ) : OTab × OTab :=
+  ((rskInsert PQ.1 xt.1).1, appendAt PQ.2 (rskInsert PQ.1 xt.1).2 (xt.2 + 1))
+
+theorem rskPQ_eq_ev (w : List ℕ) : rskPQ w = w.zipIdx.foldl stepPQ_ev ([], []) := rfl
+
+theorem rsk_shape_ev : ∀ (R : OTab) (x : ℕ),
+    shapeOf (rskInsert R x).1 = incAt_eb (shapeOf R) (rskInsert R x).2
+  | [], x => by simp [rskInsert, shapeOf, incAt_eb]
+  | row :: rest, x => by
+    cases hf : row.findIdx? (fun y => decide (x < y)) with
+    | none =>
+      rw [rsk_none_ev _ _ _ hf]
+      simp [shapeOf, incAt_eb]
+    | some p =>
+      rw [rsk_some_ev _ _ _ p hf]
+      have ih := rsk_shape_ev rest (row.getD p 0)
+      simp only [shapeOf, List.map_cons, List.length_set] at ih ⊢
+      rw [ih]
+      unfold incAt_eb
+      simp only [List.length_cons, List.length_map, Nat.add_lt_add_iff_right, List.getD_cons_succ]
+      split_ifs <;> simp
+
+theorem fold_shape_ev : ∀ (l : List (ℕ × ℕ)) (PQ : OTab × OTab), shapeOf PQ.1 = shapeOf PQ.2 →
+    shapeOf (l.foldl stepPQ_ev PQ).1 = shapeOf (l.foldl stepPQ_ev PQ).2 := by
+  intro l
+  induction l with
+  | nil => intro PQ h; exact h
+  | cons a l ih =>
+    intro PQ h
+    simp only [List.foldl_cons]
+    apply ih
+    simp only [stepPQ_ev]
+    rw [rsk_shape_ev, shape_appendAt_gen_eb, h]
+
+theorem fold_fst_ev : ∀ (l : List (ℕ × ℕ)) (PQ : OTab × OTab),
+    (l.foldl stepPQ_ev PQ).1 = (l.map Prod.fst).foldl (fun R x => (rskInsert R x).1) PQ.1 := by
+  intro l
+  induction l with
+  | nil => intro PQ; rfl
+  | cons a l ih => intro PQ; simp only [List.foldl_cons, List.map_cons]; rw [ih]; rfl
+
+/-- Rows restricted to labels `≤ j`. -/
+def fk_ev (j : ℕ) (Q : OTab) : OTab := Q.map fun row => row.filter fun e => decide (e ≤ j)
+
+theorem fk_appendAt_ev (j : ℕ) (Q : OTab) (r e : ℕ) (he : j < e) :
+    ∃ m, fk_ev j (appendAt Q r e) = fk_ev j Q ++ List.replicate m [] := by
+  unfold appendAt
+  split_ifs with h
+  · refine ⟨0, ?_⟩
+    simp only [fk_ev, List.map_set, List.replicate_zero, List.append_nil]
+    have : (Q.getD r [] ++ [e]).filter (fun e => decide (e ≤ j)) =
+        (Q.getD r []).filter (fun e => decide (e ≤ j)) := by
+      rw [List.filter_append]; simp; omega
+    rw [this, List.getD_eq_getElem _ _ h]
+    apply List.ext_getElem (by simp)
+    intro i h1 h2
+    simp only [List.getElem_set, List.getElem_map]
+    split_ifs with hi
+    · subst hi; rfl
+    · rfl
+  · refine ⟨1, ?_⟩
+    simp [fk_ev]; omega
+
+theorem fk_fold_ev (j : ℕ) : ∀ (l : List (ℕ × ℕ)) (PQ : OTab × OTab), (∀ a ∈ l, j ≤ a.2) →
+    ∃ m, fk_ev j (l.foldl stepPQ_ev PQ).2 = fk_ev j PQ.2 ++ List.replicate m [] := by
+  intro l
+  induction l with
+  | nil => intro PQ _; exact ⟨0, by simp⟩
+  | cons a l ih =>
+    intro PQ hl
+    simp only [List.foldl_cons]
+    obtain ⟨m, hm⟩ := ih (stepPQ_ev PQ a) (fun b hb => hl b (by simp [hb]))
+    obtain ⟨m0, hm0⟩ := fk_appendAt_ev j PQ.2 (rskInsert PQ.1 a.1).2 (a.2 + 1)
+      (by have := hl a (by simp); omega)
+    refine ⟨m0 + m, ?_⟩
+    rw [hm]
+    simp only [stepPQ_ev]
+    rw [hm0, List.append_assoc, ← List.replicate_add]
+
+theorem fk_id_ev (j : ℕ) (Q : OTab) (h : ∀ row ∈ Q, ∀ e ∈ row, e ≤ j) : fk_ev j Q = Q := by
+  unfold fk_ev
+  conv_rhs => rw [← List.map_id Q]
+  apply List.map_congr_left
+  intro row hrow
+  simp only [id]
+  rw [List.filter_eq_self]
+  intro e he
+  simpa using h row hrow e he
+
+theorem mem_appendAt_ev (Q : OTab) (r e : ℕ) : ∀ row ∈ appendAt Q r e, ∀ x ∈ row,
+    x = e ∨ ∃ row' ∈ Q, x ∈ row' := by
+  intro row hrow x hx
+  unfold appendAt at hrow
+  split_ifs at hrow with h
+  · rcases List.mem_or_eq_of_mem_set hrow with h1 | h1
+    · exact Or.inr ⟨row, h1, hx⟩
+    · subst h1
+      rcases List.mem_append.mp hx with h2 | h2
+      · exact Or.inr ⟨_, getD_mem Q [] r h, h2⟩
+      · left; simpa using h2
+  · rcases List.mem_append.mp hrow with h1 | h1
+    · exact Or.inr ⟨row, h1, hx⟩
+    · simp only [List.mem_singleton] at h1; subst h1; left; simpa using hx
+
+theorem fold_le_ev (j : ℕ) : ∀ (l : List (ℕ × ℕ)) (PQ : OTab × OTab), (∀ a ∈ l, a.2 < j) →
+    (∀ row ∈ PQ.2, ∀ e ∈ row, e ≤ j) → ∀ row ∈ (l.foldl stepPQ_ev PQ).2, ∀ e ∈ row, e ≤ j := by
+  intro l
+  induction l with
+  | nil => intro PQ _ h; exact h
+  | cons a l ih =>
+    intro PQ hl h
+    simp only [List.foldl_cons]
+    apply ih _ (fun b hb => hl b (by simp [hb]))
+    intro row hrow e he
+    rcases mem_appendAt_ev _ _ _ row hrow e he with h1 | ⟨row', hr', hx⟩
+    · have := hl a (by simp); omega
+    · exact h row' hr' e hx
+
+theorem filter_ss_len_ev (c j : ℕ) : ∀ m,
+    (((List.range m).map fun t => c + t + 1).filter fun e => decide (e ≤ j)).length =
+      min m (j - c) := by
+  intro m
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [List.range_succ, List.map_append, List.filter_append, List.length_append, ih]
+    by_cases h : c + m + 1 ≤ j
+    · simp [h]; omega
+    · simp [h]; omega
+
+theorem getD_append_rep_ev (Q : OTab) (m a : ℕ) :
+    (Q ++ List.replicate m []).getD a [] = Q.getD a [] := by
+  simp only [List.getD_eq_getElem?_getD]
+  by_cases h : a < Q.length
+  · rw [List.getElem?_append_left h]
+  · rw [List.getElem?_append_right (by omega), List.getElem?_eq_none (by omega : Q.length ≤ a)]
+    cases hh : (List.replicate m ([] : List ℕ))[a - Q.length]? with
+    | none => rfl
+    | some x =>
+      have := List.mem_of_getElem? hh
+      simp only [List.mem_replicate] at this
+      simp [this.2]
+
+theorem fk_getD_ev (j : ℕ) (Q : OTab) (a : ℕ) :
+    (fk_ev j Q).getD a [] = (Q.getD a []).filter (fun e => decide (e ≤ j)) := by
+  simp only [fk_ev, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases Q[a]? <;> simp
+
+theorem shape_getD_ev (X : OTab) (a : ℕ) : (shapeOf X).getD a 0 = (X.getD a []).length := by
+  simp only [shapeOf, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases X[a]? <;> simp
+
+/-- If `Q_RSK(w) = U^o_μ`, every shape during the Schensted insertion of `w` is strict. -/
+theorem strict_of_Qrsk_ev (μ : SP) (w : List ℕ) (hQ : Qrsk w = superstandard μ.parts) (j : ℕ) :
+    StrictShape_ev (Prsk (w.take j)) := by
+  have hfin : (w.zipIdx.drop j).foldl stepPQ_ev ((w.zipIdx.take j).foldl stepPQ_ev ([], [])) =
+      rskPQ w := by
+    rw [rskPQ_eq_ev, ← List.foldl_append, List.take_append_drop]
+  have hP : ((w.zipIdx.take j).foldl stepPQ_ev ([], [])).1 = Prsk (w.take j) := by
+    rw [fold_fst_ev, List.map_take, List.zipIdx_map_fst, Prsk_fold_ev]
+  have hsh := fold_shape_ev (w.zipIdx.take j) ([], []) rfl
+  have hlt : ∀ a ∈ w.zipIdx.take j, a.2 < j := by
+    intro a ha
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+    simp only [List.length_take, List.length_zipIdx] at hi
+    simp; omega
+  have hge : ∀ a ∈ w.zipIdx.drop j, j ≤ a.2 := by
+    intro a ha
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+    simp
+  have hle := fold_le_ev j (w.zipIdx.take j) ([], []) hlt (by simp)
+  obtain ⟨m, hm⟩ := fk_fold_ev j (w.zipIdx.drop j) ((w.zipIdx.take j).foldl stepPQ_ev ([], [])) hge
+  rw [hfin, fk_id_ev j _ hle] at hm
+  have hQ' : (rskPQ w).2 = superstandard μ.parts := hQ
+  rw [hQ'] at hm
+  have key : ∀ a, ((Prsk (w.take j)).getD a []).length =
+      (((superstandard μ.parts).getD a []).filter fun e => decide (e ≤ j)).length := by
+    intro a
+    rw [← hP, ← shape_getD_ev, hsh, shape_getD_ev, ← getD_append_rep_ev _ m, ← hm, fk_getD_ev]
+  intro a hne
+  have k1 := key (a + 1)
+  have k0 := key a
+  rw [k1] at hne
+  rw [k1, k0]
+  have ha1 : a + 1 < μ.parts.length := by
+    by_contra hc
+    rw [MixEv.ss_getD_none_ev _ _ (by omega)] at hne
+    simp at hne
+  rw [MixEv.ss_getD_ev _ _ ha1, filter_ss_len_ev, MixEv.partialSum_succ_ev _ a (by omega)] at hne
+  rw [MixEv.ss_getD_ev _ _ ha1, filter_ss_len_ev, MixEv.partialSum_succ_ev _ a (by omega),
+    MixEv.ss_getD_ev _ _ (by omega), filter_ss_len_ev]
+  have := SP.part_lt μ (i := a) (j := a + 1) (by omega) ha1
+  unfold SP.part at this
+  omega
+
+/-- Proof of Prop. (prop:typeA): "every shape during the Schensted insertion of `u` is strict".
+  From `Q_RSK(u) = U^o_μ`, i.e. Lemma (lem:inC1), Step 1 of Lemma (lem:Q) (`Prsk_inv_C1_eb`) and
+  Schensted's symmetry (`schensted_symmetry_cited`); the recording tableau records the shapes of
+  the prefixes (`strict_of_Qrsk_ev`). -/
 theorem strict_shapes_step_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
     (j : ℕ) :
     StrictShape_ev (Prsk ((standardize (revComp n (readingWord X))).take j)) := by
-  sorry
+  have hC := lem_inC1 n μ X hX
+  have hperm := standardize_perm_eb (revComp n (readingWord X))
+  have hlen : (standardize (revComp n (readingWord X))).length = μ.parts.sum := hC.1
+  apply strict_of_Qrsk_ev μ
+  rw [schensted_symmetry_cited _ (by rw [standardize_length_eb]; exact hperm)]
+  exact Prsk_inv_C1_eb μ.parts μ.strict μ.pos _ (by
+    rw [standardize_length_eb] at hlen; rw [← hlen]; exact hperm) hC
 
 /-- **Prop. (prop:typeA), "⇐"**: a violation appears at the first diagonal bump, and violations
   persist; so if `evac_A(X)` is valid in shifted position, `Φ(X)` is unprimed. -/
