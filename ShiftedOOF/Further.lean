@@ -948,13 +948,7 @@ noncomputable def zArm (la : SP) (v : ℕ × ℤ) : ZField :=
   if 0 ≤ v.2 then zI v.2.toNat (la.part (v.1 - 1))
   else zI 0 v.2.natAbs + zI 0 (la.part (v.1 - 1))
 
-open Classical in
-/-- **Proposition (prop:REB).** `R` is a bijection onto the admissible diagrams, and the weights
-  are arm weights; the sum is the numerator of Theorem B. -/
-theorem prop_REB (la μ : SP) (h : μ.Subset la) :
-    Set.BijOn (RT (la := la) (μ := μ)) ↑(SP.SOOTL la μ.parts) {D | Admissible la μ D} ∧
-      numB la μ = ∑ D ∈ (doubled la).powerset.filter (Admissible la μ), ∏ v ∈ D, zArm la v := by
-  sorry
+/-! Proposition (prop:REB) is proved at the end of the file (it uses `cd_le_iff_fu`). -/
 
 /-! ## 6. Type D -/
 
@@ -1699,6 +1693,555 @@ theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la
       show Pmix (revComp la.len (readingWord (arrayRows F))) = T
       rw [← huw]; exact hP
 
+/-! ### Proposition (prop:REB) -/
+
+theorem filter_len_iff_fu (l : List ℕ) (hl : l.Pairwise (· > ·)) (c i : ℕ) :
+    i < (l.filter fun p => decide (c < p)).length ↔ ∃ h : i < l.length, c < l[i] := by
+  induction l generalizing i with
+  | nil => simp
+  | cons p rest ih =>
+    rw [List.pairwise_cons] at hl
+    by_cases hp : c < p
+    · rw [List.filter_cons_of_pos (by simpa using hp)]
+      cases i with
+      | zero => simp [hp]
+      | succ i =>
+        constructor
+        · intro h
+          obtain ⟨h1, h2⟩ := (ih hl.2 i).1 (by simpa using h)
+          exact ⟨by simpa using h1, by simpa using h2⟩
+        · rintro ⟨h1, h2⟩
+          have := (ih hl.2 i).2 ⟨by simpa using h1, by simpa using h2⟩
+          simpa using this
+    · have hrest : rest.filter (fun p => decide (c < p)) = [] := by
+        rw [List.filter_eq_nil_iff]
+        intro q hq
+        have := hl.1 q hq
+        simp only [decide_eq_true_eq]; omega
+      rw [List.filter_cons_of_neg (by simpa using hp), hrest]
+      simp only [List.length_nil, Nat.not_lt_zero, false_iff]
+      rintro ⟨h, hc⟩
+      cases i with
+      | zero => simp at hc; omega
+      | succ i =>
+        simp only [List.getElem_cons_succ] at hc
+        have := hl.1 _ (List.getElem_mem (by simpa using h))
+        omega
+
+theorem dlen_lt_fu (μ : SP) {c i : ℕ}
+    (h : i < (μ.parts.filter fun p => decide (c < p)).length) : i < μ.parts.length :=
+  ((filter_len_iff_fu μ.parts μ.strict c i).1 h).1
+
+theorem dlen_gt_fu (μ : SP) {c i : ℕ}
+    (h : i < (μ.parts.filter fun p => decide (c < p)).length) :
+    c < μ.parts.get ⟨i, dlen_lt_fu μ h⟩ := by
+  obtain ⟨h1, h2⟩ := (filter_len_iff_fu μ.parts μ.strict c i).1 h
+  exact h2
+
+theorem dlen_of_cell_fu (μ : SP) {c : ℕ} (i : Fin μ.parts.length) (h : c < μ.parts.get i) :
+    i.val < (μ.parts.filter fun p => decide (c < p)).length :=
+  (filter_len_iff_fu μ.parts μ.strict c i.val).2 ⟨i.isLt, h⟩
+
+/-- `L_c(D)` is the only strictly row-decreasing list of the level-`c` cells. -/
+theorem levelList_eq_fu (D : Finset (ℕ × ℤ)) (c : ℕ) (l : List (ℕ × ℤ))
+    (hmem : ∀ v, v ∈ l ↔ v ∈ D ∧ v.2.natAbs = c) (hsorted : l.Pairwise (fun a b => b.1 < a.1)) :
+    levelList D c = l := by
+  unfold levelList
+  have hnd : l.Nodup := hsorted.imp (fun {a b} h heq => by rw [heq] at h; exact lt_irrefl _ h)
+  have hperm : ((D.filter fun v => v.2.natAbs = c).toList.mergeSort
+      (fun a b => decide (b.1 ≤ a.1))).Perm l := by
+    refine (List.mergeSort_perm _ _).trans ?_
+    apply List.perm_of_nodup_nodup_toFinset_eq (Finset.nodup_toList _) hnd
+    ext v
+    simp [hmem]
+  have hrow : ∀ a ∈ l, ∀ b ∈ l, a.1 = b.1 → a = b := by
+    intro a ha b hb hab
+    have hmapnd : (l.map (·.1)).Nodup := by
+      rw [List.Nodup, List.pairwise_map]
+      exact hsorted.imp (fun {a b} h => ne_of_gt h)
+    exact List.inj_on_of_nodup_map hmapnd ha hb hab
+  apply List.Perm.eq_of_pairwise (le := fun a b => decide (b.1 ≤ a.1) = true) _ _ _ hperm
+  · intro a b ha hb h1 h2
+    simp only [decide_eq_true_eq] at h1 h2
+    exact hrow a (hperm.mem_iff.1 ha) b hb (le_antisymm h2 h1)
+  · apply List.pairwise_mergeSort
+    · intro a b c' h1 h2
+      simp only [decide_eq_true_eq] at h1 h2 ⊢
+      exact h2.trans h1
+    · intro a b
+      simp only [Bool.or_eq_true, decide_eq_true_eq]
+      exact le_total _ _
+  · exact hsorted.imp (fun {a b} h => by simp only [decide_eq_true_eq]; exact h.le)
+
+section REB
+variable {la μ : SP}
+
+/-- The cell of `R(T)` coming from `u`. -/
+def ptR_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (u : Cell μ.parts.length (fun i => μ.parts.get i)) : ℕ × ℤ :=
+  (la.len + 1 - T.absv u, if T.pr u then -(content u : ℤ) else content u)
+
+theorem ptR_abs_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (u : Cell μ.parts.length (fun i => μ.parts.get i)) : (ptR_fu T u).2.natAbs = content u := by
+  unfold ptR_fu
+  split_ifs <;> simp
+
+/-- The level-`c` cells of `R(T)`, by increasing row of `μ`. -/
+def lvlT_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i)) (c : ℕ) : List (ℕ × ℤ) :=
+  List.ofFn fun i : Fin (μ.parts.filter fun p => decide (c < p)).length =>
+    ptR_fu T ⟨⟨i.val, dlen_lt_fu μ i.isLt⟩, ⟨c, dlen_gt_fu μ i.isLt⟩⟩
+
+theorem lvlT_getD_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i)) (c i : ℕ)
+    (h : i < (μ.parts.filter fun p => decide (c < p)).length) :
+    (lvlT_fu T c).getD i (0, 0) = ptR_fu T ⟨⟨i, dlen_lt_fu μ h⟩, ⟨c, dlen_gt_fu μ h⟩⟩ := by
+  unfold lvlT_fu
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using h)]
+  simp
+
+theorem absv_le_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (u : Cell μ.parts.length (fun i => μ.parts.get i)) : T.absv u ≤ la.len := by
+  have := (T u).1.isLt
+  simp only [Filling.absv]; omega
+
+theorem lvlT_sorted_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (hT : IsMSTP T) (c : ℕ) : (lvlT_fu T c).Pairwise (fun a b => b.1 < a.1) := by
+  unfold lvlT_fu
+  rw [List.pairwise_ofFn]
+  intro i j hij
+  have h1 := PhiElem.diag_chain μ T hT (j.val - i.val) ⟨i.val, dlen_lt_fu μ i.isLt⟩
+    ⟨j.val, dlen_lt_fu μ j.isLt⟩ c (dlen_gt_fu μ i.isLt) (dlen_gt_fu μ j.isLt)
+    (by have : i.val < j.val := hij; show i.val + (j.val - i.val) = j.val; omega)
+  have h2 := absv_le_fu T ⟨⟨j.val, dlen_lt_fu μ j.isLt⟩, ⟨c, dlen_gt_fu μ j.isLt⟩⟩
+  have hij' : i.val < j.val := hij
+  show la.len + 1 - T.absv _ < la.len + 1 - T.absv _
+  omega
+
+theorem levelList_RT_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (hT : IsMSTP T) (c : ℕ) : levelList (RT T) c = lvlT_fu T c := by
+  apply levelList_eq_fu _ _ _ _ (lvlT_sorted_fu T hT c)
+  intro v
+  constructor
+  · intro hv
+    simp only [lvlT_fu, List.mem_ofFn] at hv
+    obtain ⟨i, rfl⟩ := hv
+    exact ⟨Finset.mem_image_of_mem _ (Finset.mem_univ _), ptR_abs_fu T _⟩
+  · rintro ⟨hv, hc⟩
+    obtain ⟨u, -, rfl⟩ := Finset.mem_image.1 hv
+    have hc' : content u = c := by rw [← ptR_abs_fu T u]; exact hc
+    obtain ⟨i, ⟨t, ht⟩⟩ := u
+    simp only [content] at hc'
+    subst hc'
+    simp only [lvlT_fu, List.mem_ofFn]
+    exact ⟨⟨i.val, dlen_of_cell_fu μ i ht⟩, rfl⟩
+
+theorem RT_admissible_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (hT : T ∈ SP.SOOTL la μ.parts) : Admissible la μ (RT T) := by
+  classical
+  have hM : IsMSTP T := by
+    have := Finset.mem_of_mem_filter _ hT
+    simpa [MSTP] using this
+  have hflag := soot_all_cells la μ.parts T hT
+  refine ⟨?_, ?_, ?_⟩
+  · intro v hv
+    obtain ⟨u, -, rfl⟩ := Finset.mem_image.1 hv
+    have hk := (T u).1.isLt
+    have hf := hflag u
+    have habs : (if T.pr u then -(content u : ℤ) else (content u : ℤ)).natAbs = content u :=
+      ptR_abs_fu T u
+    have hlam : la.toStrictPart.lam (T.r u) = la.part (la.len + 1 - T.absv u - 1) := by
+      simp only [SP.toStrictPart, Filling.r, Filling.absv]
+      congr 1; omega
+    have hp0 : la.toStrictPart.lam (T.r u) ≤ la.part 0 := by
+      rw [hlam]; exact part_anti_fu la (Nat.zero_le _)
+    simp only [doubled, mem_filter, mem_product, mem_Icc, Filling.absv]
+    refine ⟨⟨⟨by omega, by omega⟩, ?_, ?_⟩, ?_⟩
+    · split_ifs <;> omega
+    · split_ifs <;> omega
+    · rw [habs]
+      simp only [Filling.absv] at hlam
+      rw [← hlam]; omega
+  · intro c
+    rw [levelList_RT_fu T hM c]
+    refine ⟨by simp [lvlT_fu], ?_⟩
+    rw [List.Nodup, List.pairwise_map]
+    exact (lvlT_sorted_fu T hM c).imp (fun {a b} h => (ne_of_gt h))
+  · intro c i hi
+    rw [levelList_RT_fu T hM (c + 1)] at hi
+    have hi1 : i < (μ.parts.filter fun p => decide (c + 1 < p)).length := by
+      simpa [lvlT_fu] using hi
+    have hi0 : i < (μ.parts.filter fun p => decide (c < p)).length := by
+      have h1 := dlen_gt_fu μ hi1
+      exact dlen_of_cell_fu μ ⟨i, dlen_lt_fu μ hi1⟩ (by omega)
+    have hlen0 : (lvlT_fu T c).length = (μ.parts.filter fun p => decide (c < p)).length := by
+      simp [lvlT_fu]
+    dsimp only
+    rw [levelList_RT_fu T hM (c + 1), levelList_RT_fu T hM c, lvlT_getD_fu T (c + 1) i hi1,
+      lvlT_getD_fu T c i hi0]
+    have hlt := dlen_lt_fu μ hi1
+    have hg1 := dlen_gt_fu μ hi1
+    have hg0 := dlen_gt_fu μ hi0
+    have hrow := absv_le_of_cd_le T _ _ (hM.row_mono ⟨i, hlt⟩ c hg1)
+    have hb1 := absv_le_fu T ⟨⟨i, hlt⟩, ⟨c + 1, hg1⟩⟩
+    have hb0 := absv_le_fu T ⟨⟨i, hlt⟩, ⟨c, hg0⟩⟩
+    have hda := lem_diag_a μ T hM
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · show la.len + 1 - T.absv _ ≤ la.len + 1 - T.absv _
+      omega
+    · intro hi2
+      rw [hlen0] at hi2
+      rw [lvlT_getD_fu T c (i + 1) hi2]
+      have hcol := absv_le_of_cd_le T _ _ (hM.col_mono ⟨i, hlt⟩ ⟨i + 1, dlen_lt_fu μ hi2⟩ (c + 1) c hg1
+        (dlen_gt_fu μ hi2) rfl (by show i + (c + 1) = i + 1 + c; omega))
+      show la.len + 1 - T.absv _ ≤ la.len + 1 - T.absv _
+      omega
+    · intro heq
+      have heq' : la.len + 1 - T.absv ⟨⟨i, hlt⟩, ⟨c + 1, hg1⟩⟩ =
+          la.len + 1 - T.absv ⟨⟨i, hlt⟩, ⟨c, hg0⟩⟩ := heq
+      have hp := hda.1 ⟨i, hlt⟩ c hg1 (by omega)
+      show 0 < (if T.pr _ then -((content _ : ℕ) : ℤ) else _)
+      rw [hp]
+      simp [content] <;> omega
+    · intro hi2 heq
+      rw [hlen0] at hi2
+      rw [lvlT_getD_fu T c (i + 1) hi2] at heq
+      have heq' : la.len + 1 - T.absv ⟨⟨i + 1, dlen_lt_fu μ hi2⟩, ⟨c, dlen_gt_fu μ hi2⟩⟩ =
+          la.len + 1 - T.absv ⟨⟨i, hlt⟩, ⟨c + 1, hg1⟩⟩ := heq
+      have hb2 := absv_le_fu T ⟨⟨i + 1, dlen_lt_fu μ hi2⟩, ⟨c, dlen_gt_fu μ hi2⟩⟩
+      have hp := hda.2 ⟨i, hlt⟩ ⟨i + 1, dlen_lt_fu μ hi2⟩ rfl c hg1 (dlen_gt_fu μ hi2) (by omega)
+      show (if T.pr _ then -((content _ : ℕ) : ℤ) else _) < 0
+      rw [hp]
+      simp [content] <;> omega
+
+end REB
+
+section REB2
+variable {la μ : SP}
+
+theorem RT_inj_fu (T T' : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (hT : T ∈ SP.SOOTL la μ.parts) (hT' : T' ∈ SP.SOOTL la μ.parts) (h : RT T = RT T') :
+    T = T' := by
+  classical
+  have hM : IsMSTP T := ((mem_sootl_fu la μ.parts T).1 hT).1
+  have hM' : IsMSTP T' := ((mem_sootl_fu la μ.parts T').1 hT').1
+  funext u
+  obtain ⟨i, ⟨c, hc⟩⟩ := u
+  have e : ptR_fu T ⟨i, ⟨c, hc⟩⟩ = ptR_fu T' ⟨i, ⟨c, hc⟩⟩ := by
+    have h1 := lvlT_getD_fu T c i.val (dlen_of_cell_fu μ i hc)
+    have h2 := lvlT_getD_fu T' c i.val (dlen_of_cell_fu μ i hc)
+    rw [← levelList_RT_fu T hM c] at h1
+    rw [← levelList_RT_fu T' hM' c, ← h] at h2
+    exact h1.symm.trans h2
+  simp only [ptR_fu, Prod.mk.injEq] at e
+  obtain ⟨e1, e2⟩ := e
+  have b1 := (T ⟨i, ⟨c, hc⟩⟩).1.isLt
+  have b2 := (T' ⟨i, ⟨c, hc⟩⟩).1.isLt
+  apply Prod.ext
+  · apply Fin.ext
+    simp only [Filling.absv] at e1
+    omega
+  · by_cases hc0 : c = 0
+    · subst hc0
+      have d1 := hM.diag i hc
+      have d2 := hM'.diag i hc
+      simp only [Filling.pr] at d1 d2
+      rw [d1, d2]
+    · simp only [Filling.pr, content] at e2
+      cases hp : (T ⟨i, ⟨c, hc⟩⟩).2 <;> cases hp' : (T' ⟨i, ⟨c, hc⟩⟩).2 <;>
+        simp only [hp, hp'] at e2 ⊢ <;> simp at e2 <;> omega
+
+theorem ptR_inj_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i)) (hM : IsMSTP T) :
+    Function.Injective (ptR_fu T) := by
+  rintro ⟨i, ⟨c, hc⟩⟩ ⟨j, ⟨c', hc'⟩⟩ h
+  have h1 := ptR_abs_fu T ⟨i, ⟨c, hc⟩⟩
+  have h2 := ptR_abs_fu T ⟨j, ⟨c', hc'⟩⟩
+  rw [h] at h1
+  have hcc : c = c' := by simp only [content] at h1 h2; omega
+  subst hcc
+  have hfst : la.len + 1 - T.absv ⟨i, ⟨c, hc⟩⟩ = la.len + 1 - T.absv ⟨j, ⟨c, hc'⟩⟩ :=
+    congrArg Prod.fst h
+  have b1 := absv_le_fu T ⟨i, ⟨c, hc⟩⟩
+  have b2 := absv_le_fu T ⟨j, ⟨c, hc'⟩⟩
+  have hij : i = j := by
+    apply Fin.ext
+    rcases lt_trichotomy i.val j.val with hlt | heq | hgt
+    · have := PhiElem.diag_chain μ T hM (j.val - i.val) i j c hc hc' (by omega)
+      omega
+    · exact heq
+    · have := PhiElem.diag_chain μ T hM (i.val - j.val) j i c hc' hc (by omega)
+      omega
+  subst hij
+  rfl
+
+/-- A filling with the local row rule (`k < k'`, or equal with the right entry unprimed), the
+  local column rule (`k < k'`, or equal with the upper entry primed) and an unprimed diagonal is
+  a marked shifted tableau. -/
+theorem local_mstp_fu {n : ℕ} (μ : SP) (T : Filling n μ.parts.length (fun i => μ.parts.get i))
+    (hR : ∀ (i : Fin μ.parts.length) (t : ℕ) (h : t + 1 < μ.parts.get i),
+      (T ⟨i, ⟨t, Nat.lt_of_succ_lt h⟩⟩).1.val < (T ⟨i, ⟨t + 1, h⟩⟩).1.val ∨
+        ((T ⟨i, ⟨t, Nat.lt_of_succ_lt h⟩⟩).1.val = (T ⟨i, ⟨t + 1, h⟩⟩).1.val ∧
+          (T ⟨i, ⟨t + 1, h⟩⟩).2 = false))
+    (hC : ∀ (i i' : Fin μ.parts.length) (t : ℕ) (ht : t + 1 < μ.parts.get i)
+      (ht' : t < μ.parts.get i'), i.val + 1 = i'.val →
+      (T ⟨i, ⟨t + 1, ht⟩⟩).1.val < (T ⟨i', ⟨t, ht'⟩⟩).1.val ∨
+        ((T ⟨i, ⟨t + 1, ht⟩⟩).1.val = (T ⟨i', ⟨t, ht'⟩⟩).1.val ∧ (T ⟨i, ⟨t + 1, ht⟩⟩).2 = true))
+    (hD : ∀ (i : Fin μ.parts.length) (h : 0 < μ.parts.get i), (T ⟨i, ⟨0, h⟩⟩).2 = false) :
+    IsMSTP T := by
+  have rowK : ∀ (i : Fin μ.parts.length) d t (ht : t < μ.parts.get i) (ht' : t + d < μ.parts.get i),
+      (T ⟨i, ⟨t, ht⟩⟩).1.val ≤ (T ⟨i, ⟨t + d, ht'⟩⟩).1.val := by
+    intro i d
+    induction d with
+    | zero => intro t ht ht'; exact le_refl _
+    | succ d ih =>
+      intro t ht ht'
+      refine le_trans (ih t ht (Nat.lt_of_succ_lt ht')) ?_
+      rcases hR i (t + d) ht' with h | ⟨h, -⟩
+      · exact h.le
+      · exact h.le
+  have colK : ∀ d (i i' : Fin μ.parts.length) t t' (ht : t < μ.parts.get i)
+      (ht' : t' < μ.parts.get i'), i.val + d = i'.val → i.val + t = i'.val + t' →
+      (T ⟨i, ⟨t, ht⟩⟩).1.val ≤ (T ⟨i', ⟨t', ht'⟩⟩).1.val := by
+    intro d
+    induction d with
+    | zero =>
+      intro i i' t t' ht ht' h1 h2
+      have : i = i' := Fin.ext (by omega)
+      subst this
+      have : t = t' := by omega
+      subst this
+      exact le_refl _
+    | succ d ih =>
+      intro i i' t t' ht ht' h1 h2
+      obtain ⟨s, rfl⟩ : ∃ s, t = s + 1 := ⟨t - 1, by omega⟩
+      have hk : i.val + 1 < μ.parts.length := by have := i'.isLt; omega
+      have hg := PhiElem.part_gap μ (k := i.val + 1) (i := i'.val) (by omega) i'.isLt
+      rw [PhiElem.part_eq_get μ i', PhiElem.part_eq_get' μ (i.val + 1) hk] at hg
+      have ht1 : s < μ.parts.get ⟨i.val + 1, hk⟩ := by omega
+      have h3 := hC i ⟨i.val + 1, hk⟩ s ht ht1 rfl
+      have h4 := ih ⟨i.val + 1, hk⟩ i' s t' ht1 ht' (by show i.val + 1 + d = _; omega)
+        (by show i.val + 1 + s = _; omega)
+      rcases h3 with h3 | ⟨h3, -⟩
+      · exact h3.le.trans h4
+      · exact h3.le.trans h4
+  refine ⟨?_, ?_, ?_, ?_, hD⟩
+  · intro i t h
+    rw [cd_le_iff_fu]
+    rcases hR i t h with h1 | ⟨h1, h2⟩
+    · exact Or.inl h1
+    · exact Or.inr ⟨h1, Or.inr h2⟩
+  · intro i i' t t' ht ht' hii hcol
+    obtain ⟨s, rfl⟩ : ∃ s, t = s + 1 := ⟨t - 1, by omega⟩
+    have : s = t' := by omega
+    subst this
+    rw [cd_le_iff_fu]
+    rcases hC i i' s ht ht' hii with h1 | ⟨h1, h2⟩
+    · exact Or.inl h1
+    · exact Or.inr ⟨h1, Or.inl h2⟩
+  · intro i t t' ht ht' htt h1 h2 habs
+    obtain ⟨s, rfl⟩ : ∃ s, t' = s + 1 := ⟨t' - 1, by omega⟩
+    have c1 := rowK i (s - t) t ht (by omega)
+    have e1 : t + (s - t) = s := by omega
+    simp only [e1] at c1
+    simp only [Filling.absv] at habs
+    have habs' : (T ⟨i, ⟨t, ht⟩⟩).1.val = (T ⟨i, ⟨s + 1, ht'⟩⟩).1.val := by omega
+    rcases hR i s ht' with h3 | ⟨-, h3⟩
+    · have := lt_of_le_of_lt c1 h3
+      rw [habs'] at this
+      exact lt_irrefl _ this
+    · simp only [Filling.pr] at h2
+      rw [h3] at h2
+      exact Bool.false_ne_true h2
+  · intro i i' t t' ht ht' hii hcol h1 h2 habs
+    have hlt : i.val < i'.val := hii
+    obtain ⟨s, rfl⟩ : ∃ s, t = s + 1 := ⟨t - 1, by omega⟩
+    have hk : i.val + 1 < μ.parts.length := by have := i'.isLt; omega
+    have hg := PhiElem.part_gap μ (k := i.val + 1) (i := i'.val) (by omega) i'.isLt
+    rw [PhiElem.part_eq_get μ i', PhiElem.part_eq_get' μ (i.val + 1) hk] at hg
+    have ht1 : s < μ.parts.get ⟨i.val + 1, hk⟩ := by omega
+    have h4 := colK (i'.val - (i.val + 1)) ⟨i.val + 1, hk⟩ i' s t' ht1 ht'
+      (by show i.val + 1 + _ = _; omega) (by show i.val + 1 + s = _; omega)
+    simp only [Filling.absv] at habs
+    have habs' : (T ⟨i, ⟨s + 1, ht⟩⟩).1.val = (T ⟨i', ⟨t', ht'⟩⟩).1.val := by omega
+    rcases hC i ⟨i.val + 1, hk⟩ s ht ht1 rfl with h3 | ⟨-, h3⟩
+    · have := lt_of_lt_of_le h3 h4
+      rw [habs'] at this
+      exact lt_irrefl _ this
+    · simp only [Filling.pr] at h1
+      rw [h3] at h1
+      exact Bool.false_ne_true h1.symm
+
+theorem levelList_mem_fu (D : Finset (ℕ × ℤ)) (c : ℕ) (v : ℕ × ℤ) :
+    v ∈ levelList D c ↔ v ∈ D ∧ v.2.natAbs = c := by
+  unfold levelList
+  rw [(List.mergeSort_perm _ _).mem_iff]
+  simp
+
+theorem RT_surj_fu (la μ : SP) (D : Finset (ℕ × ℤ)) (hD : Admissible la μ D) :
+    ∃ T ∈ SP.SOOTL la μ.parts, RT T = D := by
+  classical
+  obtain ⟨hsub, hlen, hloc⟩ := hD
+  set V : Cell μ.parts.length (fun i => μ.parts.get i) → ℕ × ℤ :=
+    fun u => (levelList D u.2.val).getD u.1.val (0, 0) with hVdef
+  have hidx : ∀ (i : Fin μ.parts.length) (c : ℕ) (hc : c < μ.parts.get i),
+      i.val < (levelList D c).length := by
+    intro i c hc
+    rw [(hlen c).1]
+    exact dlen_of_cell_fu μ i hc
+  have hVmem : ∀ u, V u ∈ D ∧ (V u).2.natAbs = u.2.val := by
+    rintro ⟨i, ⟨c, hc⟩⟩
+    exact (levelList_mem_fu D c _).1 (PhiElem.getD_mem _ _ _ (hidx i c hc))
+  have hVb : ∀ u, 1 ≤ (V u).1 ∧ (V u).1 ≤ la.len ∧ u.2.val + 1 ≤ la.part ((V u).1 - 1) := by
+    intro u
+    have h1 := hsub (hVmem u).1
+    simp only [doubled, mem_filter, mem_product, mem_Icc] at h1
+    have h2 := (hVmem u).2
+    refine ⟨h1.1.1.1, h1.1.1.2, ?_⟩
+    rw [← h2]; exact h1.2
+  let T : Filling la.len μ.parts.length (fun i => μ.parts.get i) :=
+    fun u => (⟨la.len - (V u).1, by have := hVb u; omega⟩, decide ((V u).2 < 0))
+  have hTk : ∀ u, (T u).1.val = la.len - (V u).1 := fun u => rfl
+  have hTp : ∀ u, (T u).2 = decide ((V u).2 < 0) := fun u => rfl
+  have hpt : ∀ u, ptR_fu T u = V u := by
+    intro u
+    have hb := hVb u
+    have hm := (hVmem u).2
+    apply Prod.ext
+    · show la.len + 1 - ((T u).1.val + 1) = (V u).1
+      rw [hTk]; omega
+    · show (if (T u).2 = true then -((u.2.val : ℕ) : ℤ) else (u.2.val : ℤ)) = (V u).2
+      rw [hTp]
+      rcases lt_or_ge (V u).2 0 with hs | hs
+      · simp only [hs, decide_true, if_true]; omega
+      · simp only [not_lt.2 hs, decide_false, Bool.false_eq_true, if_false]; omega
+  have hR : ∀ (i : Fin μ.parts.length) (t : ℕ) (h : t + 1 < μ.parts.get i),
+      (T ⟨i, ⟨t, Nat.lt_of_succ_lt h⟩⟩).1.val < (T ⟨i, ⟨t + 1, h⟩⟩).1.val ∨
+        ((T ⟨i, ⟨t, Nat.lt_of_succ_lt h⟩⟩).1.val = (T ⟨i, ⟨t + 1, h⟩⟩).1.val ∧
+          (T ⟨i, ⟨t + 1, h⟩⟩).2 = false) := by
+    intro i t h
+    have hl := hloc t i.val (hidx i (t + 1) h)
+    dsimp only at hl
+    have hx : (levelList D t).getD i.val (0, 0) = V ⟨i, ⟨t, Nat.lt_of_succ_lt h⟩⟩ := rfl
+    have hy : (levelList D (t + 1)).getD i.val (0, 0) = V ⟨i, ⟨t + 1, h⟩⟩ := rfl
+    rw [hx, hy] at hl
+    have b1 := hVb ⟨i, ⟨t, Nat.lt_of_succ_lt h⟩⟩
+    have b2 := hVb ⟨i, ⟨t + 1, h⟩⟩
+    rw [hTk, hTk, hTp]
+    rcases lt_or_eq_of_le hl.1 with h1 | h1
+    · left; omega
+    · right
+      refine ⟨by omega, ?_⟩
+      have := hl.2.2.1 h1
+      simp only [decide_eq_false_iff_not, not_lt]
+      omega
+  have hC : ∀ (i i' : Fin μ.parts.length) (t : ℕ) (ht : t + 1 < μ.parts.get i)
+      (ht' : t < μ.parts.get i'), i.val + 1 = i'.val →
+      (T ⟨i, ⟨t + 1, ht⟩⟩).1.val < (T ⟨i', ⟨t, ht'⟩⟩).1.val ∨
+        ((T ⟨i, ⟨t + 1, ht⟩⟩).1.val = (T ⟨i', ⟨t, ht'⟩⟩).1.val ∧
+          (T ⟨i, ⟨t + 1, ht⟩⟩).2 = true) := by
+    intro i i' t ht ht' hii
+    have hl := hloc t i.val (hidx i (t + 1) ht)
+    dsimp only at hl
+    have hy : (levelList D (t + 1)).getD i.val (0, 0) = V ⟨i, ⟨t + 1, ht⟩⟩ := rfl
+    have hx' : (levelList D t).getD (i.val + 1) (0, 0) = V ⟨i', ⟨t, ht'⟩⟩ := by
+      show _ = (levelList D t).getD i'.val (0, 0)
+      rw [hii]
+    have hi2 : i.val + 1 < (levelList D t).length := by rw [hii]; exact hidx i' t ht'
+    rw [hy, hx'] at hl
+    have b1 := hVb ⟨i, ⟨t + 1, ht⟩⟩
+    have b2 := hVb ⟨i', ⟨t, ht'⟩⟩
+    rw [hTk, hTk, hTp]
+    rcases lt_or_eq_of_le (hl.2.1 hi2) with h1 | h1
+    · left; omega
+    · right
+      refine ⟨by omega, ?_⟩
+      have := hl.2.2.2 hi2 h1
+      simp only [decide_eq_true_eq]
+      exact this
+  have hDg : ∀ (i : Fin μ.parts.length) (h : 0 < μ.parts.get i), (T ⟨i, ⟨0, h⟩⟩).2 = false := by
+    intro i h
+    have hz : (V ⟨i, ⟨0, h⟩⟩).2.natAbs = 0 := (hVmem ⟨i, ⟨0, h⟩⟩).2
+    rw [hTp]
+    simp only [decide_eq_false_iff_not, not_lt]
+    omega
+  have hM := local_mstp_fu μ T hR hC hDg
+  refine ⟨T, (mem_sootl_fu la μ.parts T).2 ⟨hM, fun u _ => ?_⟩, ?_⟩
+  · have hb := hVb u
+    have hr : T.r u = (V u).1 := by
+      show la.len - (T u).1.val = _
+      rw [hTk]; omega
+    have hlam : la.toStrictPart.lam (T.r u) = la.part ((V u).1 - 1) := by
+      rw [hr]; rfl
+    rw [hlam]
+    simp only [content]
+    have := hb.2.2
+    omega
+  · ext v
+    show v ∈ univ.image (ptR_fu T) ↔ v ∈ D
+    rw [Finset.mem_image]
+    constructor
+    · rintro ⟨u, -, rfl⟩
+      rw [hpt]; exact (hVmem u).1
+    · intro hv
+      have hvL := (levelList_mem_fu D v.2.natAbs v).2 ⟨hv, rfl⟩
+      obtain ⟨k, hk, hkv⟩ := List.getElem_of_mem hvL
+      have hk' : k < (μ.parts.filter fun p => decide (v.2.natAbs < p)).length := by
+        rw [← (hlen v.2.natAbs).1]; exact hk
+      refine ⟨⟨⟨k, dlen_lt_fu μ hk'⟩, ⟨v.2.natAbs, dlen_gt_fu μ hk'⟩⟩, Finset.mem_univ _, ?_⟩
+      rw [hpt]
+      show (levelList D v.2.natAbs).getD k (0, 0) = v
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some, hkv]
+
+theorem zArm_ptR_fu (T : Filling la.len μ.parts.length (fun i => μ.parts.get i))
+    (u : Cell μ.parts.length (fun i => μ.parts.get i)) :
+    zArm la (ptR_fu T u) =
+      if T.pr u then zI 0 (la.toStrictPart.lam (T.r u)) + zI 0 (content u)
+      else zI (content u) (la.toStrictPart.lam (T.r u)) := by
+  have hk := (T u).1.isLt
+  have hlam : la.toStrictPart.lam (T.r u) = la.part (la.len + 1 - T.absv u - 1) := by
+    simp only [SP.toStrictPart, Filling.r, Filling.absv]
+    congr 1; omega
+  rw [hlam]
+  unfold zArm ptR_fu
+  cases hp : T.pr u
+  · simp
+  · simp only [if_true]
+    by_cases hc : content u = 0
+    · simp [hc, zI]
+    · have : ¬ (0 : ℤ) ≤ -((content u : ℕ) : ℤ) := by omega
+      rw [if_neg this]
+      simp [add_comm]
+
+end REB2
+
+open Classical in
+/-- **Proposition (prop:REB).** `R` is a bijection onto the admissible diagrams, and the weights
+  are arm weights; the sum is the numerator of Theorem B. -/
+theorem prop_REB (la μ : SP) (h : μ.Subset la) :
+    Set.BijOn (RT (la := la) (μ := μ)) ↑(SP.SOOTL la μ.parts) {D | Admissible la μ D} ∧
+      numB la μ = ∑ D ∈ (doubled la).powerset.filter (Admissible la μ), ∏ v ∈ D, zArm la v := by
+  constructor
+  · refine ⟨fun T hT => RT_admissible_fu T (Finset.mem_coe.1 hT),
+      fun T hT T' hT' he => RT_inj_fu T T' (Finset.mem_coe.1 hT) (Finset.mem_coe.1 hT') he,
+      fun D hD => ?_⟩
+    obtain ⟨T, hT, e⟩ := RT_surj_fu la μ D hD
+    exact ⟨T, Finset.mem_coe.2 hT, e⟩
+  · unfold numB
+    apply Finset.sum_bij (fun T _ => RT T)
+    · intro T hT
+      have ha := RT_admissible_fu T hT
+      exact Finset.mem_filter.2 ⟨Finset.mem_powerset.2 ha.1, ha⟩
+    · intro T hT T' hT' he
+      exact RT_inj_fu T T' hT hT' he
+    · intro D hD
+      obtain ⟨T, hT, e⟩ := RT_surj_fu la μ D (Finset.mem_filter.1 hD).2
+      exact ⟨T, hT, e⟩
+    · intro T hT
+      have hM : IsMSTP T := ((mem_sootl_fu la μ.parts T).1 hT).1
+      show _ = ∏ v ∈ univ.image (ptR_fu T), zArm la v
+      rw [Finset.prod_image (fun x _ y _ hxy => ptR_inj_fu T hM hxy)]
+      apply Finset.prod_congr rfl
+      intro u _
+      rw [zArm_ptR_fu]
+
 end ShiftedOOF
 
 #print axioms ShiftedOOF.prop_bounds_a
@@ -1708,3 +2251,4 @@ end ShiftedOOF
 #print axioms ShiftedOOF.prop_phiimage
 #print axioms ShiftedOOF.bounds_b_second_fu
 #print axioms ShiftedOOF.prop_bounds_b
+#print axioms ShiftedOOF.prop_REB
