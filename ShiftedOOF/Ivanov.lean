@@ -8,7 +8,7 @@ set_option linter.style.header false
 `claims_AB.tex`, §1. The definitions are concrete; Ivanov's theorems are stated with `sorry`
 and named `*_cited` (they are cited results). Everything downstream uses exactly these
 statements, so a later proof slots in without changing any other file. The paper's own steps
-(`eq_tab_charZero`, `ppoly_symm`) are proved from them.
+(`eq_tab`, `ppoly_symm`) are proved from them.
 
 Indexing of `a`: `a k` is the paper's `a_k` for `k ≥ 1` (`a 0` is unused); `a_1 = 0` is a
 hypothesis where the paper needs it.
@@ -334,25 +334,16 @@ theorem Qpoly_eq_two_pow_mul_Ppoly (n : ℕ) (μ : SP) (a : ℕ → R) (ha1 : a 
   · intro T _
     exact (hw T _).symm
 
-/-- **(eq:tab), characteristic `0`.** The `P`-version of (I1), using `a_1 = 0` (diagonal cells
+/-- **(eq:tab)**, in characteristic `0` as in the paper (false in positive characteristic, since
+  `Psym` contains `1/(n-ℓ)!`: `R = ZMod 2`, `n = 3`, `μ = (1)`). The `P`-version of (I1), using `a_1 = 0` (diagonal cells
   contribute `x_{|T(u)|}` primed or not). Proved from `ivanov_Q_tab_cited`. -/
-theorem eq_tab_charZero [CharZero R] (n : ℕ) (μ : SP) (hμ : μ.len ≤ n) (a : ℕ → R)
+theorem eq_tab [CharZero R] (n : ℕ) (μ : SP) (hμ : μ.len ≤ n) (a : ℕ → R)
     (ha1 : a 1 = 0) :
     algebraMap _ (FractionRing (MvPolynomial (Fin n) R)) (Ppoly n μ.parts a) =
       Psym n μ.parts a := by
   have h := ivanov_Q_tab_cited n μ hμ a ha1
   rw [Qpoly_eq_two_pow_mul_Ppoly n μ a ha1, map_mul, map_pow, map_ofNat] at h
   exact mul_left_cancel₀ (pow_ne_zero _ two_ne_zero) h
-
-/-- **(eq:tab)** as originally formalized, for an arbitrary field. ⚠ This statement is
-  **false in positive characteristic** (`Psym` contains `1/(n-ℓ)!`): for `R = ZMod 2`, `n = 3`,
-  `μ = (1)` the left side is `x_1 + x_2 + x_3` and the right side is `0`. The paper works in
-  characteristic `0`; the correct statement is `eq_tab_charZero` (proved). Nothing uses this
-  declaration. Suggested fix: add `[CharZero R]`, i.e. replace it by `eq_tab_charZero`. -/
-theorem eq_tab (n : ℕ) (μ : SP) (hμ : μ.len ≤ n) (a : ℕ → R) (ha1 : a 1 = 0) :
-    algebraMap _ (FractionRing (MvPolynomial (Fin n) R)) (Ppoly n μ.parts a) =
-      Psym n μ.parts a := by
-  sorry
 
 /-! ## Symmetry of `P_{μ;a}` -/
 
@@ -478,7 +469,7 @@ theorem ppoly_symm (n : ℕ) (μ : SP) (a : ℕ → R) (ha1 : a 1 = 0) (σ : Equ
       have ha : (fun k => ι (u k)) 1 = 0 := by simp [u]
       apply IsFractionRing.injective (MvPolynomial (Fin n) (FractionRing (MvPolynomial ℕ ℤ)))
         (FractionRing (MvPolynomial (Fin n) (FractionRing (MvPolynomial ℕ ℤ))))
-      have h1 := eq_tab_charZero (R := FractionRing (MvPolynomial ℕ ℤ)) n μ hμ
+      have h1 := eq_tab (R := FractionRing (MvPolynomial ℕ ℤ)) n μ hμ
         (fun k => ι (u k)) ha
       have h2 := Psym_symm n μ.parts (fun k => ι (u k)) σ
       rw [← h1, IsFractionRing.ringEquivOfRingEquiv_algebraMap] at h2

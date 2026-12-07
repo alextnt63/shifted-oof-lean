@@ -938,7 +938,7 @@ theorem hooks_ne_zero_B (la : SP) : ∏ u ∈ SP.cells la, zS (SP.hookCells la u
 
 /-- **Theorem B (thm:B).** Multivariate shifted Okounkov–Olshanski formula.
   Proof in the note: `ivanov_pieri_cited` + `ivanov_vanish_cited` + `ivanov_diag_cited` by induction,
-  then `ppoly_symm` (from `eq_tab_charZero`), `row_lemma` and `prop_hooks`. -/
+  then `ppoly_symm` (from `eq_tab`), `row_lemma` and `prop_hooks`. -/
 theorem theorem_B (la μ : SP) (h : μ.Subset la) :
     lhsB la μ = numB la μ / ∏ u ∈ SP.cells la, zS (SP.hookCells la u) := by
   have h1 := eval_P_B la _ μ h rfl
