@@ -3031,6 +3031,89 @@ theorem rsk_ins_eb (ps : ℕ → ℕ) (ℓ : ℕ) (c : ℕ → ℕ) (j : ℕ)
     simp only [rskInsert, hsome]
     rw [hbump, hset, show c 0 - r - 1 = c 0 - (r + 1) by omega, ih (r + 1) (by omega)]
 
+theorem filterMap_range_eb (g : ℕ → ℕ) : ∀ (N m : ℕ), m ≤ N →
+    (List.range N).filterMap (fun r => if r < m then some (g r) else none) =
+      (List.range m).map g := by
+  intro N
+  induction N with
+  | zero => intro m hm; have : m = 0 := by omega
+            subst this; simp
+  | succ N ih =>
+    intro m hm
+    rw [List.range_succ, List.filterMap_append]
+    rcases Nat.lt_or_ge N m with h | h
+    · have hmN : m = N + 1 := by omega
+      subst hmN
+      have e1 : (List.range N).filterMap (fun r => if r < N + 1 then some (g r) else none) =
+          (List.range N).filterMap (fun r => if r < N then some (g r) else none) := by
+        apply List.filterMap_congr
+        intro r hr
+        have := List.mem_range.mp hr
+        rw [if_pos (by omega), if_pos this]
+      rw [e1, ih N (le_refl _), List.range_succ, List.map_append]
+      simp
+    · rw [ih m h]; simp [show ¬ N < m by omega]
+
+/-- The transpose of `T(μ)` is the row-superstandard tableau. -/
+theorem transpose_tabT_eb (l : List ℕ) (hstr : l.Pairwise (· > ·)) (hpos : ∀ p ∈ l, 0 < p) :
+    transpose_eb (tabT_eb (partialSum l) l.length (fun i => l.getD i 0) 0 (l.getD 0 0)) =
+      superstandard l := by
+  have hanti : ∀ i i', i ≤ i' → l.getD i' 0 ≤ l.getD i 0 := by
+    intro i i' hii
+    rcases Nat.lt_or_ge i' l.length with h | h
+    · rcases Nat.eq_or_lt_of_le hii with h2 | h2
+      · subst h2; exact le_refl _
+      · have := List.pairwise_iff_getElem.mp hstr i i' (by omega) h h2
+        rw [List.getD_eq_getElem _ _ h, List.getD_eq_getElem _ _ (by omega)]; omega
+    · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none h]
+  have hrow : ∀ r, ∃ a, rowT_eb (partialSum l) l.length (fun i => l.getD i 0) r =
+      (List.range a).map (fun i => partialSum l (i + 1) - l.getD i 0 + r + 1) ∧
+      ∀ i, i < a ↔ (i < l.length ∧ r < l.getD i 0) :=
+    fun r => rowT_range_eb (partialSum l) l.length (fun i => l.getD i 0) hanti r
+  rcases Nat.eq_zero_or_pos l.length with h0 | h0
+  · have : l = [] := List.length_eq_zero_iff.mp h0
+    subst this
+    simp [transpose_eb, tabT_eb, superstandard]
+  have hl0 : 0 < l.getD 0 0 := by
+    rw [List.getD_eq_getElem _ _ h0]; exact hpos _ (List.getElem_mem h0)
+  have hX : tabT_eb (partialSum l) l.length (fun i => l.getD i 0) 0 (l.getD 0 0) =
+      (List.range (l.getD 0 0)).map (rowT_eb (partialSum l) l.length (fun i => l.getD i 0)) := by
+    unfold tabT_eb; rw [List.range_eq_range']
+  have hhead : ((tabT_eb (partialSum l) l.length (fun i => l.getD i 0) 0 (l.getD 0 0)).headD
+      []).length = l.length := by
+    rw [show l.getD 0 0 = (l.getD 0 0 - 1) + 1 by omega, tabT_succ_eb]
+    simp only [List.headD_cons]
+    obtain ⟨a, hr, ha⟩ := hrow 0
+    rw [hr, List.length_map, List.length_range]
+    apply le_antisymm
+    · by_contra hcon; have := (ha l.length).mp (by omega); omega
+    · by_contra hcon
+      have : a < a := (ha a).mpr ⟨by omega, by
+        rw [List.getD_eq_getElem _ _ (by omega)]; exact hpos _ (List.getElem_mem _)⟩
+      omega
+  unfold transpose_eb superstandard
+  rw [hhead]
+  apply List.map_congr_left
+  intro j hj
+  have hjl := List.mem_range.mp hj
+  rw [hX, List.filterMap_map]
+  have e1 : (List.range (l.getD 0 0)).filterMap
+      ((fun x : List ℕ => x[j]?) ∘ rowT_eb (partialSum l) l.length (fun i => l.getD i 0)) =
+      (List.range (l.getD 0 0)).filterMap (fun r => if r < l.getD j 0 then
+        some (partialSum l j + r + 1) else none) := by
+    apply List.filterMap_congr
+    intro r _
+    obtain ⟨a, hr, ha⟩ := hrow r
+    simp only [Function.comp, hr, List.getElem?_map, List.getElem?_range]
+    have hps := partialSum_succ_eb l j hjl
+    by_cases h : r < l.getD j 0
+    · have hja : j < a := (ha j).mpr ⟨hjl, h⟩
+      rw [if_pos h, List.getElem?_range hja]
+      simp only [Option.map_some, Option.some.injEq]; omega
+    · have hja : ¬ j < a := fun hc => h ((ha j).mp hc).2
+      rw [if_neg h, List.getElem?_eq_none (by simpa using hja)]; rfl
+  rw [e1, filterMap_range_eb (fun r => partialSum l j + r + 1) _ _ (hanti 0 j (Nat.zero_le _))]
+
 /-! ### Shape of `P_mix` and standardization as a permutation (helpers for `lem_ground`) -/
 
 theorem foldPQ_shape_eb (B f : ℕ) (hf : B < f) : ∀ (l : List (ℕ × ℕ)) (PQ : STab × OTab),
