@@ -171,15 +171,7 @@ theorem lem_U (μ : SP) (Q : OTab) (hQ : IsSYTord μ.parts Q)
     (hr : rectOrd Q = superstandard μ.parts) : Q = superstandard μ.parts := by
   sorry
 
-/-- **Proposition (prop:phiimage).** -/
-theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la μ.parts T) :
-    (Unprimed T → ((∃ F ∈ EB la μ, Phi F = T) ↔
-      ValidShifted (evacA la.len (absRows T)) ∧
-        ∃ F ∈ EB la μ, arrayRows F = evacA la.len (absRows T))) ∧
-    (∀ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ la.len) → Pmix u = T → Qmix u = superstandard μ.parts →
-      ((∃ F ∈ EB la μ, Phi F = T) ↔
-        shapeOf (Prsk u) = μ.parts ∧ ∃ F ∈ EB la μ, arrayRows F = evacA la.len (Prsk u))) := by
-  sorry
+/-! Proposition (prop:phiimage) is proved at the end of the file (it uses `cd_le_iff_fu`). -/
 
 /-! ## 2. When is `|E^B| = |SOOT^can|`? -/
 
@@ -650,9 +642,339 @@ theorem prop_typeD (la μ : SP) (h : μ.Subset la) (hμ : 0 < μ.len) :
       μ.len = la.len ∧ ∀ i, 1 ≤ i → i < la.len → la.part i = μ.part i) :=
   ⟨typeD_a_fu la μ, typeD_b_fu la μ h hμ, typeD_c_fu la μ h hμ⟩
 
+/-! ## Proposition (prop:phiimage) -/
+
+/-! ### Cited facts on Schensted insertion, evacuation and mixed insertion
+
+These are literature results used by the note in the proof of Proposition (prop:phiimage). They
+are stated for the concrete algorithms of `Insertion.lean` and were checked with `#eval` on all
+words over `[3]` of length `≤ 6` (and `[4]`, length `≤ 5`), resp. all permutations of length `≤ 6`. -/
+
+/-- A semistandard Young tableau (left-justified rows) with entries in `[n]`. -/
+def IsSSYT_fu (n : ℕ) (Y : OTab) : Prop :=
+  (∀ row ∈ Y, row ≠ []) ∧ (∀ i, (Y.getD (i + 1) []).length ≤ (Y.getD i []).length) ∧
+  (∀ row ∈ Y, ∀ x ∈ row, 1 ≤ x ∧ x ≤ n) ∧
+  (∀ i t, t + 1 < (Y.getD i []).length → (Y.getD i []).getD t 0 ≤ (Y.getD i []).getD (t + 1) 0) ∧
+  (∀ i t, t < (Y.getD (i + 1) []).length → (Y.getD i []).getD t 0 < (Y.getD (i + 1) []).getD t 0)
+
+/-- **Cited** (Schützenberger; see Sagan, *The Symmetric Group*, Ch. 3, as used in Remark
+  (rem:gap) of the note; Fulton, *Young Tableaux*, App. A.1). For a semistandard `Y` with entries
+  in `[n]`: `P_RSK(w(Y)) = Y`, `P_RSK(w̄) = evac(P_RSK(w))`, evacuation is a shape-preserving
+  involution. With `evacA n Y = P_RSK(w̄(Y))` this reads as follows. -/
+theorem schutzenberger_evacA_invol_cited (n : ℕ) (Y : OTab) (hY : IsSSYT_fu n Y) :
+    evacA n (evacA n Y) = Y ∧ shapeOf (evacA n Y) = shapeOf Y := by
+  sorry
+
+/-- **Cited** (Schensted 1961; Sagan, *The Symmetric Group*, Thm 3.1.1 and §3.4): the insertion
+  tableau of a word over `[n]` is semistandard with entries in `[n]`. -/
+theorem schensted_Prsk_ssyt_cited (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
+    IsSSYT_fu n (Prsk u) := by
+  sorry
+
+/-- **Cited** (Schensted 1961; Knuth 1970): the recording tableau is standard of the shape of the
+  insertion tableau. -/
+theorem schensted_Qrsk_syt_cited (u : List ℕ) : IsSYTord (shapeOf (Prsk u)) (Qrsk u) := by
+  sorry
+
+/-- **Cited** (Robinson–Schensted–Knuth correspondence for words; Knuth 1970, Sagan Thm 3.1.1):
+  a word is determined by its insertion and recording tableaux. -/
+theorem knuth_rsk_inj_cited (u w : List ℕ) (hP : Prsk u = Prsk w) (hQ : Qrsk u = Qrsk w) :
+    u = w := by
+  sorry
+
+/-- **Cited** (Schensted 1961): the recording tableau is unchanged by standardization. -/
+theorem schensted_Qrsk_standardize_cited (u : List ℕ) : Qrsk (standardize u) = Qrsk u := by
+  sorry
+
+/-- **Cited** (Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50 (1989),
+  Thm 6.10 with Cor. 6.3, Rem. 5.6, Cor. 5.5; this is Step 2 of Lemma (lem:Q) in the note): for a
+  permutation `v`, `Q_mix(v)` is the shifted rectification of `Q_RSK(v)`. `rectOrd` keeps one
+  (possibly empty) row for each row of its argument, hence the filter. -/
+theorem haiman_Qmix_rect_cited (v : List ℕ) (hv : v.Perm (List.range' 1 v.length)) :
+    (rectOrd (Qrsk v)).filter (· ≠ []) = Qmix v := by
+  sorry
+
+/-! ### List tableaux: elementary facts -/
+
+theorem len_getD_fu {α : Type*} (X : List (List α)) (l : List ℕ) (h : shapeOf X = l) (a : ℕ) :
+    (X.getD a []).length = l.getD a 0 := by
+  subst h
+  simp only [shapeOf, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases X[a]? <;> simp
+
+theorem isUnprimedTab_arrayRows_fu (la μ : SP)
+    (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (hF : IsBArray la μ F) :
+    IsUnprimedTab la.len μ.parts (arrayRows F) := by
+  have hrowlen : ∀ i (hi : i < μ.parts.length),
+      ((arrayRows F).getD i []).length = μ.parts.get ⟨i, hi⟩ := by
+    intro i hi; rw [PhiElem.arrayRows_row F i hi, List.length_ofFn]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [shapeOf, arrayRows, List.map_ofFn, Function.comp_def]
+  · intro row hrow x hx
+    simp only [arrayRows, List.mem_ofFn] at hrow
+    obtain ⟨i, rfl⟩ := hrow
+    simp only [List.mem_ofFn] at hx
+    obtain ⟨t, rfl⟩ := hx
+    have := (hF.fits ⟨i, t⟩).1
+    simp only at this
+    omega
+  · intro i t ht
+    by_cases hi : i < μ.parts.length
+    · rw [hrowlen i hi] at ht
+      rw [PhiElem.arrayRows_getD F i t hi (Nat.lt_of_succ_lt ht),
+        PhiElem.arrayRows_getD F i (t + 1) hi ht]
+      have := hF.row_mono ⟨i, hi⟩ t ht
+      have h2 : (F ⟨⟨i, hi⟩, ⟨t, Nat.lt_of_succ_lt ht⟩⟩).val ≤ (F ⟨⟨i, hi⟩, ⟨t + 1, ht⟩⟩).val := this
+      omega
+    · rw [PhiElem.arrayRows_row_none F i (by omega)] at ht
+      simp at ht
+  · intro i t ht ht'
+    by_cases hi : i + 1 < μ.parts.length
+    · have hi0 : i < μ.parts.length := by omega
+      rw [hrowlen i hi0] at ht
+      rw [hrowlen (i + 1) hi] at ht'
+      rw [PhiElem.arrayRows_getD F i (t + 1) hi0 ht, PhiElem.arrayRows_getD F (i + 1) t hi ht']
+      have := hF.col_mono ⟨i, hi0⟩ ⟨i + 1, hi⟩ (t + 1) t ht ht' rfl (by show i + (t + 1) = i + 1 + t; omega)
+      have h2 : (F ⟨⟨i, hi0⟩, ⟨t + 1, ht⟩⟩).val ≤ (F ⟨⟨i + 1, hi⟩, ⟨t, ht'⟩⟩).val := this
+      omega
+    · rw [PhiElem.arrayRows_row_none F (i + 1) (by omega)] at ht'
+      simp at ht'
+
+theorem rowlen_unprimedTab_fu (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (a : ℕ) : (X.getD a []).length = μ.part a := len_getD_fu X μ.parts hX.1 a
+
+theorem validShifted_of_unprimedTab_fu (n : ℕ) (μ : SP) (X : OTab)
+    (hX : IsUnprimedTab n μ.parts X) : ValidShifted X := by
+  intro a t ht
+  refine hX.2.2.2 a t ?_ ht
+  rw [rowlen_unprimedTab_fu n μ X hX (a + 1)] at ht
+  rw [rowlen_unprimedTab_fu n μ X hX a]
+  have hlt : a + 1 < μ.len := PhiElem.lt_len_of_lt_part μ ht
+  have := SP.part_lt μ (Nat.lt_add_one a) hlt
+  omega
+
+theorem ssyt_of_unprimedTab_fu (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    IsSSYT_fu n X := by
+  have hlen := rowlen_unprimedTab_fu n μ X hX
+  refine ⟨?_, ?_, hX.2.1, hX.2.2.1, ?_⟩
+  · intro row hrow hne
+    have : row.length ∈ shapeOf X := List.mem_map.2 ⟨row, hrow, rfl⟩
+    rw [hX.1] at this
+    have := μ.pos _ this
+    rw [hne] at this
+    simp at this
+  · intro i
+    rw [hlen (i + 1), hlen i]
+    exact part_anti_fu μ (Nat.le_succ i)
+  · intro i t ht
+    have ht0 := ht
+    rw [hlen (i + 1)] at ht0
+    have hl0 := hlen i
+    have hlt : i + 1 < μ.len := PhiElem.lt_len_of_lt_part μ ht0
+    have hp := SP.part_lt μ (Nat.lt_add_one i) hlt
+    have h1 := hX.2.2.1 i t (by omega)
+    have h2 := hX.2.2.2 i t (by omega) ht
+    omega
+
+theorem unprimed_eq_fu (T : STab) (hT : Unprimed T) : unprimedSTab (absRows T) = T := by
+  simp only [unprimedSTab, absRows, List.map_map]
+  conv_rhs => rw [← List.map_id T]
+  apply List.map_congr_left
+  intro row hrow
+  simp only [Function.comp_apply, List.map_map, id]
+  conv_rhs => rw [← List.map_id row]
+  apply List.map_congr_left
+  intro e he
+  have := hT row hrow e he
+  simp only [Function.comp_apply, id]
+  rw [← this]
+
+theorem map_getD_fu (row : List ML) (t : ℕ) (ht : t < row.length) :
+    (row.map (·.1)).getD t 0 = (row.getD t (1, false)).1 := by
+  simp [List.getD_eq_getElem?_getD, ht]
+
+/-- An unprimed tableau of `SOOT(λ/μ)`, read as rows of integers, is an unprimed shifted tableau. -/
+theorem isUnprimedTab_absRows_fu (la μ : SP) (T : STab) (hT : InSOOT la μ.parts T)
+    (hU : Unprimed T) : IsUnprimedTab la.len μ.parts (absRows T) := by
+  obtain ⟨hsh, hent, hfill⟩ := hT
+  have hshape : shapeOf (absRows T) = μ.parts := by
+    rw [← hsh]; simp [shapeOf, absRows, Function.comp_def]
+  have hrowT : ∀ i, (absRows T).getD i [] = (T.getD i []).map (·.1) := by
+    intro i
+    simp only [absRows, List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases T[i]? <;> simp
+  have hlenT : ∀ i, (T.getD i []).length = μ.parts.getD i 0 := len_getD_fu T μ.parts hsh
+  -- an entry of `T`, as an entry of the filling
+  have key : ∀ i t (ht : t < (T.getD i []).length),
+      ∃ (hn : 0 < la.len) (hi : i < μ.parts.length) (ht' : t < μ.parts.get ⟨i, hi⟩),
+        ((absRows T).getD i []).getD t 0 = (toFilling la.len hn μ.parts T ⟨⟨i, hi⟩, ⟨t, ht'⟩⟩).1.val + 1 ∧
+        (toFilling la.len hn μ.parts T ⟨⟨i, hi⟩, ⟨t, ht'⟩⟩).2 = false := by
+    intro i t ht
+    have hi : i < μ.parts.length := by
+      by_contra hc
+      rw [hlenT, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at ht
+      simp at ht
+    have hiT : i < T.length := by
+      have : T.length = μ.parts.length := by rw [← hsh]; simp [shapeOf]
+      omega
+    have hrow : T.getD i [] ∈ T := PhiElem.getD_mem T [] i hiT
+    have hmem : (T.getD i []).getD t (1, false) ∈ T.getD i [] := PhiElem.getD_mem _ _ t ht
+    have hb := hent _ hrow _ hmem
+    have hn : 0 < la.len := by omega
+    have ht' : t < μ.parts.get ⟨i, hi⟩ := by
+      rw [← getD_eq_get', ← hlenT]; exact ht
+    refine ⟨hn, hi, ht', ?_, ?_⟩
+    · rw [hrowT]
+      have hv : (toFilling la.len hn μ.parts T ⟨⟨i, hi⟩, ⟨t, ht'⟩⟩).1.val =
+          (((T.getD i []).getD t (1, false)).1 - 1) % la.len := rfl
+      rw [hv, Nat.mod_eq_of_lt (by omega), map_getD_fu _ t ht]
+      omega
+    · show ((T.getD i []).getD t (1, false)).2 = false
+      exact hU _ hrow _ hmem
+  refine ⟨hshape, ?_, ?_, ?_⟩
+  · intro row hrow x hx
+    simp only [absRows, List.mem_map] at hrow
+    obtain ⟨r, hr, rfl⟩ := hrow
+    simp only [List.mem_map] at hx
+    obtain ⟨e, he, rfl⟩ := hx
+    exact hent r hr e he
+  · intro i t ht
+    rw [hrowT, List.length_map] at ht
+    obtain ⟨hn, hi, ht1, e1, p1⟩ := key i t (by omega)
+    obtain ⟨_, _, ht2, e2, p2⟩ := key i (t + 1) ht
+    have hM : IsMSTP (toFilling la.len hn μ.parts T) := by
+      have := Finset.mem_of_mem_filter _ (hfill hn)
+      simpa [MSTP] using this
+    have := (cd_le_iff_fu _ _ _).1 (hM.row_mono ⟨i, hi⟩ t ht2)
+    rw [e1, e2]
+    omega
+  · intro i t ht ht'
+    rw [hrowT, List.length_map] at ht ht'
+    obtain ⟨hn, hi, ht1, e1, p1⟩ := key i (t + 1) ht
+    obtain ⟨_, hi', ht2, e2, p2⟩ := key (i + 1) t ht'
+    have hM : IsMSTP (toFilling la.len hn μ.parts T) := by
+      have := Finset.mem_of_mem_filter _ (hfill hn)
+      simpa [MSTP] using this
+    have hle := (cd_le_iff_fu _ _ _).1
+      (hM.col_mono ⟨i, hi⟩ ⟨i + 1, hi'⟩ (t + 1) t ht1 ht2 rfl (by show i + (t + 1) = i + 1 + t; omega))
+    have hne := hM.unprimed_col ⟨i, hi⟩ ⟨i + 1, hi'⟩ (t + 1) t ht1 ht2 (by show i < i + 1; omega)
+      (by show i + (t + 1) = i + 1 + t; omega) p1 p2
+    simp only [Filling.absv] at hne
+    rw [e1, e2]
+    omega
+
+theorem revComp_mem_fu (n : ℕ) (X : OTab) (hX : ∀ row ∈ X, ∀ x ∈ row, 1 ≤ x ∧ x ≤ n) :
+    ∀ x ∈ revComp n (readingWord X), 1 ≤ x ∧ x ≤ n := by
+  intro x hx
+  simp only [revComp, readingWord, List.mem_reverse, List.mem_map, List.mem_flatten] at hx
+  obtain ⟨y, ⟨row, hrow, hy⟩, rfl⟩ := hx
+  have := hX row hrow y hy
+  omega
+
+theorem Qmix_revComp_fu (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    Qmix (revComp n (readingWord X)) = superstandard μ.parts := by
+  have hC := lem_inC1 n μ X hX
+  set u := revComp n (readingWord X)
+  have hlen : (standardize u).length = μ.size := hC.1
+  have hperm : (standardize u).Perm (List.range' 1 μ.size) := by
+    have := standardize_perm_eb u
+    rw [← standardize_length_eb u, hlen] at this; exact this
+  have hQ := lem_Q μ (standardize u) hperm hC
+  have hst : standardize (standardize u) = standardize u :=
+    standardize_of_perm_eb _ (by rw [hlen]; exact hperm)
+  have : Qmix u = Qmix (standardize u) := by unfold Qmix; rw [hst]
+  rw [this, hQ]
+
+theorem rectOrd_length_fu (Q : OTab) : (rectOrd Q).length = Q.length := by
+  simp [rectOrd, rowsOf]
+
+/-- `Q_RSK(u) = U^o_μ` if `P_RSK(u)` has shape `μ` and `Q_mix(u) = U_μ` (Lemma (lem:U) with
+  Haiman's theorem). -/
+theorem Qrsk_eq_super_fu (μ : SP) (u : List ℕ) (hsh : shapeOf (Prsk u) = μ.parts)
+    (hQ : Qmix u = superstandard μ.parts) : Qrsk u = superstandard μ.parts := by
+  have hsyt := schensted_Qrsk_syt_cited u
+  rw [hsh] at hsyt
+  apply lem_U μ (Qrsk u) hsyt
+  have hperm : (standardize u).Perm (List.range' 1 (standardize u).length) := by
+    rw [standardize_length_eb]; exact standardize_perm_eb u
+  have c6 := haiman_Qmix_rect_cited (standardize u) hperm
+  have hst : Qmix (standardize u) = Qmix u := by
+    unfold Qmix; rw [standardize_of_perm_eb _ hperm]
+  rw [schensted_Qrsk_standardize_cited, hst, hQ] at c6
+  have hlen : (rectOrd (Qrsk u)).length = (superstandard μ.parts).length := by
+    rw [rectOrd_length_fu]
+    have h1 : (Qrsk u).length = (shapeOf (Qrsk u)).length := by simp [shapeOf]
+    have h2 : (superstandard μ.parts).length = (shapeOf (superstandard μ.parts)).length := by
+      simp [shapeOf]
+    rw [h1, h2, hsyt.1, shape_superstandard_eb]
+  rw [← c6] at hlen ⊢
+  exact (List.Sublist.eq_of_length List.filter_sublist hlen.symm).symm
+
+/-- **Proposition (prop:phiimage).** Derived from `prop_typeA`, `prop_complement`, `lem_Q`
+  (via `lem_inC1`), `lem_U` and the cited facts above. -/
+theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la μ.parts T) :
+    (Unprimed T → ((∃ F ∈ EB la μ, Phi F = T) ↔
+      ValidShifted (evacA la.len (absRows T)) ∧
+        ∃ F ∈ EB la μ, arrayRows F = evacA la.len (absRows T))) ∧
+    (∀ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ la.len) → Pmix u = T → Qmix u = superstandard μ.parts →
+      ((∃ F ∈ EB la μ, Phi F = T) ↔
+        shapeOf (Prsk u) = μ.parts ∧ ∃ F ∈ EB la μ, arrayRows F = evacA la.len (Prsk u))) := by
+  have hB : ∀ F ∈ EB la μ, IsBArray la μ F := fun F hF => by simpa [EB] using hF
+  constructor
+  · intro hU
+    have hY := isUnprimedTab_absRows_fu la μ T hT hU
+    have cY := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hY)
+    constructor
+    · rintro ⟨F, hF, hΦ⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
+      have tA := prop_typeA la.len μ (arrayRows F) hX
+      have hU' : Unprimed (PhiRows la.len (arrayRows F)) := by
+        have : PhiRows la.len (arrayRows F) = T := hΦ
+        rw [this]; exact hU
+      have habs : absRows T = evacA la.len (arrayRows F) := by
+        rw [← (tA.2 hU').1]
+        have : PhiRows la.len (arrayRows F) = T := hΦ
+        rw [this]
+      rw [habs, cX.1]
+      exact ⟨validShifted_of_unprimedTab_fu _ μ _ hX, F, hF, rfl⟩
+    · rintro ⟨-, F, hF, hXe⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have tA := prop_typeA la.len μ (arrayRows F) hX
+      have hev : evacA la.len (arrayRows F) = absRows T := by rw [hXe]; exact cY.1
+      have hU' : Unprimed (PhiRows la.len (arrayRows F)) :=
+        tA.1.2 (by rw [hev]; exact validShifted_of_unprimedTab_fu _ μ _ hY)
+      refine ⟨F, hF, ?_⟩
+      show PhiRows la.len (arrayRows F) = T
+      rw [← unprimed_eq_fu _ hU', ← unprimed_eq_fu T hU, (tA.2 hU').1, hev]
+  · intro u hu hP hQ
+    constructor
+    · rintro ⟨F, hF, hΦ⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
+      have huw : u = revComp la.len (readingWord (arrayRows F)) :=
+        (prop_complement la μ h T hT).1 u _ hu (revComp_mem_fu _ _ hX.2.1) hP hQ hΦ
+          (Qmix_revComp_fu _ μ _ hX)
+      have hPr : Prsk u = evacA la.len (arrayRows F) := by rw [huw]; rfl
+      rw [hPr, cX.2, cX.1]
+      exact ⟨hX.1, F, hF, rfl⟩
+    · rintro ⟨hsh, F, hF, hXe⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have cU := schutzenberger_evacA_invol_cited la.len _ (schensted_Prsk_ssyt_cited la.len u hu)
+      have hPw : Prsk (revComp la.len (readingWord (arrayRows F))) = Prsk u := by
+        show evacA la.len (arrayRows F) = Prsk u
+        rw [hXe]; exact cU.1
+      have hQu := Qrsk_eq_super_fu μ u hsh hQ
+      have hQw := Qrsk_eq_super_fu μ _ (by rw [hPw]; exact hsh) (Qmix_revComp_fu _ μ _ hX)
+      have huw := knuth_rsk_inj_cited u _ hPw.symm (by rw [hQu, hQw])
+      refine ⟨F, hF, ?_⟩
+      show Pmix (revComp la.len (readingWord (arrayRows F))) = T
+      rw [← huw]; exact hP
+
 end ShiftedOOF
 
 #print axioms ShiftedOOF.prop_bounds_a
 #print axioms ShiftedOOF.typeD_a_fu
 #print axioms ShiftedOOF.typeD_b_fu
 #print axioms ShiftedOOF.prop_typeD
+#print axioms ShiftedOOF.prop_phiimage
