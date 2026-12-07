@@ -172,7 +172,8 @@ noncomputable def numB (la μ : SP) : ZField :=
 /-! ## Proof of Theorem B
 
 From Ivanov's Pieri rule (I3), vanishing and diagonal value (I2), and the symmetry of
-`P_{μ;a}`, all cited (`ivanov_pieri`, `ivanov_vanish`, `ivanov_diag`, `ppoly_symm`). -/
+`P_{μ;a}` (`ivanov_pieri_cited`, `ivanov_vanish_cited`, `ivanov_diag_cited` cited; `ppoly_symm`
+proved from the cited `ivanov_Q_tab_cited`). -/
 
 /-! ### Nonvanishing via evaluation at `z ≡ 1` -/
 
@@ -828,12 +829,12 @@ theorem eval_P_B (la : SP) (m : ℕ) : ∀ ν : SP, ν.Subset la → (SP.skewCel
     intro ν hν hc
     have h0 : SP.skewCells la ν = ∅ := card_eq_zero.mp hc
     rw [lhsB_empty_B la ν h0, mul_one, eq_of_skew_empty_B la ν hν h0]
-    exact ivanov_diag la seq_B seq_one_B seq_injective_B
+    exact ivanov_diag_cited la seq_B seq_one_B seq_injective_B
   | succ m ih =>
     intro ν hν hc
     have hne : (SP.skewCells la ν).Nonempty := card_pos.mp (by omega)
     have hz := zS_ne_zero_B hne
-    have hp := congrArg (eval (xOf la seq_B)) (ivanov_pieri la.len ν seq_B seq_one_B)
+    have hp := congrArg (eval (xOf la seq_B)) (ivanov_pieri_cited la.len ν seq_B seq_one_B)
     rw [map_mul, eval_pieri_factor_B la ν hν, map_sum] at hp
     apply mul_right_cancel₀ hz
     rw [hp, mul_assoc, lhsB_rec_B la ν hν hne, mul_sum]
@@ -851,7 +852,7 @@ theorem eval_P_B (la : SP) (m : ℕ) : ∀ ν : SP, ν.Subset la → (SP.skewCel
         rw [hρ] at this
         simp only [hs, hg, ↓reduceIte, this]
       · have hg : ¬ good_B la ν i := fun h => hsub h.2
-        have := ivanov_vanish la (bumpSP_B ν i) seq_B seq_one_B seq_injective_B hsub
+        have := ivanov_vanish_cited la (bumpSP_B ν i) seq_B seq_one_B seq_injective_B hsub
         rw [hρ] at this
         simp only [hs, hg, ↓reduceIte, this, mul_zero]
     · have hg : ¬ good_B la ν i := fun h => hs h.1
@@ -936,8 +937,8 @@ theorem hooks_ne_zero_B (la : SP) : ∏ u ∈ SP.cells la, zS (SP.hookCells la u
   exact ⟨(SP.mem_cells_hr la).mp hu, Or.inl ⟨rfl, le_refl _⟩⟩
 
 /-- **Theorem B (thm:B).** Multivariate shifted Okounkov–Olshanski formula.
-  Proof in the note: `ivanov_pieri` + `ivanov_vanish` + `ivanov_diag` by induction,
-  then `ppoly_symm`, `eq_tab`, `row_lemma` and `prop_hooks`. -/
+  Proof in the note: `ivanov_pieri_cited` + `ivanov_vanish_cited` + `ivanov_diag_cited` by induction,
+  then `ppoly_symm` (from `eq_tab_charZero`), `row_lemma` and `prop_hooks`. -/
 theorem theorem_B (la μ : SP) (h : μ.Subset la) :
     lhsB la μ = numB la μ / ∏ u ∈ SP.cells la, zS (SP.hookCells la u) := by
   have h1 := eval_P_B la _ μ h rfl
