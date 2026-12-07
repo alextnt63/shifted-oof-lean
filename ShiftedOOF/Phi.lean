@@ -594,12 +594,6 @@ theorem lem_inC1 (n : ℕ) (μ : SP) (S : OTab) (hS : IsUnprimedTab n μ.parts S
     have e := hent' (i + 1) (μ.part (i + 1) - t) hi1 (by omega)
     omega
 
-/-- **Lemma (lem:Q).** For `w` of class `C_1(μ)`, `Q_mix(w) = U_μ`. Proof in the note uses
-  Haiman [Thm 6.10, Cor 6.3, Rem 5.6, Cor 5.5] (cited). -/
-theorem lem_Q (μ : SP) (w : List ℕ) (hw : w.Perm (List.range' 1 μ.size)) (hC : IsC1 μ.parts w) :
-    Qmix w = superstandard μ.parts := by
-  sorry
-
 /-! ### Helpers for `lem_trunc`: mixed insertion, one step at a time -/
 
 /-- Outcome of one step of `mixedInsertAux`. -/
@@ -3343,6 +3337,515 @@ theorem Prsk_inv_C1_eb (l : List ℕ) (hstr : l.Pairwise (· > ·)) (hpos : ∀ 
   rw [hcite, Prsk_fold_eb, hrev, hfold l.sum (le_refl _)]
   simp only [Nat.sub_self, h0, Nat.sub_zero]
   exact transpose_tabT_eb l hstr hpos
+
+/-! ### `lem_Q`, Step 3: the shifted rectification of `U^o_μ` is `U_μ` -/
+
+/-- A labelled tableau whose row `r` holds the labels of `I_r` in the columns `col r t`. -/
+def Spec_eb (l : List ℕ) (col : ℕ → ℕ → ℕ) (L : LTab) : Prop :=
+  (L.map (·.1)).Nodup ∧ ∀ c lab, (c, lab) ∈ L ↔
+    ∃ r t, r < l.length ∧ t < l.getD r 0 ∧ c = (r, col r t) ∧ lab = partialSum l r + t + 1
+
+theorem Spec_congr_eb (l : List ℕ) (col col' : ℕ → ℕ → ℕ) (L : LTab)
+    (h : ∀ r t, r < l.length → t < l.getD r 0 → col r t = col' r t) (hS : Spec_eb l col L) :
+    Spec_eb l col' L := by
+  refine ⟨hS.1, fun c lab => ?_⟩
+  rw [hS.2]
+  constructor
+  · rintro ⟨r, t, hr, ht, hc, hl⟩; exact ⟨r, t, hr, ht, by rw [← h r t hr ht]; exact hc, hl⟩
+  · rintro ⟨r, t, hr, ht, hc, hl⟩; exact ⟨r, t, hr, ht, by rw [h r t hr ht]; exact hc, hl⟩
+
+theorem lk_some_eb : ∀ (L : LTab) (c : ℕ × ℕ) (lab : ℕ), (L.map (·.1)).Nodup → (c, lab) ∈ L →
+    lk L c = some lab := by
+  intro L
+  induction L with
+  | nil => intro c lab _ h; simp at h
+  | cons e L ih =>
+    intro c lab hnd hm
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    unfold lk
+    rw [List.find?_cons]
+    by_cases he : e.1 = c
+    · have : (e.1 == c) = true := by simpa using he
+      rw [this]
+      rcases List.mem_cons.mp hm with h | h
+      · rw [← h]; rfl
+      · exfalso; apply hnd.1; rw [he]
+        exact List.mem_map_of_mem (f := fun x : (ℕ × ℕ) × ℕ => x.1) h
+    · have : (e.1 == c) = false := by simpa using he
+      rw [this]
+      rcases List.mem_cons.mp hm with h | h
+      · exfalso; apply he; rw [← h]
+      · exact ih c lab hnd.2 h
+
+theorem lk_none_eb (L : LTab) (c : ℕ × ℕ) (h : ∀ lab, (c, lab) ∉ L) : lk L c = none := by
+  unfold lk
+  have : L.find? (fun e => e.1 == c) = none := by
+    rw [List.find?_eq_none]
+    intro x hx hc
+    have hxc : x.1 = c := by simpa using hc
+    exact h x.2 (by rw [← hxc]; exact hx)
+  rw [this]; rfl
+
+theorem slide_right_eb (f : ℕ) (L : LTab) (i j a : ℕ) (h1 : lk L (i, j + 1) = some a)
+    (h2 : (if i + 1 ≤ j then lk L (i + 1, j) else none) = none ∨
+      ∃ b, (if i + 1 ≤ j then lk L (i + 1, j) else none) = some b ∧ a < b) :
+    slide (f + 1) L (i, j) = slide f (((i, j), a) :: eraseCell L (i, j + 1)) (i, j + 1) := by
+  rw [slide]
+  rcases h2 with h2 | ⟨b, h2, hab⟩
+  · simp only [h1, h2]
+  · simp only [h1, h2, hab, if_true]
+
+theorem slide_stop_eb (f : ℕ) (L : LTab) (i j : ℕ) (h1 : lk L (i, j + 1) = none)
+    (h2 : (if i + 1 ≤ j then lk L (i + 1, j) else none) = none) :
+    slide (f + 1) L (i, j) = L := by
+  rw [slide]; simp only [h1, h2]
+
+/-- Moving the label of the cell `(i, t0)` one step to the left into an empty cell. -/
+theorem Spec_move_eb (l : List ℕ) (col : ℕ → ℕ → ℕ) (L : LTab) (hS : Spec_eb l col L)
+    (i t0 j : ℕ) (hi : i < l.length) (ht0 : t0 < l.getD i 0) (hcol : col i t0 = j + 1)
+    (hfree : ∀ r t, r < l.length → t < l.getD r 0 → (r, col r t) ≠ (i, j))
+    (hinj : ∀ r t t', t < l.getD r 0 → t' < l.getD r 0 → col r t = col r t' → t = t') :
+    Spec_eb l (fun r t => if r = i ∧ t = t0 then j else col r t)
+      (((i, j), partialSum l i + t0 + 1) :: eraseCell L (i, j + 1)) := by
+  have hmemE : ∀ c lab, (c, lab) ∈ eraseCell L (i, j + 1) ↔ ((c, lab) ∈ L ∧ c ≠ (i, j + 1)) := by
+    intro c lab; unfold eraseCell; simp
+  constructor
+  · rw [List.map_cons, List.nodup_cons]
+    constructor
+    · intro hm
+      obtain ⟨⟨c, lab⟩, hx, hxc⟩ := List.mem_map.mp hm
+      simp only at hxc
+      subst hxc
+      obtain ⟨r, t, hr, ht, hc, -⟩ := (hS.2 _ lab).mp ((hmemE _ lab).mp hx).1
+      exact hfree r t hr ht hc.symm
+    · exact hS.1.sublist ((List.filter_sublist).map _)
+  · intro c lab
+    rw [List.mem_cons, hmemE, hS.2]
+    beta_reduce
+    constructor
+    · rintro (h | ⟨⟨r, t, hr, ht, hc, hl⟩, hne⟩)
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+        exact ⟨i, t0, hi, ht0, by rw [if_pos ⟨rfl, rfl⟩], rfl⟩
+      · refine ⟨r, t, hr, ht, ?_, hl⟩
+        have : ¬ (r = i ∧ t = t0) := by
+          rintro ⟨rfl, rfl⟩; exact hne (by rw [hc, hcol])
+        rw [if_neg this]; exact hc
+    · rintro ⟨r, t, hr, ht, hc, hl⟩
+      by_cases h : r = i ∧ t = t0
+      · obtain ⟨rfl, rfl⟩ := h
+        left; rw [if_pos ⟨rfl, rfl⟩] at hc; rw [hc, hl]
+      · right
+        rw [if_neg h] at hc
+        refine ⟨⟨r, t, hr, ht, hc, hl⟩, ?_⟩
+        intro he
+        rw [hc] at he
+        obtain ⟨rfl, h2⟩ := Prod.mk.inj he
+        exact h ⟨rfl, hinj r t t0 ht ht0 (by rw [h2, hcol])⟩
+
+def colS_eb (st : ℕ → ℕ) (r t : ℕ) : ℕ := st r + t
+
+def colK_eb (st : ℕ → ℕ) (i k : ℕ) (r t : ℕ) : ℕ :=
+  if r = i then (if t < k then st i - 1 + t else st i + t) else st r + t
+
+theorem slide_row_aux_eb (l : List ℕ) (st : ℕ → ℕ) (i : ℕ) (hi : i + 1 < l.length)
+    (hlt : l.getD (i + 1) 0 < l.getD i 0) (hst1 : st (i + 1) = i + 1) (hc : i + 1 ≤ st i) :
+    ∀ n k, k + n = l.getD i 0 → ∀ (L : LTab) (f : ℕ), n < f → Spec_eb l (colK_eb st i k) L →
+      Spec_eb l (colK_eb st i (l.getD i 0)) (slide f L (i, st i - 1 + k)) := by
+  intro n
+  induction n with
+  | zero =>
+    intro k hk L f hf hS
+    simp only [add_zero] at hk
+    subst hk
+    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+    rw [slide_stop_eb]
+    · exact hS
+    · apply lk_none_eb
+      intro lab hm
+      obtain ⟨r, t, hr, ht, hcc, -⟩ := (hS.2 _ _).mp hm
+      obtain ⟨h1, h2⟩ := Prod.mk.inj hcc
+      subst h1
+      simp only [colK_eb, if_true] at h2
+      rw [if_pos ht] at h2
+      omega
+    · split_ifs with h
+      · apply lk_none_eb
+        intro lab hm
+        obtain ⟨r, t, hr, ht, hcc, -⟩ := (hS.2 _ _).mp hm
+        obtain ⟨h1, h2⟩ := Prod.mk.inj hcc
+        subst h1
+        simp only [colK_eb] at h2
+        rw [if_neg (by omega)] at h2
+        omega
+      · rfl
+  | succ n ih =>
+    intro k hk L f hf hS
+    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+    have ha : lk L (i, st i - 1 + k + 1) = some (partialSum l i + k + 1) :=
+      lk_some_eb L _ _ hS.1 ((hS.2 _ _).mpr ⟨i, k, by omega, by omega, by
+        simp only [colK_eb, if_true, lt_irrefl, if_false]
+        congr 1; omega, rfl⟩)
+    rw [slide_right_eb f' L i (st i - 1 + k) _ ha ?_]
+    · have hmove := Spec_move_eb l (colK_eb st i k) L hS i k (st i - 1 + k) (by omega) (by omega)
+        (by simp only [colK_eb, if_true, lt_irrefl, if_false]; omega)
+        (by
+          intro r t hr ht he
+          obtain ⟨h1, h2⟩ := Prod.mk.inj he
+          subst h1
+          simp only [colK_eb, if_true] at h2
+          split_ifs at h2 <;> omega)
+        (by
+          intro r t t' ht ht' he
+          simp only [colK_eb] at he
+          split_ifs at he <;> omega)
+      have key := ih (k + 1) (by omega) _ f' (by omega)
+        (Spec_congr_eb l _ (colK_eb st i (k + 1)) _ (by
+          intro r t hr ht
+          simp only [colK_eb]
+          split_ifs <;> omega) hmove)
+      rw [show st i - 1 + (k + 1) = st i - 1 + k + 1 by omega] at key
+      exact key
+    · by_cases h : i + 1 ≤ st i - 1 + k
+      · rw [if_pos h]
+        by_cases h2 : st i - 1 + k - (i + 1) < l.getD (i + 1) 0
+        · right
+          refine ⟨partialSum l (i + 1) + (st i - 1 + k - (i + 1)) + 1,
+            lk_some_eb L _ _ hS.1 ((hS.2 _ _).mpr ⟨i + 1, st i - 1 + k - (i + 1), hi, h2, by
+              simp only [colK_eb]
+              rw [if_neg (by omega)]
+              congr 1; omega, rfl⟩), ?_⟩
+          rw [partialSum_succ_eb l i (by omega)]; omega
+        · left
+          apply lk_none_eb
+          intro lab hm
+          obtain ⟨r, t, hr, ht, hcc, -⟩ := (hS.2 _ _).mp hm
+          obtain ⟨h1, h2'⟩ := Prod.mk.inj hcc
+          subst h1
+          simp only [colK_eb] at h2'
+          rw [if_neg (by omega)] at h2'
+          omega
+      · left; rw [if_neg h]
+
+/-- One slide into the cell left of row `i` moves row `i` one step to the left. -/
+theorem slide_row_eb (l : List ℕ) (st : ℕ → ℕ) (i : ℕ) (hi : i + 1 < l.length)
+    (hlt : l.getD (i + 1) 0 < l.getD i 0) (hst1 : st (i + 1) = i + 1) (hc : i + 1 ≤ st i)
+    (L : LTab) (f : ℕ) (hf : l.getD i 0 < f) (hS : Spec_eb l (colS_eb st) L) :
+    Spec_eb l (colS_eb (Function.update st i (st i - 1))) (slide f L (i, st i - 1)) := by
+  have h0 : Spec_eb l (colK_eb st i 0) L := Spec_congr_eb l _ _ _ (by
+    intro r t _ _
+    simp only [colS_eb, colK_eb]
+    by_cases h : r = i
+    · subst h; rw [if_pos rfl, if_neg (Nat.not_lt_zero t)]
+    · rw [if_neg h]) hS
+  have := slide_row_aux_eb l st i hi hlt hst1 hc (l.getD i 0) 0 (by simp) L f hf h0
+  simp only [add_zero] at this
+  refine Spec_congr_eb l _ _ _ ?_ this
+  intro r t hr ht
+  simp only [colS_eb, colK_eb]
+  by_cases h : r = i
+  · subst h; rw [if_pos rfl, if_pos ht, Function.update_self]
+  · rw [if_neg h, Function.update_of_ne h]
+
+/-- The inner cells left of row `i`, from right to left: `(i, i+n-1), …, (i, i)`. -/
+def rowcells_eb (i n : ℕ) : List (ℕ × ℕ) := (List.range n).reverse.map fun m => (i, i + m)
+
+theorem Spec_length_eb (l : List ℕ) (col : ℕ → ℕ → ℕ) (L : LTab) (hS : Spec_eb l col L)
+    (i : ℕ) (hi : i < l.length) : l.getD i 0 ≤ L.length := by
+  have hnd : ((List.range (l.getD i 0)).map
+      fun t => ((i, col i t), partialSum l i + t + 1)).Nodup := by
+    apply List.Nodup.map_on _ List.nodup_range
+    intro a _ b _ hab
+    have := (Prod.mk.inj hab).2
+    omega
+  have hsub : ((List.range (l.getD i 0)).map
+      fun t => ((i, col i t), partialSum l i + t + 1)) ⊆ L := by
+    intro x hx
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
+    exact (hS.2 _ _).mpr ⟨i, t, hi, List.mem_range.mp ht, rfl, rfl⟩
+  have := (List.subperm_of_subset hnd hsub).length_le
+  simpa using this
+
+/-- Rectification along the cells left of row `i`. -/
+theorem rect_row_eb (l : List ℕ) (i : ℕ) (hi : i + 1 < l.length)
+    (hlt : l.getD (i + 1) 0 < l.getD i 0) :
+    ∀ (n : ℕ) (st : ℕ → ℕ) (L : LTab) (rest : List (ℕ × ℕ)) (f : ℕ), st i = i + n →
+      st (i + 1) = i + 1 → Spec_eb l (colS_eb st) L → (∀ c ∈ rest, c.1 < i) → n ≤ f →
+      ∃ (L' : LTab) (st' : ℕ → ℕ),
+        rectify f L (rowcells_eb i n ++ rest) = rectify (f - n) L' rest ∧
+        Spec_eb l (colS_eb st') L' ∧ st' i = i ∧ ∀ r, r ≠ i → st' r = st r := by
+  intro n
+  induction n with
+  | zero =>
+    intro st L rest f hst _ hS _ _
+    exact ⟨L, st, by simp [rowcells_eb], hS, by omega, fun _ _ => rfl⟩
+  | succ n ih =>
+    intro st L rest f hst hst1 hS hrest hf
+    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+    have hcells : rowcells_eb i (n + 1) = (i, i + n) :: rowcells_eb i n := by
+      simp [rowcells_eb, List.range_succ]
+    have hnot1 : (i, i + n + 1) ∉ (i, i + n) :: (rowcells_eb i n ++ rest) := by
+      intro hm
+      rcases List.mem_cons.mp hm with h | h
+      · have := (Prod.mk.inj h).2; omega
+      · rcases List.mem_append.mp h with h | h
+        · obtain ⟨m, hm', he⟩ := List.mem_map.mp h
+          have := (Prod.mk.inj he).2
+          have := List.mem_range.mp (List.mem_reverse.mp hm'); omega
+        · have := hrest _ h; simp at this
+    have hnot2 : (i + 1, i + n) ∉ (i, i + n) :: (rowcells_eb i n ++ rest) := by
+      intro hm
+      rcases List.mem_cons.mp hm with h | h
+      · have := (Prod.mk.inj h).1; omega
+      · rcases List.mem_append.mp h with h | h
+        · obtain ⟨m, hm', he⟩ := List.mem_map.mp h
+          have := (Prod.mk.inj he).1; omega
+        · have := hrest _ h; simp at this
+    have hfind : ((i, i + n) :: (rowcells_eb i n ++ rest)).find?
+        (fun x => !(((i, i + n) :: (rowcells_eb i n ++ rest)).contains (x.1, x.2 + 1)) &&
+          !(((i, i + n) :: (rowcells_eb i n ++ rest)).contains (x.1 + 1, x.2))) =
+        some (i, i + n) := by
+      apply List.find?_cons_of_pos
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not]
+      exact ⟨hnot1, hnot2⟩
+    have hlen := Spec_length_eb l _ L hS i (by omega)
+    have hS1 := slide_row_eb l st i hi hlt hst1 (by omega) L
+      (2 * L.length + 2 * ((i, i + n) :: (rowcells_eb i n ++ rest)).length + 2) (by omega) hS
+    rw [show st i - 1 = i + n by omega] at hS1
+    obtain ⟨L', st', h1, h2, h3, h4⟩ := ih (Function.update st i (i + n)) _ rest f'
+      (by rw [Function.update_self]) (by rw [Function.update_of_ne (by omega)]; exact hst1)
+      hS1 hrest (by omega)
+    refine ⟨L', st', ?_, h2, h3, fun r hr => by rw [h4 r hr, Function.update_of_ne hr]⟩
+    rw [hcells, List.cons_append, rectify, hfind]
+    simp only [List.erase_cons_head]
+    rw [h1, show f' + 1 - (n + 1) = f' - n by omega]
+
+theorem rectify_nil_eb (f : ℕ) (L : LTab) : rectify f L [] = L := by
+  cases f <;> simp [rectify]
+
+/-- Rectification along all inner cells, rows from the bottom up. -/
+theorem rect_all_eb (l : List ℕ) (hlt : ∀ i, i + 1 < l.length → l.getD (i + 1) 0 < l.getD i 0) :
+    ∀ (N : ℕ), N + 1 ≤ l.length → ∀ (st : ℕ → ℕ) (L : LTab) (f : ℕ),
+      (∀ r, r < N → st r = l.length - 1) → (∀ r, N ≤ r → r < l.length → st r = r) →
+      Spec_eb l (colS_eb st) L →
+      ((List.range N).reverse.flatMap fun i => rowcells_eb i (l.length - 1 - i)).length ≤ f →
+      Spec_eb l (colS_eb fun r => r)
+        (rectify f L ((List.range N).reverse.flatMap fun i => rowcells_eb i (l.length - 1 - i))) := by
+  intro N
+  induction N with
+  | zero =>
+    intro _ st L f _ h2 hS _
+    simp only [List.range_zero, List.reverse_nil, List.flatMap_nil, rectify_nil_eb]
+    exact Spec_congr_eb l _ _ _ (fun r t hr _ => by simp only [colS_eb]; rw [h2 r (Nat.zero_le _) hr]) hS
+  | succ N ih =>
+    intro hN st L f h1 h2 hS hf
+    rw [List.range_succ, List.reverse_append, List.reverse_singleton, List.singleton_append,
+      List.flatMap_cons] at hf ⊢
+    obtain ⟨L', st', e1, e2, e3, e4⟩ := rect_row_eb l N (by omega) (hlt N (by omega))
+      (l.length - 1 - N) st L
+      ((List.range N).reverse.flatMap fun i => rowcells_eb i (l.length - 1 - i)) f
+      (by rw [h1 N (by omega)]; omega)
+      (h2 (N + 1) (by omega) (by omega)) hS (by
+        intro c hc
+        obtain ⟨i, hi, hci⟩ := List.mem_flatMap.mp hc
+        unfold rowcells_eb at hci
+        obtain ⟨m, _, he⟩ := List.mem_map.mp hci
+        have := List.mem_range.mp (List.mem_reverse.mp hi)
+        rw [← he]; exact this)
+      (by rw [List.length_append] at hf; simp only [rowcells_eb, List.length_map,
+            List.length_reverse, List.length_range] at hf ⊢; omega)
+    rw [e1]
+    apply ih (by omega) st' L' _ ?_ ?_ e2
+    · rw [List.length_append] at hf
+      simp only [rowcells_eb, List.length_map, List.length_reverse, List.length_range] at hf ⊢
+      omega
+    · intro r hr; rw [e4 r (by omega)]; exact h1 r (by omega)
+    · intro r hr hrl
+      by_cases h : r = N
+      · rw [h]; exact e3
+      · rw [e4 r h]; exact h2 r (by omega) hrl
+
+/-- `U^o` translated into the shifted plane: all rows start in column `ℓ - 1` (0-based). -/
+def embed_eb (Y : OTab) : LTab :=
+  (List.range Y.length).flatMap fun i =>
+    ((Y.getD i []).zipIdx).map fun e => ((i, Y.length - 1 + e.2), e.1)
+
+/-- The empty cells `(i, j)`, `i ≤ j ≤ ℓ - 2`: rows from the bottom up, each from right to left. -/
+def inner_eb (ℓ : ℕ) : List (ℕ × ℕ) :=
+  (List.range (ℓ - 1)).reverse.flatMap fun i =>
+    ((List.range (ℓ - 1)).reverse.filter fun j => decide (i ≤ j)).map fun j => (i, j)
+
+/-- Shifted rectification of an ordinary tableau (rows that become empty are dropped). -/
+def rect_eb (Y : OTab) : OTab :=
+  (rowsOf (rectify ((inner_eb Y.length).length + 1) (embed_eb Y) (inner_eb Y.length))
+    Y.length).filter (· ≠ [])
+
+theorem filter_ge_eb (i s : ℕ) (h : i ≤ s) :
+    (List.range s).filter (fun j => decide (i ≤ j)) = (List.range (s - i)).map (i + ·) := by
+  conv_lhs => rw [show s = i + (s - i) by omega, List.range_add, List.filter_append]
+  have e1 : (List.range i).filter (fun j => decide (i ≤ j)) = [] := by
+    rw [List.filter_eq_nil_iff]; intro a ha; have := List.mem_range.mp ha; simp; omega
+  have e2 : ((List.range (s - i)).map (i + ·)).filter (fun j => decide (i ≤ j)) =
+      (List.range (s - i)).map (i + ·) := by
+    rw [List.filter_eq_self]; intro a ha
+    obtain ⟨m, _, rfl⟩ := List.mem_map.mp ha; simp
+  rw [e1, e2, List.nil_append]
+
+theorem inner_rows_eb (ℓ : ℕ) :
+    inner_eb ℓ = (List.range (ℓ - 1)).reverse.flatMap fun i => rowcells_eb i (ℓ - 1 - i) := by
+  unfold inner_eb
+  apply List.flatMap_congr
+  intro i hi
+  have hi' := List.mem_range.mp (List.mem_reverse.mp hi)
+  rw [List.filter_reverse, filter_ge_eb i (ℓ - 1) (by omega), ← List.map_reverse, List.map_map]
+  rfl
+
+theorem zipIdx_map_range_eb (m : ℕ) (g : ℕ → ℕ) :
+    ((List.range m).map g).zipIdx = (List.range m).map (fun t => (g t, t)) := by
+  apply List.ext_getElem (by simp)
+  intro n h1 h2
+  simp
+
+theorem superstandard_getD_eb (l : List ℕ) (i : ℕ) (hi : i < l.length) :
+    (superstandard l).getD i [] =
+      (List.range (l.getD i 0)).map fun t => partialSum l i + t + 1 := by
+  simp [superstandard, List.getD_eq_getElem?_getD, hi]
+
+theorem embed_spec_eb (l : List ℕ) :
+    Spec_eb l (colS_eb fun _ => l.length - 1) (embed_eb (superstandard l)) := by
+  have hlen : (superstandard l).length = l.length := by simp [superstandard]
+  have hE : embed_eb (superstandard l) = (List.range l.length).flatMap fun i =>
+      (List.range (l.getD i 0)).map fun t => ((i, l.length - 1 + t), partialSum l i + t + 1) := by
+    unfold embed_eb
+    rw [hlen]
+    apply List.flatMap_congr
+    intro i hi
+    rw [superstandard_getD_eb l i (List.mem_range.mp hi), zipIdx_map_range_eb, List.map_map]
+    rfl
+  rw [hE]
+  constructor
+  · rw [List.map_flatMap, List.nodup_flatMap]
+    constructor
+    · intro i _
+      rw [List.map_map]
+      apply List.Nodup.map_on _ List.nodup_range
+      intro a _ b _ hab
+      have := (Prod.mk.inj hab).2
+      omega
+    · apply List.pairwise_lt_range.imp
+      intro a b hab x hx hy
+      beta_reduce at hx hy
+      rw [List.map_map] at hx hy
+      obtain ⟨t, _, rfl⟩ := List.mem_map.mp hx
+      obtain ⟨t', _, he⟩ := List.mem_map.mp hy
+      have := (Prod.mk.inj he).1
+      omega
+  · intro c lab
+    simp only [List.mem_flatMap, List.mem_map, List.mem_range, colS_eb]
+    constructor
+    · rintro ⟨i, hi, t, ht, he⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+      exact ⟨i, t, hi, ht, rfl, rfl⟩
+    · rintro ⟨r, t, hr, ht, rfl, rfl⟩
+      exact ⟨r, hr, t, ht, rfl⟩
+
+theorem rowsOf_final_eb (l : List ℕ) (L : LTab) (hS : Spec_eb l (colS_eb fun r => r) L) :
+    rowsOf L l.length = superstandard l := by
+  unfold rowsOf superstandard
+  apply List.map_congr_left
+  intro i hi
+  have hil := List.mem_range.mp hi
+  have hLnd : L.Nodup := List.Nodup.of_map _ hS.1
+  have hXnd : (L.filter fun e => decide (e.1.1 = i)).Nodup := hLnd.filter _
+  have hEnd : ((List.range (l.getD i 0)).map
+      fun t => ((i, i + t), partialSum l i + t + 1)).Nodup := by
+    apply List.Nodup.map_on _ List.nodup_range
+    intro a _ b _ hab
+    have := (Prod.mk.inj hab).2
+    omega
+  have hperm : (L.filter fun e => decide (e.1.1 = i)).Perm ((List.range (l.getD i 0)).map
+      fun t => ((i, i + t), partialSum l i + t + 1)) := by
+    rw [List.perm_ext_iff_of_nodup hXnd hEnd]
+    rintro ⟨c, lab⟩
+    simp only [List.mem_filter, decide_eq_true_eq, List.mem_map, List.mem_range]
+    rw [hS.2]
+    simp only [colS_eb]
+    constructor
+    · rintro ⟨⟨r, t, hr, ht, rfl, rfl⟩, h⟩
+      simp only at h
+      subst h
+      exact ⟨t, ht, rfl⟩
+    · rintro ⟨t, ht, he⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+      exact ⟨⟨i, t, hil, ht, rfl, rfl⟩, rfl⟩
+  have hsort : ((L.filter fun e => decide (e.1.1 = i)).mergeSort
+      (fun a b => decide (a.1.2 ≤ b.1.2))).Pairwise
+      (fun a b => decide (a.1.2 ≤ b.1.2) = true) :=
+    List.pairwise_mergeSort (fun a b c h1 h2 => by simp only [decide_eq_true_eq] at *; omega)
+      (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) _
+  have hEsort : ((List.range (l.getD i 0)).map
+      fun t => ((i, i + t), partialSum l i + t + 1)).Pairwise
+      (fun a b : (ℕ × ℕ) × ℕ => decide (a.1.2 ≤ b.1.2) = true) := by
+    rw [List.pairwise_map]
+    apply List.pairwise_lt_range.imp
+    intro a b hab
+    simp only [decide_eq_true_eq]; omega
+  have heq := List.Perm.eq_of_pairwise (le := fun a b : (ℕ × ℕ) × ℕ => decide (a.1.2 ≤ b.1.2) = true)
+    (by
+      intro a b ha hb h1 h2
+      have ha' := hperm.subset ((List.mergeSort_perm _ _).subset ha)
+      obtain ⟨t, _, rfl⟩ := List.mem_map.mp ha'
+      obtain ⟨t', _, rfl⟩ := List.mem_map.mp hb
+      simp only [decide_eq_true_eq] at h1 h2
+      have : t = t' := by omega
+      rw [this]) hsort hEsort ((List.mergeSort_perm _ _).trans hperm)
+  rw [heq, List.map_map]
+  rfl
+
+/-- **`lem_Q`, Step 3.** The shifted rectification of `U^o_μ` is `U_μ`. -/
+theorem rect_superstandard_eb (l : List ℕ) (hstr : l.Pairwise (· > ·)) (hpos : ∀ p ∈ l, 0 < p) :
+    rect_eb (superstandard l) = superstandard l := by
+  have hlen : (superstandard l).length = l.length := by simp [superstandard]
+  have hlt : ∀ i, i + 1 < l.length → l.getD (i + 1) 0 < l.getD i 0 := by
+    intro i hi
+    have := List.pairwise_iff_getElem.mp hstr i (i + 1) (by omega) hi (by omega)
+    rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ (by omega)]; omega
+  unfold rect_eb
+  rw [hlen]
+  rcases Nat.eq_zero_or_pos l.length with h0 | h0
+  · have : l = [] := List.length_eq_zero_iff.mp h0
+    subst this
+    simp [rowsOf, superstandard]
+  have hS := rect_all_eb l hlt (l.length - 1) (by omega) (fun _ => l.length - 1)
+    (embed_eb (superstandard l)) ((inner_eb l.length).length + 1) (fun _ _ => rfl)
+    (fun r h1 h2 => by omega) (embed_spec_eb l) (by rw [← inner_rows_eb]; omega)
+  rw [← inner_rows_eb] at hS
+  rw [rowsOf_final_eb l _ hS, List.filter_eq_self]
+  intro row hrow
+  simp only [superstandard, List.mem_map, List.mem_range] at hrow
+  obtain ⟨i, hi, rfl⟩ := hrow
+  have : 0 < l.getD i 0 := by
+    rw [List.getD_eq_getElem _ _ hi]; exact hpos _ (List.getElem_mem hi)
+  simp only [ne_eq, decide_eq_true_eq, List.map_eq_nil_iff, List.range_eq_nil]
+  omega
+
+/-- **Cited: Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50 (1989),
+  Thm. 6.10 with Cor. 6.3, Rem. 5.6 and Cor. 5.5.** For a permutation `w`, the Worley–Sagan
+  insertion tableau of `w⁻¹` is `Q_mix(w)` (Thm. 6.10), and it is the shifted jeu de taquin
+  rectification of `P_RSK(w⁻¹)` translated into the shifted plane (Cor. 6.3, Rem. 5.6); the
+  rectification does not depend on the order of the slides (Cor. 5.5), so the particular order
+  built into `rect_eb` may be used. Checked by `#eval` on all permutations of length `≤ 7`. -/
+theorem haiman_Qmix_rectification_cited (w : List ℕ) (hw : w.Perm (List.range' 1 w.length)) :
+    Qmix w = rect_eb (Prsk (invPerm_eb w)) := by
+  sorry
+
+/-- **Lemma (lem:Q).** For `w` of class `C_1(μ)`, `Q_mix(w) = U_μ`. Step 1 (`Prsk_inv_C1_eb`)
+  and Step 3 (`rect_superstandard_eb`) of the note are proved here; Step 2 is Haiman's theorem
+  `haiman_Qmix_rectification_cited`, and Step 1 uses `schensted_reverse_cited`. -/
+theorem lem_Q (μ : SP) (w : List ℕ) (hw : w.Perm (List.range' 1 μ.size)) (hC : IsC1 μ.parts w) :
+    Qmix w = superstandard μ.parts := by
+  have hlen : w.length = μ.size := by simpa using hw.length_eq
+  rw [haiman_Qmix_rectification_cited w (by rw [hlen]; exact hw),
+    Prsk_inv_C1_eb μ.parts μ.strict μ.pos w hw hC, rect_superstandard_eb μ.parts μ.strict μ.pos]
 
 /-! ### Shape of `P_mix` and standardization as a permutation (helpers for `lem_ground`) -/
 
