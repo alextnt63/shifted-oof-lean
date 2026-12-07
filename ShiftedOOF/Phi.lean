@@ -6183,11 +6183,418 @@ def ComplementConds (la μ : SP) (u : List ℕ) : Prop :=
   (∀ i < μ.len, ∀ t, 1 ≤ t → t ≤ μ.part i →
     μ.part i - t < la.part (la.len - blk μ.parts u i t))
 
+/-! ### CITED BLOCK (mixed insertion; phi-evac session) — literature facts used by
+  `umix_exists` and `prop_complement`. Each is `sorry` until formalized. -/
+
+/-- A standard shifted tableau of shape `μ`, as rows of labels `1..|μ|`: rows increase, columns
+  increase (the cell below `(i, t+1)` is `(i+1, t)`). -/
+def IsStdShifted_ev (μ : List ℕ) (Q : OTab) : Prop :=
+  shapeOf Q = μ ∧ Q.flatten.Perm (List.range' 1 μ.sum) ∧
+  (∀ i t, t + 1 < (Q.getD i []).length →
+    (Q.getD i []).getD t 0 < (Q.getD i []).getD (t + 1) 0) ∧
+  (∀ i t, t < (Q.getD (i + 1) []).length →
+    (Q.getD i []).getD (t + 1) 0 < (Q.getD (i + 1) []).getD t 0)
+
+/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*,
+  J. Combin. Theory Ser. A 50 (1989), Prop. 3.2; L. Serrano, *The shifted plactic monoid*,
+  Math. Z. 266 (2010), Lemma 3.6. Mixed insertion commutes with standardization: the insertion
+  tableau of `st(u)` is the standardization of `P_mix(u)` (equal unprimed letters numbered in
+  reading order, equal primed letters in reverse reading order). The marks agree by the
+  definition of `Pmix`; this is the statement on labels. The right-hand side is
+  `stdRows (Pmix u)` (defined further down). -/
+theorem haiman_prop3_2_std_cited (u : List ℕ) :
+    absRows (mixedPQ (standardize u)).1 =
+      rowsOf (stdMarked (cellsOf (Pmix u))) (Pmix u).length := by
+  sorry
+
+/-- **Cited** — Haiman, loc. cit., Remark 3.6 (see Def. 6.7 for shifted mixed insertion): mixed
+  insertion is reversible, so a permutation is determined by its pair `(P_mix, Q_mix)`. -/
+theorem haiman_rem3_6_injective_cited (L : ℕ) (w w' : List ℕ)
+    (hw : w.Perm (List.range' 1 L)) (hw' : w'.Perm (List.range' 1 L))
+    (h : mixedPQ w = mixedPQ w') : w = w' := by
+  sorry
+
+/-- **Cited** — Haiman, loc. cit.; Serrano, loc. cit. (as quoted in Remark (rem:gap) of the
+  note): semistandard shifted mixed insertion is a bijection from words over `[n]` onto pairs
+  `(P, Q)` with `P ∈ MST_P(μ, n)` and `Q` a standard shifted tableau of shape `μ`. This is the
+  surjectivity half. -/
+theorem haiman_serrano_mixed_surjective_cited (n : ℕ) (μ : SP) (T : STab)
+    (hT : InMSTP n μ.parts T) (Q : OTab) (hQ : IsStdShifted_ev μ.parts Q) :
+    ∃ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ n) ∧ Pmix u = T ∧ Qmix u = Q := by
+  sorry
+
+/-! ### End of CITED BLOCK (mixed insertion) -/
+
+namespace MixEv
+
+theorem ss_getD_ev (μ : List ℕ) (i : ℕ) (hi : i < μ.length) :
+    (superstandard μ).getD i [] =
+      (List.range (μ.getD i 0)).map fun t => partialSum μ i + t + 1 := by
+  simp [superstandard, List.getD_eq_getElem?_getD, hi]
+
+theorem ss_getD_none_ev (μ : List ℕ) (i : ℕ) (hi : μ.length ≤ i) :
+    (superstandard μ).getD i [] = [] := by
+  simp [superstandard, List.getD_eq_getElem?_getD, hi]
+
+theorem partialSum_succ_ev (μ : List ℕ) (i : ℕ) (hi : i < μ.length) :
+    partialSum μ (i + 1) = partialSum μ i + μ.getD i 0 := by
+  unfold partialSum
+  rw [List.sum_take_succ _ _ hi, List.getD_eq_getElem _ _ hi]
+
+theorem ss_flatten_aux_ev : ∀ (μ : List ℕ) (c : ℕ),
+    ((List.range μ.length).map fun i =>
+      (List.range (μ.getD i 0)).map fun t => c + partialSum μ i + t + 1).flatten =
+      List.range' (c + 1) μ.sum
+  | [], c => by simp
+  | m :: r, c => by
+    have ih := ss_flatten_aux_ev r (c + m)
+    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.flatten_cons, List.map_map,
+      List.sum_cons, ← List.range'_append_1]
+    congr 1
+    · simp only [List.getD_cons_zero, partialSum, List.take_zero, List.sum_nil, add_zero]
+      rw [List.range'_eq_map_range]
+      apply List.map_congr_left; intro t _; omega
+    · rw [← show c + m + 1 = c + 1 + m by omega, ← ih]
+      congr 1
+      apply List.map_congr_left; intro i _
+      simp only [Function.comp_def, List.getD_cons_succ, partialSum, List.take_succ_cons,
+        List.sum_cons]
+      apply List.map_congr_left; intro t _; omega
+
+theorem getD_map_range_ev (m : ℕ) (f : ℕ → ℕ) (t : ℕ) (ht : t < m) :
+    ((List.range m).map f).getD t 0 = f t := by
+  rw [List.getD_eq_getElem _ _ (by simpa using ht)]; simp
+
+theorem ss_std_ev (μ : SP) : IsStdShifted_ev μ.parts (superstandard μ.parts) := by
+  refine ⟨shape_superstandard_eb _, ?_, ?_, ?_⟩
+  · have := ss_flatten_aux_ev μ.parts 0
+    simp only [zero_add] at this
+    unfold superstandard; rw [this]
+  · intro i t ht
+    by_cases hi : i < μ.parts.length
+    · rw [ss_getD_ev _ i hi] at ht ⊢
+      simp only [List.length_map, List.length_range] at ht
+      rw [getD_map_range_ev _ _ t (by omega), getD_map_range_ev _ _ (t + 1) (by omega)]
+      omega
+    · rw [ss_getD_none_ev _ i (by omega)] at ht; simp at ht
+  · intro i t ht
+    have hi : i + 1 < μ.parts.length := by
+      by_contra hc; rw [ss_getD_none_ev _ _ (by omega)] at ht; simp at ht
+    rw [ss_getD_ev _ _ hi] at ht ⊢
+    rw [ss_getD_ev _ i (by omega)]
+    simp only [List.length_map, List.length_range] at ht
+    have hlt := SP.part_lt μ (i := i) (j := i + 1) (by omega) hi
+    unfold SP.part at hlt
+    rw [partialSum_succ_ev _ i (by omega)]
+    rw [getD_map_range_ev _ _ t (by omega), getD_map_range_ev _ _ (t + 1) (by omega)]
+    omega
+
+theorem pair_ext_ev {α β : Type*} : ∀ (l l' : List (α × β)),
+    l.map (·.1) = l'.map (·.1) → l.map (·.2) = l'.map (·.2) → l = l'
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | a :: l, b :: l', h1, h2 => by
+    simp only [List.map_cons, List.cons.injEq] at h1 h2
+    rw [pair_ext_ev l l' h1.2 h2.2, Prod.ext h1.1 h2.1]
+
+theorem tab_ext_ev {α β : Type*} : ∀ (T T' : List (List (α × β))),
+    T.map (fun r => r.map (·.1)) = T'.map (fun r => r.map (·.1)) →
+    T.map (fun r => r.map (·.2)) = T'.map (fun r => r.map (·.2)) → T = T'
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | a :: l, b :: l', h1, h2 => by
+    simp only [List.map_cons, List.cons.injEq] at h1 h2
+    rw [tab_ext_ev l l' h1.2 h2.2, pair_ext_ev a b h1.1 h2.1]
+
+theorem marks_Pmix_ev (u : List ℕ) :
+    (Pmix u).map (fun r => r.map (·.2)) =
+      (mixedPQ (standardize u)).1.map (fun r => r.map (·.2)) := by
+  simp [Pmix, Function.comp_def]
+
+theorem ents_Pmix_eq_ev (u : List ℕ) :
+    ents_eb (Pmix u) = (ents_eb (mixedPQ (standardize u)).1).map
+      (fun e => u.getD ((standardize u).idxOf e) 0) := by
+  simp [ents_eb, Pmix, List.map_flatten, Function.comp_def]
+
+/-- Uniqueness in Prop. (complement): a word is determined by `(P_mix, Q_mix)`. -/
+theorem mix_unique_ev (u u' : List ℕ) (hP : Pmix u = Pmix u') (hQ : Qmix u = Qmix u') :
+    u = u' := by
+  have hlen : u.length = u'.length := by
+    rw [← (ents_Pmix_eb u).length_eq, ← (ents_Pmix_eb u').length_eq, hP]
+  have hP1 : (mixedPQ (standardize u)).1 = (mixedPQ (standardize u')).1 := by
+    apply tab_ext_ev
+    · have h1 := haiman_prop3_2_std_cited u
+      have h2 := haiman_prop3_2_std_cited u'
+      unfold absRows at h1 h2
+      rw [h1, h2, hP]
+    · rw [← marks_Pmix_ev u, ← marks_Pmix_ev u', hP]
+  have hs : standardize u = standardize u' :=
+    haiman_rem3_6_injective_cited u.length _ _ (standardize_perm_eb u)
+      (by rw [hlen]; exact standardize_perm_eb u') (Prod.ext hP1 hQ)
+  have h1 := ents_Pmix_eq_ev u
+  have h2 := ents_Pmix_eq_ev u'
+  rw [hP, h2, ← hs] at h1
+  have hall := List.map_inj_left.mp h1
+  rw [← map_idxOf_eb u, ← map_idxOf_eb u', ← hs]
+  apply List.map_congr_left
+  intro e he
+  exact (hall e ((ents_mixedPQ_eb u).mem_iff.mpr he)).symm
+
+variable {la μ : SP}
+
+theorem arr_shape_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) :
+    shapeOf (arrayRows F) = μ.parts := by
+  simp [shapeOf, arrayRows, List.map_ofFn, Function.comp_def]
+
+theorem rowlen_ev (S : OTab) (hshape : shapeOf S = μ.parts) (i : ℕ) :
+    (S.getD i []).length = μ.part i := by
+  rw [SP.part, ← hshape]
+  rcases Nat.lt_or_ge i S.length with h | h
+  · simp [shapeOf, List.getD_eq_getElem?_getD, h]
+  · simp [shapeOf, List.getD_eq_getElem?_getD, h]
+
+/-- The tableau of an array: entries and the flag. -/
+theorem arr_val_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (i c : ℕ) (hi : i < μ.parts.length) (hc : c < μ.part i) :
+    i + 1 ≤ ((arrayRows F).getD i []).getD c 0 ∧ ((arrayRows F).getD i []).getD c 0 ≤ la.len ∧
+      c < la.part (((arrayRows F).getD i []).getD c 0 - 1) := by
+  have hc' : c < μ.parts.get ⟨i, hi⟩ := by rw [← part_eq_get' μ i hi]; exact hc
+  rw [arrayRows_getD F i c hi hc']
+  have := hF.fits ⟨⟨i, hi⟩, ⟨c, hc'⟩⟩
+  simp only at this
+  refine ⟨by omega, by omega, ?_⟩
+  rw [show i + 1 + (F ⟨⟨i, hi⟩, ⟨c, hc'⟩⟩).val - 1 = i + (F ⟨⟨i, hi⟩, ⟨c, hc'⟩⟩).val by omega]
+  exact this.2
+
+theorem arr_unprimedTab_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) : IsUnprimedTab la.len μ.parts (arrayRows F) := by
+  have hl := rowlen_ev (arrayRows F) (arr_shape_ev F)
+  refine ⟨arr_shape_ev F, ?_, ?_, ?_⟩
+  · intro row hrow x hx
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hrow
+    obtain ⟨c, hc, rfl⟩ := List.mem_iff_getElem.mp hx
+    have hi' : i < μ.parts.length := by simpa [arrayRows] using hi
+    have hc' : c < μ.part i := by
+      rw [← hl i, List.getD_eq_getElem _ _ hi]; exact hc
+    have := arr_val_ev F hF i c hi' hc'
+    rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hc] at this
+    omega
+  · intro i t ht
+    rw [hl] at ht
+    have hi := lt_len_of_lt_part μ ht
+    have h1 : t + 1 < μ.parts.get ⟨i, hi⟩ := by rw [← part_eq_get' μ i hi]; exact ht
+    rw [arrayRows_getD F i t hi (by omega), arrayRows_getD F i (t + 1) hi h1]
+    have := hF.row_mono ⟨i, hi⟩ t h1
+    rw [Fin.le_iff_val_le_val] at this
+    omega
+  · intro i t ht ht'
+    rw [hl] at ht ht'
+    have hi := lt_len_of_lt_part μ ht
+    have hi1 := lt_len_of_lt_part μ ht'
+    have h1 : t + 1 < μ.parts.get ⟨i, hi⟩ := by rw [← part_eq_get' μ i hi]; exact ht
+    have h2 : t < μ.parts.get ⟨i + 1, hi1⟩ := by rw [← part_eq_get' μ (i + 1) hi1]; exact ht'
+    rw [arrayRows_getD F i (t + 1) hi h1, arrayRows_getD F (i + 1) t hi1 h2]
+    have := hF.col_mono ⟨i, hi⟩ ⟨i + 1, hi1⟩ (t + 1) t h1 h2 rfl (by simp; omega)
+    rw [Fin.le_iff_val_le_val] at this
+    omega
+
+theorem partialSum_add_le_ev (l : List ℕ) (i : ℕ) (hi : i < l.length) :
+    partialSum l i + l.getD i 0 ≤ l.sum := by
+  rw [← partialSum_succ_ev l i hi]
+  unfold partialSum
+  have := List.sum_take_add_sum_drop l (i + 1)
+  omega
+
+theorem blk_letter_ev (n : ℕ) (S : OTab) (hshape : shapeOf S = μ.parts) (i t : ℕ)
+    (hi : i < μ.parts.length) (ht1 : 1 ≤ t) (ht : t ≤ μ.part i) :
+    blk μ.parts (revComp n (readingWord S)) i t = n + 1 - (S.getD i []).getD (μ.part i - t) 0 := by
+  unfold blk
+  rw [show partialSum μ.parts i + t - 1 = partialSum μ.parts i + (t - 1) by omega,
+    letter n μ S hshape i (t - 1) hi (by omega),
+    show μ.part i - 1 - (t - 1) = μ.part i - t by omega]
+
+/-- `T = Φ(S)` ⇒ `u = w̄(S)` has entries in `[n]`, `Q_mix(u) = U_μ`, and satisfies (i)–(iii). -/
+theorem fwd_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) :
+    (∀ x ∈ revComp la.len (readingWord (arrayRows F)), 1 ≤ x ∧ x ≤ la.len) ∧
+      Qmix (revComp la.len (readingWord (arrayRows F))) = superstandard μ.parts ∧
+      ComplementConds la μ (revComp la.len (readingWord (arrayRows F))) := by
+  have hS := arr_unprimedTab_ev F hF
+  obtain ⟨hshape, hent, hrow, hcol⟩ := hS
+  have hl := rowlen_ev (arrayRows F) hshape
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx
+    simp only [revComp, readingWord, List.mem_reverse, List.mem_map, List.mem_flatten] at hx
+    obtain ⟨y, ⟨row, hrow', hy⟩, rfl⟩ := hx
+    have := hent row hrow' y hy
+    omega
+  · have hC := lem_inC1 la.len μ (arrayRows F) ⟨hshape, hent, hrow, hcol⟩
+    have hlen : (revComp la.len (readingWord (arrayRows F))).length = μ.size := by
+      rw [← standardize_length_eb]; exact hC.1
+    have hperm := standardize_perm_eb (revComp la.len (readingWord (arrayRows F)))
+    have hQ := lem_Q μ _ (by rw [← hlen]; exact hperm) hC
+    unfold Qmix at hQ ⊢
+    rwa [standardize_of_perm_eb _ (by rw [standardize_length_eb]; exact hperm)] at hQ
+  · intro i hi t ht1 ht
+    rw [blk_letter_ev _ _ hshape i t hi ht1 (by omega),
+      blk_letter_ev _ _ hshape i (t + 1) hi (by omega) (by omega)]
+    have := hrow i (μ.part i - (t + 1)) (by rw [hl]; omega)
+    rw [show μ.part i - (t + 1) + 1 = μ.part i - t by omega] at this
+    omega
+  · intro i hi t ht1 ht
+    have hi' : i + 1 < μ.parts.length := hi
+    have hlt := SP.part_lt μ (i := i) (j := i + 1) (by omega) hi
+    rw [blk_letter_ev _ _ hshape (i + 1) t hi' ht1 ht,
+      blk_letter_ev _ _ hshape i (t + μ.part i - μ.part (i + 1) - 1) (by omega) (by omega)
+        (by omega)]
+    rw [show μ.part i - (t + μ.part i - μ.part (i + 1) - 1) = μ.part (i + 1) - t + 1 by omega]
+    have c1 := hcol i (μ.part (i + 1) - t) (by rw [hl]; omega) (by rw [hl]; omega)
+    have e := (arr_val_ev F hF (i + 1) (μ.part (i + 1) - t) hi' (by omega)).2.1
+    omega
+  · intro i hi t ht1 ht
+    have hi' : i < μ.parts.length := hi
+    rw [blk_letter_ev _ _ hshape i t hi' ht1 ht]
+    have := arr_val_ev F hF i (μ.part i - t) hi' (by omega)
+    rw [show la.len - (la.len + 1 - ((arrayRows F).getD i []).getD (μ.part i - t) 0) =
+      ((arrayRows F).getD i []).getD (μ.part i - t) 0 - 1 by omega]
+    exact this.2.2
+
+theorem ents_len_ev (P : STab) : (ents_eb P).length = (shapeOf P).sum := by
+  simp [ents_eb, shapeOf, List.length_flatten, Function.comp_def]
+
+/-- Every position of a word of length `|μ|` lies in a block. -/
+theorem decomp_ev : ∀ (l : List ℕ) (k : ℕ), k < l.sum →
+    ∃ i r, i < l.length ∧ r < l.getD i 0 ∧ k = partialSum l i + r
+  | [], k, h => by simp at h
+  | m :: l, k, h => by
+    by_cases hk : k < m
+    · exact ⟨0, k, by simp, by simpa using hk, by simp [partialSum]⟩
+    · obtain ⟨i, r, hi, hr, he⟩ := decomp_ev l (k - m) (by simp at h; omega)
+      refine ⟨i + 1, r, by simpa using hi, by simpa using hr, ?_⟩
+      simp only [partialSum, List.take_succ_cons, List.sum_cons] at he ⊢
+      omega
+
+/-- The entry `n + 1 - b^{(i)}_{μ_i - c}` of the filling read off a word. -/
+def sval_ev (la μ : SP) (u : List ℕ) (i c : ℕ) : ℕ := la.len + 1 - blk μ.parts u i (μ.part i - c)
+
+/-- A word of length `|μ|` over `[n]` satisfying (i)–(iii) is `w̄(S)` for some `S ∈ 𝒮`. -/
+theorem bwd_ev (u : List ℕ) (hr : ∀ x ∈ u, 1 ≤ x ∧ x ≤ la.len) (hlen : u.length = μ.parts.sum)
+    (hc : ComplementConds la μ u) :
+    ∃ F ∈ EB la μ, revComp la.len (readingWord (arrayRows F)) = u := by
+  obtain ⟨c1, c2, c3⟩ := hc
+  have hb : ∀ i t, i < μ.parts.length → 1 ≤ t → t ≤ μ.part i →
+      1 ≤ blk μ.parts u i t ∧ blk μ.parts u i t ≤ la.len := by
+    intro i t hi ht1 ht
+    have := partialSum_add_le_ev μ.parts i hi
+    unfold SP.part at ht
+    exact hr _ (getD_mem u 0 _ (by omega))
+  have hrow : ∀ i c, i < μ.parts.length → c + 1 < μ.part i →
+      sval_ev la μ u i c ≤ sval_ev la μ u i (c + 1) := by
+    intro i c hi hcc
+    have := c1 i hi (μ.part i - c - 1) (by omega) (by omega)
+    rw [show μ.part i - c - 1 + 1 = μ.part i - c by omega] at this
+    unfold sval_ev
+    rw [show μ.part i - (c + 1) = μ.part i - c - 1 by omega]
+    omega
+  have hcol : ∀ i c, i + 1 < μ.parts.length → c < μ.part (i + 1) →
+      sval_ev la μ u i (c + 1) < sval_ev la μ u (i + 1) c := by
+    intro i c hi hcc
+    have hlt := SP.part_lt μ (i := i) (j := i + 1) (by omega) hi
+    have := c2 i hi (μ.part (i + 1) - c) (by omega) (by omega)
+    rw [show μ.part (i + 1) - c + μ.part i - μ.part (i + 1) - 1 = μ.part i - (c + 1) by omega]
+      at this
+    have b1 := hb i (μ.part i - (c + 1)) (by omega) (by omega) (by omega)
+    unfold sval_ev
+    omega
+  have hrange : ∀ i c, i < μ.parts.length → c < μ.part i →
+      1 ≤ sval_ev la μ u i c ∧ sval_ev la μ u i c ≤ la.len ∧
+        c < la.part (sval_ev la μ u i c - 1) := by
+    intro i c hi hcc
+    have b1 := hb i (μ.part i - c) hi (by omega) (by omega)
+    have := c3 i hi (μ.part i - c) (by omega) (by omega)
+    unfold sval_ev
+    refine ⟨by omega, by omega, ?_⟩
+    rw [show la.len + 1 - blk μ.parts u i (μ.part i - c) - 1 =
+      la.len - blk μ.parts u i (μ.part i - c) by omega]
+    omega
+  have hrow0 : ∀ i, i < μ.parts.length → ∀ c, c < μ.part i →
+      sval_ev la μ u i 0 ≤ sval_ev la μ u i c := by
+    intro i hi c
+    induction c with
+    | zero => intro _; exact le_refl _
+    | succ c ih => intro hcc; exact le_trans (ih (by omega)) (hrow i c hi hcc)
+  have hge : ∀ i, i < μ.parts.length → ∀ c, c < μ.part i → i + 1 ≤ sval_ev la μ u i c := by
+    intro i
+    induction i with
+    | zero => intro hi c hcc; exact (hrange 0 c hi hcc).1
+    | succ i ih =>
+      intro hi c hcc
+      have hlt := SP.part_lt μ (i := i) (j := i + 1) (by omega) hi
+      have h1 := ih (by omega) 0 (by omega)
+      have h2 := hrow0 i (by omega) 1 (by omega)
+      have h3 := hcol i 0 hi (by omega)
+      have h4 := hrow0 (i + 1) hi c hcc
+      simp only [zero_add] at h3
+      omega
+  have hcell : ∀ v : Cell μ.parts.length (fun i => μ.parts.get i), v.2.val < μ.part v.1.val :=
+    fun v => by rw [part_eq_get μ v.1]; exact v.2.isLt
+  let F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len := fun v =>
+    ⟨sval_ev la μ u v.1.val v.2.val - (v.1.val + 1), by
+      have := hrange v.1.val v.2.val v.1.isLt (hcell v); omega⟩
+  have hFv : ∀ v, (F v).val = sval_ev la μ u v.1.val v.2.val - (v.1.val + 1) := fun v => rfl
+  have hB : IsBArray la μ F := by
+    constructor
+    · intro i t h
+      rw [Fin.le_iff_val_le_val, hFv, hFv]
+      have := hrow i.val t i.isLt (by rw [part_eq_get μ i]; exact h)
+      simp only; omega
+    · intro i i' t t' ht ht' h1 h2
+      rw [Fin.le_iff_val_le_val, hFv, hFv]
+      simp only
+      have e : t = t' + 1 := by omega
+      subst e
+      have := hcol i.val t' (by rw [h1]; exact i'.isLt) (by
+        rw [h1, part_eq_get μ i']; exact ht')
+      have g := hge i.val i.isLt (t' + 1) (by rw [part_eq_get μ i]; exact ht)
+      rw [← h1]; omega
+    · intro v
+      have h1 := hrange v.1.val v.2.val v.1.isLt (hcell v)
+      have h2 := hge v.1.val v.1.isLt v.2.val (hcell v)
+      rw [hFv]
+      rw [show v.1.val + (sval_ev la μ u v.1.val v.2.val - (v.1.val + 1)) =
+        sval_ev la μ u v.1.val v.2.val - 1 by omega]
+      exact ⟨by omega, h1.2.2⟩
+  refine ⟨F, by simpa [EB] using hB, ?_⟩
+  have hshape := arr_shape_ev F
+  have hwlen : (revComp la.len (readingWord (arrayRows F))).length = μ.parts.sum := by
+    rw [revComp_eq, List.length_flatten, ← hshape]
+    simp [shapeOf, Function.comp_def]
+  apply List.ext_getElem (by rw [hwlen, hlen])
+  intro k h1 h2
+  obtain ⟨i, r, hi, hr', rfl⟩ := decomp_ev μ.parts k (by rw [← hwlen]; exact h1)
+  rw [← List.getD_eq_getElem _ 0 h1, ← List.getD_eq_getElem _ 0 h2]
+  have hrp : r < μ.part i := hr'
+  rw [letter la.len μ (arrayRows F) hshape i r hi hrp]
+  have hc' : μ.part i - 1 - r < μ.parts.get ⟨i, hi⟩ := by rw [← part_eq_get' μ i hi]; omega
+  rw [arrayRows_getD F i _ hi hc', hFv]
+  simp only
+  have g := hge i hi (μ.part i - 1 - r) (by omega)
+  have b1 := hb i (r + 1) hi (by omega) (by omega)
+  have : sval_ev la μ u i (μ.part i - 1 - r) = la.len + 1 - blk μ.parts u i (r + 1) := by
+    unfold sval_ev; rw [show μ.part i - (μ.part i - 1 - r) = r + 1 by omega]
+  have e : blk μ.parts u i (r + 1) = u.getD (partialSum μ.parts i + r) 0 := by
+    unfold blk; rw [show partialSum μ.parts i + (r + 1) - 1 = partialSum μ.parts i + r by omega]
+  rw [← e]; omega
+
+end MixEv
+
 /-- **Remark (rem:gap)** — cited (Haiman, Serrano): semistandard shifted mixed insertion is a
   bijection onto pairs `(P, Q)`, so `u(T)` exists for every `T ∈ MST_P(μ, n)`. -/
 theorem umix_exists (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
-    ∃ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ n) ∧ Pmix u = T ∧ Qmix u = superstandard μ.parts := by
-  sorry
+    ∃ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ n) ∧ Pmix u = T ∧ Qmix u = superstandard μ.parts :=
+  haiman_serrano_mixed_surjective_cited n μ T hT _ (MixEv.ss_std_ev μ)
 
 /-- **Proposition (prop:complement).** -/
 theorem prop_complement (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la μ.parts T) :
@@ -6197,7 +6604,18 @@ theorem prop_complement (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT 
     ((∃ F ∈ EB la μ, Phi F = T) ↔
       ∃ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ la.len) ∧ Pmix u = T ∧
         Qmix u = superstandard μ.parts ∧ ComplementConds la μ u) := by
-  sorry
+  refine ⟨fun u u' _ _ hP hQ hP' hQ' =>
+    MixEv.mix_unique_ev u u' (hP.trans hP'.symm) (hQ.trans hQ'.symm), ?_, ?_⟩
+  · rintro ⟨F, hF, rfl⟩
+    have hB : IsBArray la μ F := by simpa [EB] using hF
+    obtain ⟨h1, h2, h3⟩ := MixEv.fwd_ev F hB
+    exact ⟨_, h1, rfl, h2, h3⟩
+  · rintro ⟨u, hr, hP, hQ, hc⟩
+    have hlen : u.length = μ.parts.sum := by
+      rw [← (ents_Pmix_eb u).length_eq, MixEv.ents_len_ev, shape_Pmix_eb, hQ,
+        shape_superstandard_eb]
+    obtain ⟨F, hF, hu⟩ := MixEv.bwd_ev u hr hlen hc
+    exact ⟨F, hF, by unfold Phi PhiRows; rw [hu]; exact hP⟩
 
 /-! ## Type A mechanism -/
 
@@ -6207,12 +6625,1096 @@ def ValidShifted (Y : OTab) : Prop :=
   ∀ a t, t < (Y.getD (a + 1) []).length →
     (Y.getD a []).getD (t + 1) 0 < (Y.getD (a + 1) []).getD t 0
 
+/-! ### CITED BLOCK (Schensted insertion and evacuation; phi-evac session) — literature facts
+  used by `prop_typeA`. Each is `sorry` until formalized. -/
+
+/-- A semistandard Young tableau (left-justified rows) with entries in `[n]`.
+  (Same as `IsSSYT_fu` of the further-closed branch; deduplicate on merge.) -/
+def IsSSYT_ev (n : ℕ) (Y : OTab) : Prop :=
+  (∀ row ∈ Y, row ≠ []) ∧ (∀ i, (Y.getD (i + 1) []).length ≤ (Y.getD i []).length) ∧
+  (∀ row ∈ Y, ∀ x ∈ row, 1 ≤ x ∧ x ≤ n) ∧
+  (∀ i t, t + 1 < (Y.getD i []).length → (Y.getD i []).getD t 0 ≤ (Y.getD i []).getD (t + 1) 0) ∧
+  (∀ i t, t < (Y.getD (i + 1) []).length → (Y.getD i []).getD t 0 < (Y.getD (i + 1) []).getD t 0)
+
+/-- **Cited** — M.-P. Schützenberger, *Quelques remarques sur une construction de Schensted*,
+  Math. Scand. 12 (1963); see B. Sagan, *The Symmetric Group*, 2nd ed., Ch. 3 (Thm 3.2.3,
+  Thm 3.9.4), as used in Remark (rem:gap) and Prop. (prop:typeA) of the note. For a semistandard
+  `Y` with entries in `[n]`: `P_RSK(w(Y)) = Y`, `evac(P_RSK(w)) = P_RSK(w̄)`, and evacuation is
+  an involution. With `evacA n Y = P_RSK(w̄(Y))` this reads `evacA n (evacA n Y) = Y`.
+  (Same fact as `schutzenberger_evacA_invol_cited` of the further-closed branch.) -/
+theorem schutzenberger_evacA_involution_cited (n : ℕ) (Y : OTab) (hY : IsSSYT_ev n Y) :
+    evacA n (evacA n Y) = Y := by
+  sorry
+
+/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50
+  (1989), Prop. 3.2 with Def. 6.7; L. Serrano, *The shifted plactic monoid*, Lemma 3.6: the mixed
+  insertion tableau of a word over `[n]` is a semistandard marked shifted tableau with unprimed
+  diagonal. (Same statement as `haiman_Pmix_semistandard_cited` of the phi-ebsoot branch;
+  deduplicate on merge.) -/
+theorem haiman_prop3_2_semistandard_cited (n : ℕ) (hn : 0 < n) (u : List ℕ)
+    (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) (l : List ℕ) (hl : shapeOf (Pmix u) = l) :
+    toFilling n hn l (Pmix u) ∈ SP.MSTPL n l := by
+  sorry
+
+/-- **Cited** — C. Schensted, *Longest increasing and decreasing subsequences*, Canad. J. Math. 13
+  (1961), Part II; see Sagan, *The Symmetric Group*, §3.4 ff. (insertion of words via
+  standardization). Schensted insertion commutes with standardization: `P_RSK(u)` is
+  `P_RSK(st u)` with each label replaced by its letter (used in the proof of Prop. (prop:typeA):
+  "Schensted insertion commutes with standardization"). Checked by `#eval` on all words of length
+  `≤ 7` over `[2]`, `≤ 6` over `[3]`, `≤ 5` over `[4]`, `≤ 4` over `[5]`. -/
+theorem schensted_Prsk_standardize_cited (u : List ℕ) :
+    Prsk u = (Prsk (standardize u)).map fun row => row.map fun e =>
+      u.getD ((standardize u).idxOf e) 0 := by
+  sorry
+
+/-- **Cited** — C. Schensted, *Longest increasing and decreasing subsequences*, Canad. J. Math. 13
+  (1961); see Sagan, *The Symmetric Group*, Thm 3.1.1 and §3.4 ff.: the insertion tableau of a
+  word over `[n]` is semistandard with entries in `[n]`. (Same statement as
+  `schensted_Prsk_ssyt_cited` of the further-closed branch; deduplicate on merge.) -/
+theorem schensted_Prsk_semistandard_cited (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
+    IsSSYT_ev n (Prsk u) := by
+  sorry
+
+/-! ### End of CITED BLOCK (Schensted insertion and evacuation) -/
+
+namespace TypeAEv
+
+open MixEv
+
+
+/-- Number of primed entries. -/
+def pc_ev (P : STab) : ℕ := ((P.map fun r => r.map (·.2)).flatten).count true
+
+/-- `1` for a primed letter. -/
+def b_ev (v : ML) : ℕ := if v.2 then 1 else 0
+
+theorem pc_zero_ev (P : STab) : pc_ev P = 0 ↔ Unprimed P := by
+  simp only [pc_ev, List.count_eq_zero, List.mem_flatten, List.mem_map, Unprimed]
+  constructor
+  · intro h row hrow e he
+    by_contra hc
+    exact h ⟨row.map (·.2), ⟨row, hrow, rfl⟩, List.mem_map.mpr ⟨e, he, by simpa using hc⟩⟩
+  · rintro h ⟨l, ⟨row, hrow, rfl⟩, hl⟩
+    obtain ⟨e, he, het⟩ := List.mem_map.mp hl
+    rw [h row hrow e he] at het; exact Bool.noConfusion het
+
+theorem pc_set_ev (P : STab) (i : ℕ) (r : List ML) (hi : i < P.length) :
+    pc_ev (P.set i r) + ((P.getD i []).map (·.2)).count true = pc_ev P + (r.map (·.2)).count true := by
+  have e1 : P = P.take i ++ (P.getD i []) :: P.drop (i + 1) := by
+    rw [List.getD_eq_getElem _ _ hi]; simp
+  have e2 : P.set i r = P.take i ++ r :: P.drop (i + 1) := by
+    rw [List.set_eq_take_append_cons_drop, ite_eq_left_of_eq_true _ _ (eq_true hi)]
+  rw [e2]
+  conv_rhs => rw [e1]
+  simp only [pc_ev, List.map_append, List.map_cons, List.flatten_append, List.flatten_cons,
+    List.count_append]
+  omega
+
+theorem rc_set_ev (row : List ML) (pos : ℕ) (v : ML) (hp : pos < row.length) :
+    ((row.set pos v).map (·.2)).count true + b_ev (row.getD pos (0, false)) =
+      (row.map (·.2)).count true + b_ev v := by
+  have e1 : row = row.take pos ++ (row.getD pos (0, false)) :: row.drop (pos + 1) := by
+    rw [List.getD_eq_getElem _ _ hp]; simp
+  have e2 : row.set pos v = row.take pos ++ v :: row.drop (pos + 1) := by
+    rw [List.set_eq_take_append_cons_drop, ite_eq_left_of_eq_true _ _ (eq_true hp)]
+  rw [e2]
+  conv_rhs => rw [e1]
+  simp only [List.map_append, List.map_cons, List.count_append, List.count_cons, b_ev]
+  cases v.2 <;> cases (row.getD pos (0, false)).2 <;> simp <;> omega
+
+theorem pc_setset_ev (P : STab) (i pos : ℕ) (v : ML) (hi : i < P.length)
+    (hp : pos < (P.getD i []).length) :
+    pc_ev (P.set i ((P.getD i []).set pos v)) + b_ev ((P.getD i []).getD pos (0, false)) =
+      pc_ev P + b_ev v := by
+  have h1 := pc_set_ev P i ((P.getD i []).set pos v) hi
+  have h2 := rc_set_ev (P.getD i []) pos v hp
+  omega
+
+theorem b_le_one_ev (v : ML) : b_ev v ≤ 1 := by unfold b_ev; split_ifs <;> omega
+
+theorem pc_appendAt_ev (P : STab) (r : ℕ) (v : ML) : pc_ev (appendAt P r v) = pc_ev P + b_ev v := by
+  have e : ∀ row : List ML, ((row ++ [v]).map (·.2)).count true =
+      (row.map (·.2)).count true + b_ev v := by
+    intro row
+    simp only [List.map_append, List.count_append, List.map_cons, List.map_nil, List.count_cons,
+      List.count_nil, b_ev]
+    cases v.2 <;> simp
+  unfold appendAt
+  split_ifs with h
+  · have := pc_set_ev P r (P.getD r [] ++ [v]) h
+    rw [e] at this
+    omega
+  · have := e []
+    simp only [List.nil_append, List.map_nil, List.count_nil, zero_add] at this
+    simp only [pc_ev, List.map_append, List.flatten_append, List.count_append, List.map_cons,
+      List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil]
+    simp only [List.map_cons, List.map_nil] at this
+    rw [this]
+
+/-- Primes are never lost in a step. -/
+theorem pc_step_ev (P : STab) (val : ML) (m : Mode) (i : ℕ) :
+    (∀ P' r, step_eb P val m i = .done P' r → pc_ev P' = pc_ev P + b_ev val) ∧
+    (∀ P' v m' i', step_eb P val m i = .cont P' v m' i' →
+      pc_ev P + b_ev val ≤ pc_ev P' + b_ev v) := by
+  cases m with
+  | row =>
+    cases hf : (P.getD i []).findIdx? (fun y => decide (val.1 < y.1)) with
+    | none =>
+      rw [row_step_none_eb P val i hf]
+      refine ⟨fun P' r h => ?_, fun P' v m' i' h => by simp at h⟩
+      simp only [StepR_eb.done.injEq] at h
+      rw [← h.1, pc_appendAt_ev]
+    | some pos =>
+      have hpos := (findIdx_some_eb hf).1
+      have hi : i < P.length := by
+        by_contra hc
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hpos
+        simp at hpos
+      rw [row_step_some_eb P val i pos hi hf]
+      have key := pc_setset_ev P i pos val hi hpos
+      refine ⟨fun P' r h => ?_, fun P' v m' i' h => ?_⟩
+      · unfold rowBump_eb at h; split_ifs at h
+      · unfold rowBump_eb at h
+        split_ifs at h with h1 h2
+        · simp only [StepR_eb.cont.injEq] at h
+          rw [← h.1, ← h.2.1]
+          have hb : b_ev (((P.getD i []).getD pos (0, false)).1, true) = 1 := rfl
+          have := b_le_one_ev ((P.getD i []).getD pos (0, false))
+          rw [hb]; omega
+        · simp only [StepR_eb.cont.injEq] at h
+          rw [← h.1, ← h.2.1]; omega
+        · simp only [StepR_eb.cont.injEq] at h
+          rw [← h.1, ← h.2.1]; omega
+  | col =>
+    cases hf : (List.filter (fun r => decide (val.1 < (getE P r i).1)) (colRows P i)).head? with
+    | none =>
+      rw [col_step_none_eb P val i hf]
+      refine ⟨fun P' r h => ?_, fun P' v m' i' h => by simp at h⟩
+      simp only [StepR_eb.done.injEq] at h
+      rw [← h.1, pc_appendAt_ev]
+    | some r =>
+      rw [col_step_some_eb P val i r hf]
+      have hr := mem_colRows_eb (head_filter_some_eb hf).1
+      have key := pc_setset_ev P r (i - r) val hr.1 (by omega)
+      refine ⟨fun P' r' h => ?_, fun P' v m' i' h => ?_⟩
+      · unfold colBump_eb at h; split_ifs at h
+      · unfold colBump_eb at h
+        have hz : getE P r i = (P.getD r []).getD (i - r) (0, false) := rfl
+        split_ifs at h <;>
+        · simp only [StepR_eb.cont.injEq] at h
+          rw [← h.1, ← h.2.1, hz]; omega
+
+theorem pc_run_ev (B : ℕ) : ∀ (f : ℕ) (P : STab) (val : ML) (m : Mode) (i : ℕ),
+    (∀ e ∈ ents_eb P, e ≤ B) → val.1 ≤ B → B - val.1 < f →
+    pc_ev P + b_ev val ≤ pc_ev (mixedInsertAux f P val m i).1 := by
+  intro f
+  induction f with
+  | zero => intro P val m i _ _ h; omega
+  | succ f ih =>
+    intro P val m i hB hv hf
+    rw [mixedInsertAux_succ_eb]
+    obtain ⟨hd, hc⟩ := step_content_eb P val m i
+    obtain ⟨pd, pcn⟩ := pc_step_ev P val m i
+    cases hs : step_eb P val m i with
+    | done P' r => simp only [runR_eb]; rw [pd P' r hs]
+    | cont P' v m' i' =>
+      obtain ⟨hp, hlt, hmem⟩ := hc P' v m' i' hs
+      have hvB := hB _ hmem
+      have := ih P' v m' i' (bound_next_eb hp hB hv) hvB (by omega)
+      have := pcn P' v m' i' hs
+      simp only [runR_eb]; omega
+
+theorem rsk_none_ev (row : List ℕ) (rest : OTab) (x : ℕ)
+    (h : row.findIdx? (fun y => decide (x < y)) = none) :
+    rskInsert (row :: rest) x = ((row ++ [x]) :: rest, 0) := by
+  simp [rskInsert, h]
+
+theorem rsk_some_ev (row : List ℕ) (rest : OTab) (x p : ℕ)
+    (h : row.findIdx? (fun y => decide (x < y)) = some p) :
+    rskInsert (row :: rest) x =
+      ((row.set p x) :: (rskInsert rest (row.getD p 0)).1, (rskInsert rest (row.getD p 0)).2 + 1) := by
+  simp [rskInsert, h]
+
+theorem absRows_getD_row_ev (P : STab) (i : ℕ) :
+    (absRows P).getD i [] = (P.getD i []).map (·.1) := by
+  simp only [absRows, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases P[i]? <;> simp
+
+theorem findIdx_abs_ev (row : List ML) (v : ℕ) :
+    (row.map (·.1)).findIdx? (fun y => decide (v < y)) =
+      row.findIdx? (fun y => decide (v < y.1)) := by
+  rw [List.findIdx?_map]; rfl
+
+theorem unprimed_set_ev (P : STab) (i pos : ℕ) (v : ℕ) (hP : Unprimed P) :
+    Unprimed (P.set i ((P.getD i []).set pos (v, false))) := by
+  intro row hrow e he
+  rcases List.mem_or_eq_of_mem_set hrow with h | h
+  · exact hP row h e he
+  · subst h
+    rcases List.mem_or_eq_of_mem_set he with h' | h'
+    · by_cases hi : i < P.length
+      · exact hP _ (getD_mem P [] i hi) e h'
+      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at h'; simp at h'
+    · rw [h']
+
+theorem absRows_drop_ev (P : STab) (i : ℕ) (hil : i < P.length) :
+    (absRows P).drop i = (P.getD i []).map (·.1) :: (absRows P).drop (i + 1) := by
+  have hl : i < (absRows P).length := by simpa [absRows] using hil
+  rw [List.drop_eq_getElem_cons hl]
+  congr 1
+  rw [← absRows_getD_row_ev, List.getD_eq_getElem _ _ hl]
+
+theorem absRows_set_ev (P : STab) (i : ℕ) (r : List ML) (hil : i < P.length) :
+    absRows (P.set i r) = (absRows P).take i ++ r.map (·.1) :: (absRows P).drop (i + 1) := by
+  have hl : i < (absRows P).length := by simpa [absRows] using hil
+  have : absRows (P.set i r) = (absRows P).set i (r.map (·.1)) := by simp [absRows, List.map_set]
+  rw [this, List.set_eq_take_append_cons_drop]
+  simp only [hl, ↓reduceIte]
+
+theorem take_mid_ev {α : Type*} (A : List α) (i : ℕ) (r : α) (D : List α) (hi : i ≤ A.length) :
+    (A.take i ++ r :: D).take (i + 1) = A.take i ++ [r] ∧
+      (A.take i ++ r :: D).drop (i + 1) = D := by
+  have hl : (A.take i).length = i := by simp; omega
+  constructor
+  · rw [List.take_append, hl]; simp
+  · rw [List.drop_append, hl]; simp [List.drop_of_length_le (by omega : (A.take i).length ≤ i + 1)]
+
+/-- **Remark (rem:gap)(ii)** for one insertion: an insertion of an unprimed letter that produces no
+  primed entry is the Schensted row insertion of the rows from row `i` on. -/
+theorem row_sim_ev (B : ℕ) : ∀ (f : ℕ) (P : STab) (v i : ℕ), Unprimed P → i ≤ P.length →
+    (∀ e ∈ ents_eb P, e ≤ B) → v ≤ B → B - v < f →
+    Unprimed (mixedInsertAux f P (v, false) .row i).1 →
+    absRows (mixedInsertAux f P (v, false) .row i).1 =
+      (absRows P).take i ++ (rskInsert ((absRows P).drop i) v).1 := by
+  intro f
+  induction f with
+  | zero => intro P v i _ _ _ _ h; omega
+  | succ f ih =>
+    intro P v i hP hi hB hv hf hU
+    rw [mixedInsertAux_succ_eb] at hU ⊢
+    have hlenA : (absRows P).length = P.length := by simp [absRows]
+    cases hfi : (P.getD i []).findIdx? (fun y => decide (((v, false) : ML).1 < y.1)) with
+    | none =>
+      rw [row_step_none_eb P (v, false) i hfi]
+      simp only [runR_eb]
+      by_cases hil : i < P.length
+      · rw [absRows_drop_ev P i hil, rsk_none_ev _ _ _ (by rw [findIdx_abs_ev]; exact hfi)]
+        unfold appendAt
+        simp only [hil, ↓reduceIte]
+        rw [absRows_set_ev _ _ _ hil]
+        simp
+      · have hie : i = P.length := by omega
+        subst hie
+        unfold appendAt
+        simp only [hil, ↓reduceIte]
+        rw [List.drop_of_length_le (by omega), List.take_of_length_le (by omega)]
+        simp [absRows, rskInsert]
+    | some pos =>
+      have hpos := (findIdx_some_eb hfi).1
+      have hil : i < P.length := by
+        by_contra hc
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hpos
+        simp at hpos
+      have hy : ((P.getD i []).getD pos (0, false)).2 = false :=
+        hP _ (getD_mem P [] i hil) _ (getD_mem _ (0, false) pos hpos)
+      obtain ⟨-, hc⟩ := step_content_eb P (v, false) .row i
+      rw [row_step_some_eb P (v, false) i pos hil hfi] at hU hc ⊢
+      unfold rowBump_eb at hU hc ⊢
+      by_cases h0 : pos = 0
+      · exfalso
+        subst h0
+        simp only [hy, Bool.not_false, Bool.true_and, beq_self_eq_true, ↓reduceIte] at hU hc
+        obtain ⟨hp, hlt, hmem⟩ := hc _ _ _ _ rfl
+        simp only [runR_eb] at hU
+        have hyB := hB _ hmem
+        simp only at hlt hyB
+        have := pc_run_ev B f _ (((P.getD i []).getD 0 (0, false)).1, true) .col (i + 1)
+          (bound_next_eb hp hB (show ((v, false) : ML).1 ≤ B from hv)) hyB (by simp only; omega)
+        rw [(pc_zero_ev _).mpr hU] at this
+        have hb : b_ev (((P.getD i []).getD 0 (0, false)).1, true) = 1 := rfl
+        omega
+      · simp only [hy, Bool.not_false, Bool.true_and, beq_iff_eq, h0, ↓reduceIte] at hU hc ⊢
+        obtain ⟨hp, hlt, hmem⟩ := hc _ _ _ _ rfl
+        simp only [runR_eb] at hU ⊢
+        have hyB := hB _ hmem
+        have hye : (P.getD i []).getD pos (0, false) =
+            (((P.getD i []).getD pos (0, false)).1, false) := Prod.ext rfl hy
+        rw [hye] at hU ⊢
+        have := ih (P.set i ((P.getD i []).set pos (v, false)))
+          ((P.getD i []).getD pos (0, false)).1 (i + 1) (unprimed_set_ev P i pos v hP)
+          (by simp; omega) (bound_next_eb hp hB (show ((v, false) : ML).1 ≤ B from hv)) hyB
+          (by omega) hU
+        rw [this, absRows_drop_ev P i hil,
+          rsk_some_ev _ _ _ pos (by rw [findIdx_abs_ev]; exact hfi)]
+        have hg : ((P.getD i []).map (·.1)).getD pos 0 = ((P.getD i []).getD pos (0, false)).1 := by
+          rw [List.getD_eq_getElem _ _ (by simpa using hpos), List.getD_eq_getElem _ _ hpos]
+          simp
+        rw [hg, absRows_set_ev _ _ _ hil]
+        obtain ⟨t1, t2⟩ := take_mid_ev (absRows P) i (((P.getD i []).set pos (v, false)).map (·.1))
+          ((absRows P).drop (i + 1)) (by omega)
+        rw [t1, t2]
+        simp [List.map_set]
+
+theorem rsk_foldl_fst_ev : ∀ (l : List (ℕ × ℕ)) (PQ : OTab × OTab),
+    (l.foldl (fun (PQ : OTab × OTab) (xt : ℕ × ℕ) =>
+      let r := rskInsert PQ.1 xt.1
+      (r.1, appendAt PQ.2 r.2 (xt.2 + 1))) PQ).1 =
+      (l.map Prod.fst).foldl (fun R x => (rskInsert R x).1) PQ.1 := by
+  intro l
+  induction l with
+  | nil => intro PQ; rfl
+  | cons a l ih => intro PQ; simp only [List.foldl_cons, List.map_cons]; rw [ih]
+
+theorem Prsk_fold_ev (w : List ℕ) : Prsk w = w.foldl (fun R x => (rskInsert R x).1) [] := by
+  unfold Prsk rskPQ
+  rw [rsk_foldl_fst_ev, List.zipIdx_map_fst]
+
+/-- Whole words: if the result is unprimed, every intermediate tableau is, and the rows are those
+  of Schensted insertion. -/
+theorem fold_sim_ev (B f : ℕ) (hf : B < f) : ∀ (l : List ℕ) (P : STab),
+    (∀ e ∈ ents_eb P, e ≤ B) → (∀ x ∈ l, x ≤ B) → Unprimed (l.foldl (insF_eb f) P) →
+    Unprimed P ∧
+      absRows (l.foldl (insF_eb f) P) = l.foldl (fun R x => (rskInsert R x).1) (absRows P) := by
+  intro l
+  induction l with
+  | nil => intro P _ _ h; exact ⟨h, rfl⟩
+  | cons x l ih =>
+    intro P hP hl hU
+    simp only [List.foldl_cons] at hU ⊢
+    have hx := hl x (by simp)
+    have h1 := run_content_eb B f P (x, false) .row 0 hP hx (by simp only; omega)
+    have hP' : ∀ e ∈ ents_eb (insF_eb f P x), e ≤ B := by
+      intro e he
+      have := h1.subset he
+      simp only [List.mem_append, List.mem_singleton] at this
+      rcases this with h | h
+      · exact hP e h
+      · rw [h]; exact hx
+    obtain ⟨hU1, hEq⟩ := ih (insF_eb f P x) hP' (fun y hy => hl y (by simp [hy])) hU
+    have hpc := pc_run_ev B f P (x, false) .row 0 hP hx (by simp only; omega)
+    have hUP : Unprimed P := (pc_zero_ev P).mp (by
+      have h0 := (pc_zero_ev _).mpr hU1
+      have hb : b_ev (x, false) = 0 := rfl
+      unfold insF_eb at h0
+      omega)
+    have hs := row_sim_ev B f P x 0 hUP (by omega) hP hx (by omega) hU1
+    refine ⟨hUP, ?_⟩
+    rw [hEq]
+    congr 1
+
+
+/-- **Remark (rem:gap)(i),(ii)**: if `P_mix(u)` is unprimed, no diagonal entry was bumped, every
+  step was a Schensted row insertion, and the rows are those of `P_RSK(u)`. -/
+theorem rows_step_ev (u : List ℕ) (h : Unprimed (Pmix u)) : absRows (Pmix u) = Prsk u := by
+  have hUm : Unprimed (mixedPQ (standardize u)).1 := by
+    intro row hrow e he
+    exact h (row.map fun e => (u.getD ((standardize u).idxOf e.1) 0, e.2))
+      (by unfold Pmix; exact List.mem_map.mpr ⟨row, hrow, rfl⟩)
+      (u.getD ((standardize u).idxOf e.1) 0, e.2) (List.mem_map.mpr ⟨e, he, rfl⟩)
+  have hA : absRows (mixedPQ (standardize u)).1 = Prsk (standardize u) := by
+    rw [Prsk_fold_ev]
+    have := fold_sim_ev ((standardize u).length + 1) (4 * (standardize u).length + 4)
+      (by omega) (standardize u) [] (by simp [ents_eb])
+      (fun x hx => by
+        have := standardize_le_eb u x hx; rw [standardize_length_eb]; omega)
+      (by rw [← mixedPQ_fst_eb]; exact hUm)
+    rw [mixedPQ_fst_eb]
+    exact this.2
+  rw [schensted_Prsk_standardize_cited u, ← hA]
+  simp [Pmix, absRows, Function.comp_def]
+
+theorem absRows_getD_ev (T : STab) (i t : ℕ) :
+    ((absRows T).getD i []).getD t 0 = ((T.getD i []).getD t (0, false)).1 := by
+  simp only [absRows, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases T[i]? with
+  | none => simp
+  | some row =>
+    simp only [Option.map_some, Option.getD_some, List.getElem?_map]
+    cases row[t]? <;> simp
+
+theorem part_anti_ev (μ : SP) (i : ℕ) : μ.part (i + 1) ≤ μ.part i := by
+  by_cases h : i + 1 < μ.parts.length
+  · exact (SP.part_lt μ (i := i) (j := i + 1) (by omega) h).le
+  · simp [SP.part, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : μ.parts.length ≤ i + 1)]
+
+theorem valid_of_unprimedTab_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    ValidShifted X := by
+  obtain ⟨hshape, -, -, hcol⟩ := hX
+  have hl := rowlen_ev X hshape
+  intro a t ht
+  rw [hl] at ht
+  have h1 := lt_len_of_lt_part μ ht
+  have := SP.part_lt μ (i := a) (j := a + 1) (by omega) h1
+  exact hcol a t (by rw [hl]; omega) (by rw [hl]; exact ht)
+
+theorem ssyt_of_unprimedTab_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    IsSSYT_ev n X := by
+  obtain ⟨hshape, hent, hrow, hcol⟩ := hX
+  have hl := rowlen_ev X hshape
+  refine ⟨?_, ?_, hent, hrow, ?_⟩
+  · intro row hrow' hne
+    have : row.length ∈ shapeOf X := List.mem_map.2 ⟨row, hrow', rfl⟩
+    rw [hshape] at this
+    have := μ.pos _ this
+    rw [hne] at this; simp at this
+  · intro i; rw [hl, hl]; exact part_anti_ev μ i
+  · intro i t ht
+    rw [hl] at ht
+    have h1 := lt_len_of_lt_part μ ht
+    have := SP.part_lt μ (i := i) (j := i + 1) (by omega) h1
+    have r := hrow i t (by rw [hl]; omega)
+    have c := hcol i t (by rw [hl]; omega) (by rw [hl]; exact ht)
+    omega
+
+theorem eq_unprimed_ev (T : STab) (hU : Unprimed T) : T = unprimedSTab (absRows T) := by
+  have e : unprimedSTab (absRows T) = T.map (fun row => row.map fun e => (e.1, false)) := by
+    simp [unprimedSTab, absRows, Function.comp_def]
+  rw [e]
+  conv_lhs => rw [← List.map_id T]
+  apply List.map_congr_left; intro row hrow
+  conv_lhs => rw [id, ← List.map_id row]
+  apply List.map_congr_left; intro e he
+  exact Prod.ext rfl (hU row hrow e he)
+
+theorem toFilling_ent_ev (n : ℕ) (hn : 0 < n) (μ : SP) (T : STab) (hs : shapeOf T = μ.parts)
+    (hr : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (v : Cell μ.parts.length (fun i => μ.parts.get i)) :
+    (T.getD v.1.val []).getD v.2.val (0, false) =
+        ((toFilling n hn μ.parts T).absv v, (toFilling n hn μ.parts T).pr v) ∧
+      v.1.val < T.length ∧ v.2.val < (T.getD v.1.val []).length := by
+  have hl : T.length = μ.parts.length := by rw [← hs]; simp [shapeOf]
+  have hil := v.1.isLt
+  have hi : v.1.val < T.length := by omega
+  have r1 : (T.getD v.1.val []).length = μ.parts.get v.1 := by
+    have := congrArg (fun l => l[v.1.val]?) hs
+    simp only [shapeOf, List.getElem?_map] at this
+    rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hil] at this
+    simp only [Option.map_some, Option.some.injEq] at this
+    rw [List.getD_eq_getElem _ _ hi]; simpa using this
+  have hlt : v.2.val < (T.getD v.1.val []).length := by rw [r1]; exact v.2.isLt
+  refine ⟨?_, hi, hlt⟩
+  have hmem := hr _ (getD_mem T [] _ hi) _ (getD_mem _ (0, false) _ hlt)
+  unfold Filling.absv Filling.pr toFilling
+  simp only
+  rw [List.getD_eq_getElem _ _ hlt] at hmem ⊢
+  rw [List.getD_eq_getElem _ _ hlt]
+  apply Prod.ext
+  · simp only
+    rw [Nat.mod_eq_of_lt (by omega)]; omega
+  · rfl
+
+theorem revComp_mem_ev (n : ℕ) (X : OTab) (hent : ∀ row ∈ X, ∀ x ∈ row, 1 ≤ x ∧ x ≤ n) :
+    ∀ x ∈ revComp n (readingWord X), 1 ≤ x ∧ x ≤ n := by
+  intro x hx
+  simp only [revComp, readingWord, List.mem_reverse, List.mem_map, List.mem_flatten] at hx
+  obtain ⟨y, ⟨row, hrow', hy⟩, rfl⟩ := hx
+  have := hent row hrow' y hy
+  omega
+
+/-- If `Φ(X)` is unprimed, its rows form an unprimed shifted tableau of shape `μ`
+  (uses Haiman Prop. 3.2 and `lem_Q` for the shape). -/
+theorem unprimedTab_Phi_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (hU : Unprimed (PhiRows n X)) : IsUnprimedTab n μ.parts (absRows (PhiRows n X)) := by
+  have hsh : shapeOf (PhiRows n X) = μ.parts := shape_of_C1_eb μ _ (lem_inC1 n μ X hX)
+  have hsh' : shapeOf (absRows (PhiRows n X)) = μ.parts := by
+    rw [← hsh]; simp [absRows, shapeOf, Function.comp_def]
+  have hu := revComp_mem_ev n X hX.2.1
+  have hr : ∀ row ∈ PhiRows n X, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n := by
+    intro row hrow e he
+    apply hu
+    apply (ents_Pmix_eb _).mem_iff.mp
+    simp only [ents_eb, List.mem_flatten, List.mem_map]
+    exact ⟨row.map (·.1), ⟨row, hrow, rfl⟩, List.mem_map.mpr ⟨e, he, rfl⟩⟩
+  have hent : ∀ row ∈ absRows (PhiRows n X), ∀ x ∈ row, 1 ≤ x ∧ x ≤ n := by
+    intro row hrow x hx
+    simp only [absRows, List.mem_map] at hrow
+    obtain ⟨row', hrow', rfl⟩ := hrow
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
+    exact hr row' hrow' e he
+  by_cases hμ : 0 < μ.parts.length
+  · have hn : 0 < n := by
+      have hl := rowlen_ev X hX.1 0
+      have hp := part_pos μ hμ
+      have := hX.2.1 _ (getD_mem X [] 0 (by
+        have : X.length = μ.parts.length := by rw [← hX.1]; simp [shapeOf]
+        omega)) _ (getD_mem _ 0 0 (by omega))
+      omega
+    have hM := haiman_prop3_2_semistandard_cited n hn _ hu μ.parts hsh
+    have hM' : IsMSTP (toFilling n hn μ.parts (PhiRows n X)) := by
+      have := hM
+      simp only [SP.MSTPL, MSTP, mem_filter, mem_univ, true_and] at this
+      exact this
+    have hl := rowlen_ev _ hsh'
+    have hval : ∀ (v : Cell μ.parts.length (fun i => μ.parts.get i)),
+        ((absRows (PhiRows n X)).getD v.1.val []).getD v.2.val 0 =
+          (toFilling n hn μ.parts (PhiRows n X)).absv v ∧
+        (toFilling n hn μ.parts (PhiRows n X)).pr v = false := by
+      intro v
+      obtain ⟨e, hi', hlt'⟩ := toFilling_ent_ev n hn μ (PhiRows n X) hsh hr v
+      have hm := hU _ (getD_mem (PhiRows n X) [] v.1.val hi') _
+        (getD_mem _ (0, false) v.2.val hlt')
+      rw [absRows_getD_ev, e]
+      rw [e] at hm
+      exact ⟨rfl, hm⟩
+    refine ⟨hsh', hent, ?_, ?_⟩
+    · intro i t ht
+      rw [hl] at ht
+      have hi := lt_len_of_lt_part μ ht
+      have h1 : t + 1 < μ.parts.get ⟨i, hi⟩ := by rw [← part_eq_get' μ i hi]; exact ht
+      have h0 : t < μ.parts.get ⟨i, hi⟩ := by omega
+      have := absv_le_of_cd_le _ _ _ (hM'.row_mono ⟨i, hi⟩ t h1)
+      have v1 := (hval ⟨⟨i, hi⟩, ⟨t, h0⟩⟩).1
+      have v2 := (hval ⟨⟨i, hi⟩, ⟨t + 1, h1⟩⟩).1
+      simp only at v1 v2
+      rw [v1, v2]; exact this
+    · intro i t ht ht'
+      rw [hl] at ht ht'
+      have hi := lt_len_of_lt_part μ ht
+      have hi1 := lt_len_of_lt_part μ ht'
+      have h1 : t + 1 < μ.parts.get ⟨i, hi⟩ := by rw [← part_eq_get' μ i hi]; exact ht
+      have h2 : t < μ.parts.get ⟨i + 1, hi1⟩ := by rw [← part_eq_get' μ (i + 1) hi1]; exact ht'
+      have c := absv_le_of_cd_le _ _ _
+        (hM'.col_mono ⟨i, hi⟩ ⟨i + 1, hi1⟩ (t + 1) t h1 h2 rfl (by simp; omega))
+      have ne := hM'.unprimed_col ⟨i, hi⟩ ⟨i + 1, hi1⟩ (t + 1) t h1 h2 (by simp [Fin.lt_def])
+        (by simp; omega) (hval ⟨⟨i, hi⟩, ⟨t + 1, h1⟩⟩).2 (hval ⟨⟨i + 1, hi1⟩, ⟨t, h2⟩⟩).2
+      have v1 := (hval ⟨⟨i, hi⟩, ⟨t + 1, h1⟩⟩).1
+      have v2 := (hval ⟨⟨i + 1, hi1⟩, ⟨t, h2⟩⟩).1
+      simp only at v1 v2
+      rw [v1, v2]; omega
+  · have hl := rowlen_ev _ hsh'
+    have h0 : ∀ i, μ.part i = 0 := fun i => by
+      simp [SP.part, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : μ.parts.length ≤ i)]
+    exact ⟨hsh', hent, fun i t ht => by rw [hl, h0] at ht; omega,
+      fun i t ht => by rw [hl, h0] at ht; omega⟩
+
+
+/-! #### Violations persist under Schensted insertion -/
+
+/-- A violation of validity in shifted position: `R(a+1, t) ≤ R(a, t+1)` (0-based). -/
+def Viol_ev (R : OTab) : Prop :=
+  ∃ a t, t < (R.getD (a + 1) []).length ∧ t + 1 < (R.getD a []).length ∧
+    (R.getD (a + 1) []).getD t 0 ≤ (R.getD a []).getD (t + 1) 0
+
+def RowsW_ev (R : OTab) : Prop :=
+  ∀ a t, t + 1 < (R.getD a []).length → (R.getD a []).getD t 0 ≤ (R.getD a []).getD (t + 1) 0
+
+def ColsS_ev (R : OTab) : Prop :=
+  ∀ a t, t < (R.getD (a + 1) []).length → t < (R.getD a []).length →
+    (R.getD a []).getD t 0 < (R.getD (a + 1) []).getD t 0
+
+def StrictShape_ev (R : OTab) : Prop :=
+  ∀ a, (R.getD (a + 1) []).length ≠ 0 → (R.getD (a + 1) []).length < (R.getD a []).length
+
+theorem not_valid_of_viol_ev (R : OTab) (h : Viol_ev R) : ¬ ValidShifted R := by
+  obtain ⟨a, t, h1, -, h3⟩ := h
+  intro hV
+  have := hV a t h1
+  omega
+
+theorem rowsW_tail_ev {row : List ℕ} {rest : OTab} (h : RowsW_ev (row :: rest)) : RowsW_ev rest :=
+  fun a t ht => by simpa using h (a + 1) t (by simpa using ht)
+
+theorem colsS_tail_ev {row : List ℕ} {rest : OTab} (h : ColsS_ev (row :: rest)) : ColsS_ev rest :=
+  fun a t h1 h2 => by simpa using h (a + 1) t (by simpa using h1) (by simpa using h2)
+
+theorem strict_tail_ev {row : List ℕ} {rest : OTab} (h : StrictShape_ev (row :: rest)) :
+    StrictShape_ev rest :=
+  fun a h1 => by simpa using h (a + 1) (by simpa using h1)
+
+theorem row_le_ev (row : List ℕ)
+    (hw : ∀ t, t + 1 < row.length → row.getD t 0 ≤ row.getD (t + 1) 0) :
+    ∀ d j, j + d < row.length → row.getD j 0 ≤ row.getD (j + d) 0 := by
+  intro d
+  induction d with
+  | zero => intro j _; exact le_refl _
+  | succ d ih => intro j hj; exact le_trans (ih j (by omega)) (hw (j + d) hj)
+
+theorem fi_some_ev {row : List ℕ} {x q : ℕ}
+    (h : row.findIdx? (fun y => decide (x < y)) = some q) :
+    q < row.length ∧ x < row.getD q 0 ∧ ∀ j < q, row.getD j 0 ≤ x := by
+  obtain ⟨hl, hp, hj⟩ := List.findIdx?_eq_some_iff_getElem.mp h
+  refine ⟨hl, by rw [List.getD_eq_getElem _ _ hl]; simpa using hp, fun j hjq => ?_⟩
+  rw [List.getD_eq_getElem _ _ (by omega)]
+  simpa using hj j hjq
+
+theorem fi_none_ev {row : List ℕ} {x : ℕ}
+    (h : row.findIdx? (fun y => decide (x < y)) = none) :
+    ∀ j < row.length, row.getD j 0 ≤ x := by
+  intro j hj
+  have := List.findIdx?_eq_none_iff.mp h (row.getD j 0) (getD_mem row 0 j hj)
+  simpa using this
+
+/-- Inserting into `rest` does not shorten its first row and does not increase its entries. -/
+theorem first_row_ev (rest : OTab) (y : ℕ) :
+    (rest.getD 0 []).length ≤ ((rskInsert rest y).1.getD 0 []).length ∧
+      ∀ t < (rest.getD 0 []).length,
+        ((rskInsert rest y).1.getD 0 []).getD t 0 ≤ (rest.getD 0 []).getD t 0 := by
+  cases rest with
+  | nil => simp
+  | cons r1 r2 =>
+    cases hf : r1.findIdx? (fun z => decide (y < z)) with
+    | none =>
+      rw [rsk_none_ev _ _ _ hf]
+      simp only [List.getD_cons_zero, List.length_append, List.length_cons, List.length_nil]
+      refine ⟨by omega, fun t ht => ?_⟩
+      rw [getD_concat_eb]; simp only [show t ≠ r1.length by omega, ↓reduceIte]; exact le_refl _
+    | some q =>
+      rw [rsk_some_ev _ _ _ q hf]
+      obtain ⟨f1, f2, -⟩ := fi_some_ev hf
+      simp only [List.getD_cons_zero, List.length_set]
+      refine ⟨le_refl _, fun t ht => ?_⟩
+      rw [getD_set_eb]
+      split_ifs with hq
+      · rw [← hq.1]; omega
+      · exact le_refl _
+
+/-- **Prop. (prop:typeA), "Violations persist".** -/
+theorem viol_persist_ev : ∀ (R : OTab) (x : ℕ), RowsW_ev R → ColsS_ev R → StrictShape_ev R →
+    StrictShape_ev (rskInsert R x).1 → Viol_ev R → Viol_ev (rskInsert R x).1
+  | [], x, _, _, _, _, hv => by
+    obtain ⟨a, t, h1, -, -⟩ := hv
+    simp at h1
+  | row :: rest, x, hw, hcs, hs, hs', hv => by
+    obtain ⟨a, t, h1, h2, h3⟩ := hv
+    cases hf : row.findIdx? (fun y => decide (x < y)) with
+    | none =>
+      rw [rsk_none_ev _ _ _ hf]
+      cases a with
+      | zero =>
+        simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add] at h1 h2 h3
+        refine ⟨0, t, by simpa using h1, by simp; omega, ?_⟩
+        simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+        rw [getD_concat_eb]
+        simp only [show t + 1 ≠ row.length by omega, ↓reduceIte]
+        exact h3
+      | succ a => exact ⟨a + 1, t, by simpa using h1, by simpa using h2, by simpa using h3⟩
+    | some p =>
+      rw [rsk_some_ev _ _ _ p hf] at hs' ⊢
+      simp only at hs' ⊢
+      cases a with
+      | succ a =>
+        have hv' : Viol_ev rest := ⟨a, t, by simpa using h1, by simpa using h2, by simpa using h3⟩
+        obtain ⟨a', t', g1, g2, g3⟩ := viol_persist_ev rest (row.getD p 0) (rowsW_tail_ev hw)
+          (colsS_tail_ev hcs) (strict_tail_ev hs) (strict_tail_ev hs') hv'
+        exact ⟨a' + 1, t', by simpa using g1, by simpa using g2, by simpa using g3⟩
+      | zero =>
+        simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add] at h1 h2 h3
+        by_cases hp : p = t + 1
+        · subst hp
+          cases rest with
+          | nil => simp at h1
+          | cons row1 rest2 =>
+            simp only [List.getD_cons_zero] at h1 h3
+            have hw1 : ∀ s, s + 1 < row1.length → row1.getD s 0 ≤ row1.getD (s + 1) 0 :=
+              fun s hs1 => by simpa using hw 1 s (by simpa using hs1)
+            have hw0 : ∀ s, s + 1 < row.length → row.getD s 0 ≤ row.getD (s + 1) 0 :=
+              fun s hs1 => by simpa using hw 0 s (by simpa using hs1)
+            have hle : ∀ j, j ≤ t → row1.getD j 0 ≤ row.getD (t + 1) 0 := by
+              intro j hj
+              have := row_le_ev row1 hw1 (t - j) j (by omega)
+              rw [show j + (t - j) = t by omega] at this
+              omega
+            have hcol : t + 1 < row1.length → row.getD (t + 1) 0 < row1.getD (t + 1) 0 :=
+              fun hlt => by simpa using hcs 0 (t + 1) (by simpa using hlt) (by simpa using h2)
+            cases hf1 : row1.findIdx? (fun z => decide (row.getD (t + 1) 0 < z)) with
+            | none =>
+              have hall := fi_none_ev hf1
+              have hlen : row1.length = t + 1 := by
+                by_contra hne
+                have hlt : t + 1 < row1.length := by omega
+                have := hall (t + 1) hlt
+                have := hcol hlt
+                omega
+              rw [rsk_none_ev _ _ _ hf1] at hs' ⊢
+              have hs0 := hs' 0 (by simp)
+              simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add, List.length_append,
+                List.length_cons, List.length_nil, List.length_set] at hs0
+              refine ⟨0, t + 1, by simp; omega, by simp; omega, ?_⟩
+              simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+              rw [getD_concat_eb, getD_set_eb]
+              simp only [hlen, ↓reduceIte, show ¬ (t + 1 = t + 1 + 1 ∧ t + 1 < row.length) by omega]
+              exact hw0 (t + 1) (by omega)
+            | some q =>
+              obtain ⟨fq1, fq2, fq3⟩ := fi_some_ev hf1
+              have hq : q = t + 1 := by
+                have h1' : t < q := by
+                  by_contra hc
+                  have := hle q (by omega)
+                  omega
+                by_contra hne
+                have := fq3 (t + 1) (by omega)
+                have := hcol (by omega)
+                omega
+              subst hq
+              rw [rsk_some_ev _ _ _ (t + 1) hf1] at hs' ⊢
+              have hs0 : row1.length < row.length := by
+                have := hs 0 (by
+                  simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]; omega)
+                simpa using this
+              refine ⟨0, t + 1, by simp; omega, by simp; omega, ?_⟩
+              simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+              rw [getD_set_eb, getD_set_eb]
+              simp only [fq1, and_self, ↓reduceIte,
+                show ¬ (t + 1 = t + 1 + 1 ∧ t + 1 < row.length) by omega]
+              exact hw0 (t + 1) (by omega)
+        · obtain ⟨l1, l2⟩ := first_row_ev rest (row.getD p 0)
+          refine ⟨0, t, lt_of_lt_of_le h1 l1, by simpa using h2, ?_⟩
+          simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+          rw [getD_set_eb]
+          simp only [show ¬ (p = t + 1 ∧ p < row.length) by omega, ↓reduceIte]
+          exact le_trans (l2 t h1) h3
+
+/-! #### A violation appears at the first diagonal bump -/
+
+/-- Below row `i`, column `0` strictly increases. -/
+def Col0_ev (P : STab) (i : ℕ) : Prop :=
+  ∀ r, i ≤ r → 0 < ln_eb P (r + 1) → ev_eb P r 0 < ev_eb P (r + 1) 0
+
+/-- From row `i` on, rows weakly increase. -/
+def RowW_ev (P : STab) (i : ℕ) : Prop :=
+  ∀ r, i ≤ r → ∀ t, t + 1 < ln_eb P r → ev_eb P r t ≤ ev_eb P r (t + 1)
+
+theorem col0_of_valid_ev {P : STab} (hV : Valid_eb P) : Col0_ev P 0 := by
+  intro r _ h
+  have hl := lt_len_of_ln_eb h
+  have h1 := hV.shape r hl
+  have h2 := hV.row r 0 (by omega)
+  have h3 := hV.col r 0 h
+  omega
+
+theorem rowW_of_valid_ev {P : STab} (hV : Valid_eb P) : RowW_ev P 0 :=
+  fun r _ t ht => (hV.row r t ht).le
+
+theorem absRows_len_ev (P : STab) (r : ℕ) : ((absRows P).getD r []).length = ln_eb P r := by
+  rw [absRows_getD_row_ev, List.length_map]; rfl
+
+theorem absRows_ev_ev (P : STab) (r t : ℕ) : ((absRows P).getD r []).getD t 0 = ev_eb P r t :=
+  absRows_getD_ev P r t
+
+/-- If the first entry of the first row of `rest` (if any) exceeds `y`, inserting `y` puts it at the
+  start of the first row. -/
+theorem first_bump_ev (rest : OTab) (y : ℕ)
+    (h : 0 < (rest.getD 0 []).length → y < (rest.getD 0 []).getD 0 0) :
+    0 < ((rskInsert rest y).1.getD 0 []).length ∧
+      ((rskInsert rest y).1.getD 0 []).getD 0 0 = y := by
+  cases rest with
+  | nil => simp [rskInsert]
+  | cons r1 r2 =>
+    simp only [List.getD_cons_zero] at h
+    cases hf : r1.findIdx? (fun z => decide (y < z)) with
+    | none =>
+      rw [rsk_none_ev _ _ _ hf]
+      have hall := fi_none_ev hf
+      have h0 : r1.length = 0 := by
+        by_contra hne
+        have := hall 0 (by omega)
+        have := h (by omega)
+        omega
+      simp only [List.getD_cons_zero, List.length_append, List.length_cons, List.length_nil]
+      refine ⟨by omega, ?_⟩
+      rw [getD_concat_eb]; simp [h0]
+    | some q =>
+      obtain ⟨f1, f2, f3⟩ := fi_some_ev hf
+      have hq : q = 0 := by
+        by_contra hne
+        have := f3 0 (by omega)
+        have := h (by omega)
+        omega
+      subst hq
+      rw [rsk_some_ev _ _ _ 0 hf]
+      simp only [List.getD_cons_zero, List.length_set]
+      refine ⟨f1, ?_⟩
+      rw [getD_set_eb]; simp [f1]
+
+theorem drop_getD_ev (L : List (List ℕ)) (i : ℕ) : (L.drop (i + 1)).getD 0 [] = L.getD (i + 1) [] := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+theorem unprimed_appendAt_ev (P : STab) (i v : ℕ) (hP : Unprimed P) :
+    Unprimed (appendAt P i (v, false)) := by
+  rw [← pc_zero_ev] at hP ⊢
+  rw [pc_appendAt_ev, hP]; rfl
+
+/-- **Prop. (prop:typeA), "A violation appears".** If inserting an unprimed letter into an
+  unprimed tableau produces a primed entry (a diagonal entry is bumped), the Schensted insertion
+  of the same letter creates a violation, provided the new shape is strict. -/
+theorem appear_ev (B : ℕ) : ∀ (f : ℕ) (P : STab) (v i : ℕ), Unprimed P → i ≤ P.length →
+    Col0_ev P i → RowW_ev P i →
+    (∀ e ∈ ents_eb P, e ≤ B) → v ≤ B → B - v < f →
+    ¬ Unprimed (mixedInsertAux f P (v, false) .row i).1 →
+    StrictShape_ev (rskInsert ((absRows P).drop i) v).1 →
+    Viol_ev (rskInsert ((absRows P).drop i) v).1 := by
+  intro f
+  induction f with
+  | zero => intro P v i _ _ _ _ _ _ h; omega
+  | succ f ih =>
+    intro P v i hP hi hc0 hrw hB hv hf hU hs'
+    rw [mixedInsertAux_succ_eb] at hU
+    cases hfi : (P.getD i []).findIdx? (fun y => decide (((v, false) : ML).1 < y.1)) with
+    | none =>
+      rw [row_step_none_eb P (v, false) i hfi] at hU
+      exact absurd (unprimed_appendAt_ev P i v hP) hU
+    | some pos =>
+      have hpos := (findIdx_some_eb hfi).1
+      have hil : i < P.length := by
+        by_contra hc
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hpos
+        simp at hpos
+      have hy : ((P.getD i []).getD pos (0, false)).2 = false :=
+        hP _ (getD_mem P [] i hil) _ (getD_mem _ (0, false) pos hpos)
+      obtain ⟨-, hc⟩ := step_content_eb P (v, false) .row i
+      rw [row_step_some_eb P (v, false) i pos hil hfi] at hU hc
+      unfold rowBump_eb at hU hc
+      have hg : ((P.getD i []).map (·.1)).getD pos 0 = ((P.getD i []).getD pos (0, false)).1 := by
+        rw [List.getD_eq_getElem _ _ (by simpa using hpos), List.getD_eq_getElem _ _ hpos]
+        simp
+      rw [absRows_drop_ev P i hil,
+        rsk_some_ev _ _ _ pos (by rw [findIdx_abs_ev]; exact hfi), hg] at hs' ⊢
+      simp only at hs' ⊢
+      by_cases h0 : pos = 0
+      · subst h0
+        have hlen : ((P.getD i []).map (·.1)).length = ln_eb P i := by simp [ln_eb]
+        have hb := first_bump_ev ((absRows P).drop (i + 1)) ((P.getD i []).getD 0 (0, false)).1 (by
+          intro hpos1
+          rw [drop_getD_ev] at hpos1 ⊢
+          rw [absRows_len_ev] at hpos1
+          rw [absRows_ev_ev]
+          exact hc0 i (le_refl _) hpos1)
+        obtain ⟨hb1, hb2⟩ := hb
+        have hs0 := hs' 0 (by
+          simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]; omega)
+        simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero, List.length_set, hlen] at hs0
+        have h2 : 1 < ln_eb P i := by omega
+        refine ⟨0, 0, ?_, ?_, ?_⟩
+        · simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]; exact hb1
+        · simp only [zero_add, List.getD_cons_zero, List.length_set, hlen]; exact h2
+        · simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]
+          rw [hb2, getD_set_eb]
+          simp only [show ¬ (0 = 1 ∧ 0 < ((P.getD i []).map (·.1)).length) by omega, ↓reduceIte]
+          have := hrw i (le_refl _) 0 (by omega)
+          have e1 : ((P.getD i []).map (·.1)).getD 1 0 = ev_eb P i 1 := by
+            rw [← absRows_getD_row_ev]; exact absRows_ev_ev P i 1
+          rw [e1]; exact this
+      · simp only [hy, Bool.not_false, Bool.true_and, beq_iff_eq, h0, ↓reduceIte] at hU hc
+        obtain ⟨hp, hlt, hmem⟩ := hc _ _ _ _ rfl
+        simp only [runR_eb] at hU
+        have hyB := hB _ hmem
+        have hye : (P.getD i []).getD pos (0, false) =
+            (((P.getD i []).getD pos (0, false)).1, false) := Prod.ext rfl hy
+        rw [hye] at hU
+        have hdrop : (absRows (P.set i ((P.getD i []).set pos (v, false)))).drop (i + 1) =
+            (absRows P).drop (i + 1) := by
+          rw [absRows_set_ev _ _ _ hil]
+          exact (take_mid_ev (absRows P) i _ _ (by simp [absRows]; omega)).2
+        have hv' := ih (P.set i ((P.getD i []).set pos (v, false)))
+          ((P.getD i []).getD pos (0, false)).1 (i + 1) (unprimed_set_ev P i pos v hP)
+          (by simp; omega)
+          (fun r hr h1 => by
+            rw [ln_set_eb] at h1
+            rw [ev_set_eb P i pos r 0 (v, false) hil hpos,
+              ev_set_eb P i pos (r + 1) 0 (v, false) hil hpos]
+            simp only [show ¬ (r = i ∧ 0 = pos) by omega, show ¬ (r + 1 = i ∧ 0 = pos) by omega,
+              ↓reduceIte]
+            exact hc0 r (by omega) h1)
+          (fun r hr t ht => by
+            rw [ln_set_eb] at ht
+            rw [ev_set_eb P i pos r t (v, false) hil hpos,
+              ev_set_eb P i pos r (t + 1) (v, false) hil hpos]
+            simp only [show ¬ (r = i ∧ t = pos) by omega, show ¬ (r = i ∧ t + 1 = pos) by omega,
+              ↓reduceIte]
+            exact hrw r (by omega) t ht)
+          (bound_next_eb hp hB (show ((v, false) : ML).1 ≤ B from hv)) hyB
+          (by have : v < ((P.getD i []).getD pos (0, false)).1 := hlt
+              omega) hU (by rw [hdrop]; exact strict_tail_ev hs')
+        rw [hdrop] at hv'
+        obtain ⟨a', t', g1, g2, g3⟩ := hv'
+        exact ⟨a' + 1, t', by simpa using g1, by simpa using g2, by simpa using g3⟩
+
+/-! #### Whole words -/
+
+theorem fold_viol_ev (B f : ℕ) (hf : B < f) : ∀ (l : List ℕ) (P : STab) (R : OTab),
+    Valid_eb P → (ents_eb P ++ l).Nodup → (∀ e ∈ ents_eb P, e ≤ B) → (∀ x ∈ l, x ≤ B) →
+    (Unprimed P → absRows P = R) → (¬ Unprimed P → Viol_ev R) →
+    (∀ j, j ≤ l.length →
+      RowsW_ev ((l.take j).foldl (fun R x => (rskInsert R x).1) R) ∧
+      ColsS_ev ((l.take j).foldl (fun R x => (rskInsert R x).1) R) ∧
+      StrictShape_ev ((l.take j).foldl (fun R x => (rskInsert R x).1) R)) →
+    ¬ Unprimed (l.foldl (insF_eb f) P) →
+    Viol_ev (l.foldl (fun R x => (rskInsert R x).1) R) := by
+  intro l
+  induction l with
+  | nil => intro P R _ _ _ _ _ h2 _ hU; exact h2 hU
+  | cons x l ih =>
+    intro P R hV hN hB hl h1 h2 hG hU
+    simp only [List.foldl_cons] at hU ⊢
+    have hx := hl x (by simp)
+    have hNx : ((x, false) : ML).1 :: ents_eb P |>.Nodup := by
+      have : (ents_eb P ++ x :: l).Nodup := hN
+      rw [List.nodup_append] at this
+      rw [List.nodup_cons]
+      refine ⟨fun hmem => ?_, this.1⟩
+      exact this.2.2 x hmem x (by simp) rfl
+    have hc := run_content_eb B f P (x, false) .row 0 hB hx (by simp only; omega)
+    have hV1 := (run_valid_eb B f P (x, false) .row 0 hV hNx (Or.inl rfl) hB hx
+      (by simp only; omega)).1
+    have hB1 : ∀ e ∈ ents_eb (insF_eb f P x), e ≤ B := by
+      intro e he
+      have := hc.subset he
+      simp only [List.mem_append, List.mem_singleton] at this
+      rcases this with h | h
+      · exact hB e h
+      · rw [h]; exact hx
+    have hN1 : (ents_eb (insF_eb f P x) ++ l).Nodup := by
+      have : (ents_eb P ++ [x] ++ l).Nodup := by simpa using hN
+      exact ((hc.append_right l).nodup_iff).mpr this
+    have hpc := pc_run_ev B f P (x, false) .row 0 hB hx (by simp only; omega)
+    have hUP : Unprimed (insF_eb f P x) → Unprimed P := fun hU1 => (pc_zero_ev P).mp (by
+      have h0 := (pc_zero_ev _).mpr hU1
+      have hb : b_ev (x, false) = 0 := rfl
+      unfold insF_eb at h0
+      omega)
+    have hG0 := hG 0 (by simp)
+    have hG1 := hG 1 (by simp)
+    simp only [List.take_zero, List.foldl_nil, List.take_succ_cons, List.foldl_cons] at hG0 hG1
+    apply ih (insF_eb f P x) (rskInsert R x).1 hV1 hN1 hB1 (fun y hy => hl y (by simp [hy]))
+    · intro hU1
+      have hP := hUP hU1
+      have hs := row_sim_ev B f P x 0 hP (by omega) hB hx (by omega) hU1
+      rw [← h1 hP]
+      exact hs
+    · intro hnU1
+      by_cases hP : Unprimed P
+      · have hR := h1 hP
+        subst hR
+        exact appear_ev B f P x 0 hP (by omega) (col0_of_valid_ev hV) (rowW_of_valid_ev hV) hB hx
+          (by omega) hnU1 hG1.2.2
+      · exact viol_persist_ev R x hG0.1 hG0.2.1 hG0.2.2 hG1.2.2 (h2 hP)
+    · intro j hj
+      have := hG (j + 1) (by simp; omega)
+      simpa using this
+    · exact hU
+
+theorem getD_map_ev (row : List ℕ) (φ : ℕ → ℕ) (s : ℕ) (hs : s < row.length) :
+    (row.map φ).getD s 0 = φ (row.getD s 0) := by
+  rw [List.getD_eq_getElem _ _ (by simpa using hs), List.getD_eq_getElem _ _ hs]; simp
+
+/-- Violations survive the passage from `st(u)` to `u`. -/
+theorem viol_map_ev (R : OTab) (φ : ℕ → ℕ) (hφ : ∀ a b, a ∈ R.flatten → b ∈ R.flatten → a ≤ b → φ a ≤ φ b)
+    (h : Viol_ev R) : Viol_ev (R.map fun row => row.map φ) := by
+  obtain ⟨a, t, h1, h2, h3⟩ := h
+  have hrow : ∀ i, (R.map fun row => row.map φ).getD i [] = (R.getD i []).map φ := by
+    intro i
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases R[i]? <;> simp
+  have hmem : ∀ i s, s < (R.getD i []).length → (R.getD i []).getD s 0 ∈ R.flatten := by
+    intro i s hs
+    have hi : i < R.length := by
+      by_contra hc
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hs
+      simp at hs
+    exact List.mem_flatten.mpr ⟨_, getD_mem R [] i hi, getD_mem _ 0 s hs⟩
+  refine ⟨a, t, by rw [hrow]; simpa using h1, by rw [hrow]; simpa using h2, ?_⟩
+  rw [hrow, hrow, getD_map_ev _ _ _ h1, getD_map_ev _ _ _ h2]
+  exact hφ _ _ (hmem _ _ h1) (hmem _ _ h2) h3
+
+/-- The letter of a label is weakly increasing in the label. -/
+theorem letter_mono_ev (u : List ℕ) (a b : ℕ) (ha : a ∈ standardize u) (hb : b ∈ standardize u)
+    (hab : a ≤ b) :
+    u.getD ((standardize u).idxOf a) 0 ≤ u.getD ((standardize u).idxOf b) 0 := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
+  have hnd := standardize_nodup_eb u
+  rw [List.Nodup.idxOf_getElem hnd, List.Nodup.idxOf_getElem hnd]
+  rw [standardize_length_eb] at hi hj
+  by_contra hc
+  push Not at hc
+  have := st_lt u j i hj hi (Or.inl hc)
+  rw [List.getD_eq_getElem _ _ (by rw [standardize_length_eb]; exact hj),
+    List.getD_eq_getElem _ _ (by rw [standardize_length_eb]; exact hi)] at this
+  omega
+
+/-- **Paper step** (proof of Prop. (prop:typeA): "every shape during the Schensted insertion of
+  `u` is strict"). In the note this follows from `Q_RSK(u) = U^o_μ`, i.e. from Lemma
+  (lem:inC1) and Step 1 of the proof of Lemma (lem:Q) (proved on the phi-ebsoot branch as
+  `Prsk_inv_C1_eb`, in the form `P_RSK(w⁻¹) = U^o_μ`) together with Schensted's symmetry
+  `Q_RSK(w) = P_RSK(w⁻¹)`: the letters of block `i` create the cells of row `i` from left to
+  right. Checked by `#eval` on 923 tableaux `X`. -/
+theorem strict_shapes_step_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (j : ℕ) :
+    StrictShape_ev (Prsk ((standardize (revComp n (readingWord X))).take j)) := by
+  sorry
+
+/-- **Prop. (prop:typeA), "⇐"**: a violation appears at the first diagonal bump, and violations
+  persist; so if `evac_A(X)` is valid in shifted position, `Φ(X)` is unprimed. -/
+theorem violation_step_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (h : ValidShifted (evacA n X)) : Unprimed (PhiRows n X) := by
+  by_contra hnU
+  have hnUm : ¬ Unprimed (mixedPQ (standardize (revComp n (readingWord X)))).1 := by
+    intro hUm
+    apply hnU
+    intro row hrow e he
+    unfold PhiRows Pmix at hrow
+    obtain ⟨row', hrow', rfl⟩ := List.mem_map.mp hrow
+    obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
+    exact hUm row' hrow' e' he'
+  have hperm := standardize_perm_eb (revComp n (readingWord X))
+  have hmemw : ∀ x ∈ standardize (revComp n (readingWord X)),
+      1 ≤ x ∧ x ≤ (standardize (revComp n (readingWord X))).length := by
+    intro x hx
+    have := hperm.mem_iff.mp hx
+    rw [List.mem_range'_1] at this
+    rw [standardize_length_eb]; omega
+  have hmemw' : ∀ x, 1 ≤ x → x ≤ (standardize (revComp n (readingWord X))).length →
+      x ∈ standardize (revComp n (readingWord X)) := by
+    intro x h1 h2
+    apply hperm.mem_iff.mpr
+    rw [List.mem_range'_1]
+    rw [standardize_length_eb] at h2; omega
+  have hv := fold_viol_ev ((standardize (revComp n (readingWord X))).length + 1)
+    (4 * (standardize (revComp n (readingWord X))).length + 4) (by omega)
+    (standardize (revComp n (readingWord X))) [] [] valid_nil_eb
+    (by simpa [ents_eb] using standardize_nodup_eb (revComp n (readingWord X)))
+    (by simp [ents_eb]) (fun x hx => by have := hmemw x hx; omega) (fun _ => rfl)
+    (fun hc => absurd (fun row hrow => by simp at hrow) hc)
+    (by
+      intro j hj
+      rw [← Prsk_fold_ev]
+      have hs := schensted_Prsk_semistandard_cited _ ((standardize (revComp n (readingWord X))).take j)
+        (fun x hx => hmemw x (List.mem_of_mem_take hx))
+      exact ⟨hs.2.2.2.1, fun a t h1 _ => hs.2.2.2.2 a t h1, strict_shapes_step_ev n μ X hX j⟩)
+    (by rw [← mixedPQ_fst_eb]; exact hnUm)
+  rw [← Prsk_fold_ev] at hv
+  have hss := schensted_Prsk_semistandard_cited _ (standardize (revComp n (readingWord X))) hmemw
+  have hin : ∀ a, a ∈ (Prsk (standardize (revComp n (readingWord X)))).flatten →
+      a ∈ standardize (revComp n (readingWord X)) := by
+    intro a ha
+    obtain ⟨row, hrow, har⟩ := List.mem_flatten.mp ha
+    have := hss.2.2.1 row hrow a har
+    exact hmemw' a this.1 this.2
+  have hv' := viol_map_ev _ (fun e => (revComp n (readingWord X)).getD
+      ((standardize (revComp n (readingWord X))).idxOf e) 0)
+    (fun a b ha hb hab => letter_mono_ev _ a b (hin a ha) (hin b hb) hab) hv
+  rw [← schensted_Prsk_standardize_cited] at hv'
+  exact not_valid_of_viol_ev _ hv' h
+
+end TypeAEv
+
 /-- **Proposition (prop:typeA).** -/
 theorem prop_typeA (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
     (Unprimed (PhiRows n X) ↔ ValidShifted (evacA n X)) ∧
       (Unprimed (PhiRows n X) →
         absRows (PhiRows n X) = evacA n X ∧ PhiRows n (absRows (PhiRows n X)) = unprimedSTab X) := by
-  sorry
+  have rows : ∀ Z : OTab, Unprimed (PhiRows n Z) → absRows (PhiRows n Z) = evacA n Z :=
+    fun Z hZ => TypeAEv.rows_step_ev _ hZ
+  refine ⟨⟨fun hU => ?_, TypeAEv.violation_step_ev n μ X hX⟩, fun hU => ⟨rows X hU, ?_⟩⟩
+  · rw [← rows X hU]
+    exact TypeAEv.valid_of_unprimedTab_ev n μ _ (TypeAEv.unprimedTab_Phi_ev n μ X hX hU)
+  · have hX' := TypeAEv.unprimedTab_Phi_ev n μ X hX hU
+    have hinv := schutzenberger_evacA_involution_cited n X (TypeAEv.ssyt_of_unprimedTab_ev n μ X hX)
+    have hev : evacA n (absRows (PhiRows n X)) = X := by rw [rows X hU, hinv]
+    have hU' : Unprimed (PhiRows n (absRows (PhiRows n X))) :=
+      TypeAEv.violation_step_ev n μ _ hX' (by
+        rw [hev]; exact TypeAEv.valid_of_unprimedTab_ev n μ X hX)
+    rw [TypeAEv.eq_unprimed_ev _ hU', rows _ hU', hev]
 
 /-! ## Shifted evacuation -/
 
@@ -6478,6 +7980,171 @@ theorem card_soot_ev (la μ : SP) :
     · rintro ⟨A, _, rfl⟩
       exact ⟨setMarks_mem_ev la c hc.1 A, can_setMarks_ev c hc.2 A⟩
   rw [this, card_image_of_injOn (setMarks_injOn_ev c), card_powerset]
+
+/-! ### The paper's form of Lemma (canon)(b): single mark changes -/
+
+open Classical in
+/-- Change the mark at the cell `u`. -/
+noncomputable def flip_ev (T : FlEv n μ) (u : ClEv μ) : FlEv n μ :=
+  Function.update T u ((T u).1, !(T u).2)
+
+open Classical in
+theorem flip_fst_ev (T : FlEv n μ) (u v : ClEv μ) : (flip_ev T u v).1 = (T v).1 := by
+  unfold flip_ev
+  by_cases h : v = u
+  · subst h; simp
+  · rw [Function.update_of_ne h]
+
+/-- Changing marks on off-diagonal first occurrences stays in `MST_P`. -/
+theorem change_mstp_ev (T T' : FlEv n μ) (hT : IsMSTP T) (habs : ∀ u, (T' u).1 = (T u).1)
+    (hoff : ∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → T' u = T u) : IsMSTP T' := by
+  refine markchange_ev T T' hT habs (fun u hu => by rw [hoff u (fun h => hu h.1)]) ?_
+  intro i h
+  have := hoff ⟨i, ⟨0, h⟩⟩ (fun h' => h'.2 rfl)
+  unfold Filling.pr; rw [this]; exact hT.diag i h
+
+open Classical in
+theorem flip_off_ev (T : FlEv n μ) (u : ClEv μ) (hu : FO_ev T u ∧ u.2.val ≠ 0) (v : ClEv μ)
+    (hv : ¬ (FO_ev T v ∧ v.2.val ≠ 0)) : flip_ev T u v = T v := by
+  have : v ≠ u := fun h => hv (h ▸ hu)
+  unfold flip_ev; rw [Function.update_of_ne this]
+
+/-- (b), first claim: changing the mark of an off-diagonal first occurrence stays in `MST_P`. -/
+theorem flip_mstp_ev (T : FlEv n μ) (hT : IsMSTP T) (u : ClEv μ) (hu : FO_ev T u)
+    (h0 : u.2.val ≠ 0) : IsMSTP (flip_ev T u) :=
+  change_mstp_ev T _ hT (flip_fst_ev T u) (flip_off_ev T u ⟨hu, h0⟩)
+
+theorem can_off_ev (T : FlEv n μ) (hT : IsMSTP T) (u : ClEv μ)
+    (hu : ¬ (FO_ev T u ∧ u.2.val ≠ 0)) : can_ev T u = T u := by
+  unfold can_ev
+  split_ifs with hf
+  · have h0 : u.2.val = 0 := by by_contra h0; exact hu ⟨hf, h0⟩
+    obtain ⟨i, ⟨t, ht⟩⟩ := u
+    simp only at h0; subst h0
+    have := hT.diag i ht
+    unfold Filling.pr at this
+    exact Prod.ext rfl this.symm
+  · rfl
+
+theorem can_canF_ev (T : FlEv n μ) : CanF_ev (can_ev T) := by
+  intro u hu
+  rw [FO_congr_ev T (can_ev T) (can_fst_ev T)] at hu
+  unfold Filling.pr can_ev; simp [hu]
+
+/-- (b), second claim: every `T` comes from exactly one canonical tableau by changing marks of
+  off-diagonal first occurrences. -/
+theorem canon_unique_ev (T : FlEv n μ) (hT : IsMSTP T) :
+    ∃! c : FlEv n μ, IsMSTP c ∧ CanF_ev c ∧ (∀ u, (c u).1 = (T u).1) ∧
+      ∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → c u = T u := by
+  refine ⟨can_ev T, ⟨change_mstp_ev T _ hT (can_fst_ev T) (can_off_ev T hT), can_canF_ev T,
+    can_fst_ev T, can_off_ev T hT⟩, ?_⟩
+  rintro c ⟨_, hc, habs, hoff⟩
+  funext u
+  by_cases hu : FO_ev T u ∧ u.2.val ≠ 0
+  · have h1 := hc u ((FO_congr_ev T c habs u).mpr hu.1)
+    unfold Filling.pr at h1
+    unfold can_ev; simp only [hu.1, ite_true]
+    exact Prod.ext (habs u) h1
+  · rw [hoff u hu, can_off_ev T hT u hu]
+
+open Classical in
+/-- A set closed under single mark changes is closed under simultaneous ones. -/
+theorem closed_ev (X : Finset (FlEv n μ))
+    (hX : ∀ T ∈ X, ∀ u, FO_ev T u → u.2.val ≠ 0 → flip_ev T u ∈ X) :
+    ∀ (k : ℕ) (T T' : FlEv n μ), T ∈ X → (∀ u, (T' u).1 = (T u).1) →
+      (∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → T' u = T u) →
+      (univ.filter fun u => T' u ≠ T u).card = k → T' ∈ X := by
+  intro k
+  induction k with
+  | zero =>
+    intro T T' hT _ _ hk
+    have : T' = T := by
+      funext u
+      by_contra hne
+      have hmem : u ∈ univ.filter fun u => T' u ≠ T u := by simp [hne]
+      rw [Finset.card_eq_zero.mp hk] at hmem
+      simp at hmem
+    rw [this]; exact hT
+  | succ k ih =>
+    intro T T' hT habs hoff hk
+    obtain ⟨u, hu⟩ : ∃ u, u ∈ univ.filter fun u => T' u ≠ T u := by
+      apply Finset.card_pos.mp; omega
+    have hne : T' u ≠ T u := (mem_filter.mp hu).2
+    have hfo : FO_ev T u ∧ u.2.val ≠ 0 := by
+      by_contra h; exact hne (hoff u h)
+    have hflip : flip_ev T u u = T' u := by
+      unfold flip_ev; rw [Function.update_self]
+      apply Prod.ext
+      · exact (habs u).symm
+      · have h2 : (T' u).2 ≠ (T u).2 := fun h2 => hne (Prod.ext (habs u) h2)
+        show (!(T u).2) = (T' u).2
+        revert h2
+        cases (T u).2 <;> cases (T' u).2 <;> simp
+    refine ih (flip_ev T u) T' (hX T hT u hfo.1 hfo.2) (fun v => by rw [habs, flip_fst_ev]) ?_ ?_
+    · intro v hv
+      rw [FO_congr_ev T (flip_ev T u) (flip_fst_ev T u)] at hv
+      by_cases hvu : v = u
+      · subst hvu; exact hflip.symm
+      · rw [hoff v hv]; unfold flip_ev; rw [Function.update_of_ne hvu]
+    · have : (univ.filter fun v => T' v ≠ flip_ev T u v) =
+          (univ.filter fun v => T' v ≠ T v).erase u := by
+        ext v
+        simp only [mem_filter, mem_univ, true_and, mem_erase]
+        by_cases hvu : v = u
+        · subst hvu; simp [hflip]
+        · unfold flip_ev; rw [Function.update_of_ne hvu]; simp [hvu]
+      rw [this, Finset.card_erase_of_mem hu, hk]; rfl
+
+theorem eq_setMarks_mstp_ev (T : FlEv n μ) (hM : IsMSTP T) :
+    T = setMarks_ev (can_ev T) ((offFO_ev (can_ev T)).filter fun u => T.pr u = true) := by
+  have hoff := offFO_congr_ev T (can_ev T) (can_fst_ev T)
+  funext u
+  unfold setMarks_ev
+  split_ifs with hu
+  · rw [can_fst_ev]
+    have : decide (u ∈ (offFO_ev (can_ev T)).filter fun u => T.pr u = true) = (T u).2 := by
+      have hmem : u ∈ (offFO_ev (can_ev T)).filter (fun u => T.pr u = true) ↔ (T u).2 = true := by
+        exact ⟨fun h => (mem_filter.mp h).2, fun h => mem_filter.mpr ⟨hu, h⟩⟩
+      cases hp : (T u).2
+      · exact decide_eq_false_iff_not.mpr (by rw [hmem, hp]; simp)
+      · exact decide_eq_true_iff.mpr (by rw [hmem, hp])
+    rw [this]
+  · rw [hoff] at hu
+    exact (can_off_ev T hM u (by simpa [offFO_ev] using hu)).symm
+
+open Classical in
+/-- (b), third claim: `|X| = ∑_{T ∈ X canonical} 2^{f(T)}` for every set `X ⊆ MST_P(μ, n)` closed
+  under changing the mark of an off-diagonal first occurrence. -/
+theorem card_closed_ev (X : Finset (FlEv n μ)) (hM : ∀ T ∈ X, IsMSTP T)
+    (hX : ∀ T ∈ X, ∀ u, FO_ev T u → u.2.val ≠ 0 → flip_ev T u ∈ X) :
+    X.card = ∑ c ∈ X.filter CanF_ev, 2 ^ (offFO_ev c).card := by
+  have hcl : ∀ T ∈ X, ∀ T', (∀ u, (T' u).1 = (T u).1) →
+      (∀ u, ¬ (FO_ev T u ∧ u.2.val ≠ 0) → T' u = T u) → T' ∈ X :=
+    fun T hT T' h1 h2 => closed_ev X hX _ T T' hT h1 h2 rfl
+  rw [Finset.card_eq_sum_card_fiberwise (f := can_ev) (t := X.filter CanF_ev)
+    (fun T hT => by
+      have h1 := hcl T hT (can_ev T) (can_fst_ev T) (can_off_ev T (hM T hT))
+      have h2 := can_canF_ev T
+      simp [h1, h2])]
+  refine Finset.sum_congr rfl fun c hc => ?_
+  rw [mem_filter] at hc
+  have : X.filter (fun T => can_ev T = c) = (offFO_ev c).powerset.image (setMarks_ev c) := by
+    ext T
+    simp only [mem_filter, mem_image, mem_powerset]
+    constructor
+    · rintro ⟨hT, rfl⟩
+      exact ⟨_, filter_subset _ _, (eq_setMarks_mstp_ev T (hM T hT)).symm⟩
+    · rintro ⟨A, _, rfl⟩
+      refine ⟨hcl c hc.1 _ (setMarks_fst_ev c A) ?_, can_setMarks_ev c hc.2 A⟩
+      intro u hu
+      unfold setMarks_ev
+      rw [ite_eq_right (by simpa [offFO_ev] using hu)]
+  rw [this, card_image_of_injOn (setMarks_injOn_ev c), card_powerset]
+
+/-- `SOOT(λ/μ)` is closed under changing the mark of an off-diagonal first occurrence. -/
+theorem soot_closed_ev (la : SP) (T : FlEv la.len μ) (hT : T ∈ SP.SOOTL la μ.parts)
+    (u : ClEv μ) (hu : FO_ev T u) (h0 : u.2.val ≠ 0) : flip_ev T u ∈ SP.SOOTL la μ.parts :=
+  soot_of_mstp_ev la T _ hT (flip_mstp_ev T (mstp_of_soot_ev la T hT) u hu h0) (flip_fst_ev T u)
 
 /-! ### List tableaux -/
 
@@ -6830,25 +8497,544 @@ theorem lem_canon_b_ev (la μ : SP) :
 
 end CanonEv
 
-/-- **Lemma (lem:canon).** (a) diagonal cells are first occurrences; (b) counting by canonical
-  forms: `|SOOT| = ∑_{T canonical} 2^{f(T)}`. -/
+open Classical in
+/-- **Lemma (lem:canon).**
+  (a) Every diagonal cell is the first occurrence of its letter.
+  (b) Changing the mark of an off-diagonal first occurrence stays in `MST_P(μ, n)` and keeps
+  `|T|`; every `T` is obtained in exactly one way from a canonical tableau by such changes;
+  hence `|X| = ∑_{T ∈ X^can} 2^{f(T)}` for every set `X` closed under these changes. `SOOT(λ/μ)`
+  is such a set, which gives the last clause (stated for list tableaux, with `fOff`). -/
 theorem lem_canon (la μ : SP) (h : μ.Subset la) :
     (∀ T, InMSTP la.len μ.parts T → ∀ e ∈ cellsOf T, e.1.1 = e.1.2 →
       ∀ f ∈ cellsOf T, f.2.1 = e.2.1 →
         readPos ((cellsOf T).map (·.1)) e.1 ≤ readPos ((cellsOf T).map (·.1)) f.1) ∧
+    (∀ (n : ℕ) (T : CanonEv.FlEv n μ), IsMSTP T → ∀ u, CanonEv.FO_ev T u → u.2.val ≠ 0 →
+      IsMSTP (CanonEv.flip_ev T u) ∧ ∀ v, (CanonEv.flip_ev T u v).1 = (T v).1) ∧
+    (∀ (n : ℕ) (T : CanonEv.FlEv n μ), IsMSTP T →
+      ∃! c : CanonEv.FlEv n μ, IsMSTP c ∧ CanonEv.CanF_ev c ∧ (∀ u, (c u).1 = (T u).1) ∧
+        ∀ u, ¬ (CanonEv.FO_ev T u ∧ u.2.val ≠ 0) → c u = T u) ∧
+    (∀ (n : ℕ) (X : Finset (CanonEv.FlEv n μ)), (∀ T ∈ X, IsMSTP T) →
+      (∀ T ∈ X, ∀ u, CanonEv.FO_ev T u → u.2.val ≠ 0 → CanonEv.flip_ev T u ∈ X) →
+      X.card = ∑ c ∈ X.filter CanonEv.CanF_ev, 2 ^ (CanonEv.offFO_ev c).card) ∧
+    (∀ T ∈ SP.SOOTL la μ.parts, ∀ u, CanonEv.FO_ev T u → u.2.val ≠ 0 →
+      CanonEv.flip_ev T u ∈ SP.SOOTL la μ.parts) ∧
     (∃ C : Finset STab, (∀ T ∈ C, InSOOT la μ.parts T ∧ IsCanonical T) ∧
       (∀ T, InSOOT la μ.parts T → IsCanonical T → T ∈ C) ∧
       SP.sootCard la μ = ∑ T ∈ C, 2 ^ fOff T) :=
-  ⟨fun T hT => CanonEv.lem_canon_a_ev la.len μ T hT, CanonEv.lem_canon_b_ev la μ⟩
+  ⟨fun T hT => CanonEv.lem_canon_a_ev la.len μ T hT,
+    fun _ T hT u hu h0 => ⟨CanonEv.flip_mstp_ev T hT u hu h0, CanonEv.flip_fst_ev T u⟩,
+    fun _ T hT => CanonEv.canon_unique_ev T hT,
+    fun _ X hM hX => CanonEv.card_closed_ev X hM hX,
+    fun T hT u hu h0 => CanonEv.soot_closed_ev la T hT u hu h0,
+    CanonEv.lem_canon_b_ev la μ⟩
+
+/-- Standardization `st(T)` of a marked tableau, as rows of labels `1..|μ|`. -/
+def stdRows (T : STab) : OTab := rowsOf (stdMarked (cellsOf T)) T.length
+
+/-- Standard shifted evacuation `ev(S)` of a standard shifted tableau `S` on `[M]`: Worley's
+  evacuation with `n = M` (all letters distinct, so the canonical form is unprimed). -/
+def evStd (S : OTab) : OTab :=
+  absRows (shiftedEvac (S.map List.length).sum (unprimedSTab S))
+
+/-! ### CITED BLOCK (standard shifted evacuation; phi-evac session) -/
+
+/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50
+  (1989), Prop. 8.7 with Cor. 6.3 and Cor. 5.5 (uniqueness of shifted rectification); Step 3 of
+  Lemma (lem:evacinv) in the note. For a standard shifted tableau `S` of shape `μ`, bringing `S`
+  to anti-normal shape and reflecting back gives the standard shifted evacuation `ev(S)`, again a
+  standard shifted tableau of shape `μ`; `ev(S) = rect(S*)`, and `ev(ev(S)) = S`. Here `evStd S`
+  is `rect(S*)` computed by `shiftedEvac`. Checked by `#eval` on all 29 standard shifted tableaux
+  of the shapes with `|μ| ≤ 5`, `(5,1)`, `(4,2)`, `(4,3)`, `(3,2,1)`. -/
+theorem haiman_prop8_7_evStd_cited (μ : SP) (S : OTab) (hS : IsStdShifted_ev μ.parts S) :
+    IsStdShifted_ev μ.parts (evStd S) ∧ evStd (evStd S) = S := by
+  sorry
+
+/-! ### End of CITED BLOCK (standard shifted evacuation) -/
+
+namespace EvInvEv
+
+/-- **Paper step** (Lemma (lem:evacinv), Step 4): `E(T)` is a canonical element of `MST_P(μ, n)`
+  of reversed weight. The note derives this from the fact that shifted jeu de taquin preserves
+  the admissibility of standardized marked tableaux (Haiman, loc. cit., §1, pp. 198–199; Sagan,
+  *Shifted tableaux, Schur Q-functions, and a conjecture of R. Stanley*, §9) and from
+  Lemma (lem:canon)(a). The citation is not yet separated from the note's reconstruction of the
+  marks. -/
+theorem admissible_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T)
+    (hc : IsCanonical T) :
+    InMSTP n μ.parts (shiftedEvac n T) ∧ IsCanonical (shiftedEvac n T) ∧
+      (∀ k, 1 ≤ k → k ≤ n → wtL (absRows (shiftedEvac n T)) k = wtL (absRows T) (n + 1 - k)) := by
+  sorry
+
+/-- **Paper step** (Lemma (lem:evacinv), Steps 2–4): `st(E(T)) = ev(st(T))`; reflection commutes
+  with standardization, `st(T*) = (st T)*`, and `st(E(T)) = rect(st(T*))`. -/
+theorem std_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (hc : IsCanonical T) :
+    stdRows (shiftedEvac n T) = evStd (stdRows T) := by
+  sorry
+
+/-- **Paper step** (used tacitly in Lemma (lem:evacinv)): the standardization of a tableau of
+  `MST_P(μ, n)` is a standard shifted tableau of shape `μ`. -/
+theorem std_isStd_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
+    IsStdShifted_ev μ.parts (stdRows T) := by
+  sorry
+
+/-- **Paper step** (Lemma (lem:evacinv), Step 1): a canonical tableau is determined by its
+  standardization and its weight. -/
+theorem canon_unique_step_ev (n : ℕ) (μ : SP) (T T' : STab) (hT : InMSTP n μ.parts T)
+    (hT' : InMSTP n μ.parts T') (hc : IsCanonical T) (hc' : IsCanonical T')
+    (hst : stdRows T = stdRows T') (hwt : ∀ k, wtL (absRows T) k = wtL (absRows T') k) :
+    T = T' := by
+  sorry
+
+theorem wt_out_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (k : ℕ)
+    (hk : ¬ (1 ≤ k ∧ k ≤ n)) : wtL (absRows T) k = 0 := by
+  obtain ⟨-, -, hr, -⟩ := hT
+  unfold wtL
+  apply List.sum_eq_zero
+  intro x hx
+  simp only [absRows, List.map_map, List.mem_map, Function.comp_apply] at hx
+  obtain ⟨row, hrow, rfl⟩ := hx
+  apply List.count_eq_zero.mpr
+  intro hmem
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp hmem
+  exact hk (hr row hrow e he)
+
+end EvInvEv
 
 /-- **Lemma (lem:evacinv).** `E` maps canonical `MST_P(μ, n)` to itself, reverses the weight,
-  and is an involution. Proof in the note uses Haiman [Prop. 8.7, Cor. 6.3, Cor. 5.5,
-  pp. 198–199] (cited). -/
+  satisfies `st(E(T)) = ev(st(T))`, and is an involution. Proof in the note uses Haiman
+  [Prop. 8.7, Cor. 6.3, Cor. 5.5, pp. 198–199] (cited). -/
 theorem lem_evacinv (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (hc : IsCanonical T) :
     InMSTP n μ.parts (shiftedEvac n T) ∧ IsCanonical (shiftedEvac n T) ∧
       (∀ k, 1 ≤ k → k ≤ n → wtL (absRows (shiftedEvac n T)) k = wtL (absRows T) (n + 1 - k)) ∧
+      stdRows (shiftedEvac n T) = evStd (stdRows T) ∧
       shiftedEvac n (shiftedEvac n T) = T := by
+  obtain ⟨hT1, hc1, hw1⟩ := EvInvEv.admissible_step_ev n μ T hT hc
+  have hs1 := EvInvEv.std_step_ev n μ T hT hc
+  refine ⟨hT1, hc1, hw1, hs1, ?_⟩
+  obtain ⟨hT2, hc2, hw2⟩ := EvInvEv.admissible_step_ev n μ _ hT1 hc1
+  have hs2 := EvInvEv.std_step_ev n μ _ hT1 hc1
+  apply EvInvEv.canon_unique_step_ev n μ _ T hT2 hT hc2 hc
+  · rw [hs2, hs1]
+    exact (haiman_prop8_7_evStd_cited μ _ (EvInvEv.std_isStd_step_ev n μ T hT)).2
+  · intro k
+    by_cases hk : 1 ≤ k ∧ k ≤ n
+    · rw [hw2 k hk.1 hk.2, hw1 (n + 1 - k) (by omega) (by omega)]
+      congr 1; omega
+    · rw [EvInvEv.wt_out_ev n μ _ hT2 k hk, EvInvEv.wt_out_ev n μ T hT k hk]
+
+/-! ### CITED BLOCK (hook subwords; phi-evac session) -/
+
+/-- A hook word: strictly decreasing, then weakly increasing (`a` is the 0-based position of the
+  last letter of the decreasing part). (Same as `IsHookWord_eb` of the phi-ebsoot branch;
+  deduplicate on merge.) -/
+def IsHookWord_ev (v : List ℕ) : Prop :=
+  ∃ a, (∀ i, i + 1 ≤ a → i + 1 < v.length → v.getD (i + 1) 0 < v.getD i 0) ∧
+    (∀ i, a ≤ i → i + 1 < v.length → v.getD i 0 ≤ v.getD (i + 1) 0)
+
+/-- **Cited** — L. Serrano, *The shifted plactic monoid*, Math. Z. 266 (2010), Thm. 2.25 (with
+  Haiman, loc. cit., Thm. 6.10): the first row of the mixed insertion tableau `P_mix(u)` has the
+  length of a longest hook subword of `u`. (Same statement as `serrano_firstrow_hook_cited` of
+  the phi-ebsoot branch, where it was checked by `#eval`; deduplicate on merge.) -/
+theorem serrano_thm2_25_firstrow_cited (u : List ℕ) :
+    (∃ v, v.Sublist u ∧ IsHookWord_ev v ∧ v.length = ((Pmix u).getD 0 []).length) ∧
+    ∀ v, v.Sublist u → IsHookWord_ev v → v.length ≤ ((Pmix u).getD 0 []).length := by
   sorry
+
+/-! ### End of CITED BLOCK (hook subwords) -/
+
+namespace HookEv
+
+open CanonEv
+
+variable {la μ : SP}
+
+/-- The cells `u = (i, j)` (row, column) of `S` with `n + 1 - S(u) ≤ k`, with their entries: the
+  cells of the skew tableau `Y` in the proof of Lemma (lem:hook). -/
+def hookCells_ev (n k : ℕ) (S : OTab) : List ((ℕ × ℕ) × ℕ) :=
+  ((List.range S.length).flatMap fun i =>
+    ((S.getD i []).zipIdx).map fun e => ((i, i + e.2), e.1)).filter
+      fun c => decide (n + 1 - c.2 ≤ k)
+
+/-- Reading position of `u*` in `Y`: by increasing column of `u`, within a column bottom to top. -/
+def rpY_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) : ℕ :=
+  (cs.filter fun d => d.1.2 < c.1.2 ∨ (d.1.2 = c.1.2 ∧ d.1.1 > c.1.1)).length
+
+/-- Label of `u*` in the standardization of `Y` (0-based): by decreasing `S(u)`, equal letters
+  against the reading order. -/
+def labY_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) : ℕ :=
+  (cs.filter fun d => d.2 > c.2 ∨ (d.2 = c.2 ∧ rpY_ev cs d > rpY_ev cs c)).length
+
+/-- The inverse `v⁻¹` of the reading word `v` of the standardization of `Y`: the reading
+  positions (`+1`) of the cells in the order of their labels. -/
+def vinv_ev (n k : ℕ) (S : OTab) : List ℕ :=
+  let cs := hookCells_ev n k S
+  (List.range cs.length).map fun l =>
+    match cs.find? (fun c => labY_ev cs c == l) with
+    | some c => rpY_ev cs c + 1
+    | none => 0
+
+/-- **Paper step** (Lemma (lem:hook), "Reduction to a hook statistic"): the entries `≤ k` of
+  `E(S)` form `rect(Y)`, whose shape is that of `P_mix(v⁻¹)`. The note uses: restriction to an
+  initial segment of labels commutes with jeu de taquin slides; the rectification of a shifted
+  tableau is that of its reading word (Sagan; Worley; Choi–Nam–Oh, Prop. 2.4) and equals the
+  Worley–Sagan insertion tableau (Haiman, Cor. 6.3), whose shape is that of `Q_mix(v⁻¹)`, hence
+  of `P_mix(v⁻¹)` (Haiman, Thm. 6.10). These citations are not yet separated from the note's
+  own reduction. Checked by `#eval` on 2299 pairs `(S, k)`. -/
+theorem rect_step_ev (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (hk : 1 ≤ k ∧ k ≤ n) :
+    (((shiftedEvac n (unprimedSTab X)).getD 0 []).filter fun e => decide (e.1 ≤ k)).length =
+      ((Pmix (vinv_ev n k X)).getD 0 []).length := by
+  sorry
+
+/-! #### Ranks in the two orders -/
+
+theorem rp_lt_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ cs)
+    (h : c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ c.1.1 > d.1.1)) : rpY_ev cs c < rpY_ev cs d := by
+  unfold rpY_ev
+  apply length_filter_lt_ev _ _ _ _ c hc
+  · simp
+  · simp only [decide_eq_true_eq]; omega
+  · intro x _ hx
+    simp only [decide_eq_true_eq] at hx ⊢
+    omega
+
+theorem rp_lt_len_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) (hc : c ∈ cs) :
+    rpY_ev cs c < cs.length := by
+  unfold rpY_ev
+  rw [List.length_filter_lt_length_iff_exists]
+  exact ⟨c, hc, by simp⟩
+
+theorem lab_lt_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ cs)
+    (h : c.2 > d.2 ∨ (c.2 = d.2 ∧ rpY_ev cs c > rpY_ev cs d)) : labY_ev cs c < labY_ev cs d := by
+  unfold labY_ev
+  apply length_filter_lt_ev _ _ _ _ c hc
+  · simp
+  · simp only [decide_eq_true_eq]; omega
+  · intro x _ hx
+    simp only [decide_eq_true_eq] at hx ⊢
+    omega
+
+theorem lab_lt_len_ev (cs : List ((ℕ × ℕ) × ℕ)) (c : (ℕ × ℕ) × ℕ) (hc : c ∈ cs) :
+    labY_ev cs c < cs.length := by
+  unfold labY_ev
+  rw [List.length_filter_lt_length_iff_exists]
+  exact ⟨c, hc, by simp⟩
+
+/-- Cells are determined by their coordinates. -/
+def CoordInj_ev (cs : List ((ℕ × ℕ) × ℕ)) : Prop := ∀ c ∈ cs, ∀ d ∈ cs, c.1 = d.1 → c = d
+
+theorem rp_inj_ev (cs : List ((ℕ × ℕ) × ℕ)) (hcs : CoordInj_ev cs) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : rpY_ev cs c = rpY_ev cs d) : c = d := by
+  apply hcs c hc d hd
+  by_contra hne
+  have hne' : c.1.1 ≠ d.1.1 ∨ c.1.2 ≠ d.1.2 := by
+    by_contra hh
+    push Not at hh
+    exact hne (Prod.ext hh.1 hh.2)
+  rcases Nat.lt_trichotomy c.1.2 d.1.2 with h1 | h1 | h1
+  · have := rp_lt_ev cs c d hc (Or.inl h1); omega
+  · rcases Nat.lt_trichotomy c.1.1 d.1.1 with h2 | h2 | h2
+    · have := rp_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · omega
+    · have := rp_lt_ev cs c d hc (Or.inr ⟨h1, h2⟩); omega
+  · have := rp_lt_ev cs d c hd (Or.inl h1); omega
+
+theorem rp_lt_iff_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : rpY_ev cs c < rpY_ev cs d) :
+    c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ c.1.1 > d.1.1) := by
+  by_contra hh
+  rcases Nat.lt_trichotomy c.1.2 d.1.2 with h1 | h1 | h1
+  · exact hh (Or.inl h1)
+  · rcases Nat.lt_trichotomy c.1.1 d.1.1 with h2 | h2 | h2
+    · have := rp_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · have : rpY_ev cs c = rpY_ev cs d := by
+        unfold rpY_ev; rw [h1, h2]
+      omega
+    · exact hh (Or.inr ⟨h1, h2⟩)
+  · have := rp_lt_ev cs d c hd (Or.inl h1); omega
+
+theorem lab_lt_iff_ev (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : labY_ev cs c < labY_ev cs d) :
+    c.2 > d.2 ∨ (c.2 = d.2 ∧ rpY_ev cs c > rpY_ev cs d) := by
+  by_contra hh
+  rcases Nat.lt_trichotomy c.2 d.2 with h1 | h1 | h1
+  · have := lab_lt_ev cs d c hd (Or.inl h1); omega
+  · rcases Nat.lt_trichotomy (rpY_ev cs c) (rpY_ev cs d) with h2 | h2 | h2
+    · have := lab_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · have : labY_ev cs c = labY_ev cs d := by
+        unfold labY_ev; rw [h1, h2]
+      omega
+    · exact hh (Or.inr ⟨h1, h2⟩)
+  · exact hh (Or.inl h1)
+
+theorem lab_inj_ev (cs : List ((ℕ × ℕ) × ℕ)) (hcs : CoordInj_ev cs) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ cs) (hd : d ∈ cs) (h : labY_ev cs c = labY_ev cs d) : c = d := by
+  apply rp_inj_ev cs hcs c d hc hd
+  by_contra hne
+  rcases Nat.lt_trichotomy c.2 d.2 with h1 | h1 | h1
+  · have := lab_lt_ev cs d c hd (Or.inl h1); omega
+  · rcases Nat.lt_or_gt_of_ne hne with h2 | h2
+    · have := lab_lt_ev cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · have := lab_lt_ev cs c d hc (Or.inr ⟨h1, h2⟩); omega
+  · have := lab_lt_ev cs c d hc (Or.inl h1); omega
+
+/-- Every label `l < L` is taken. -/
+theorem lab_surj_ev (cs : List ((ℕ × ℕ) × ℕ)) (hcs : CoordInj_ev cs) (hnd : cs.Nodup) (l : ℕ)
+    (hl : l < cs.length) : ∃ c ∈ cs, labY_ev cs c = l := by
+  classical
+  have himg : cs.toFinset.image (labY_ev cs) = Finset.range cs.length := by
+    apply Finset.eq_of_subset_of_card_le
+    · intro x hx
+      obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hx
+      exact Finset.mem_range.mpr (lab_lt_len_ev cs c (List.mem_toFinset.mp hc))
+    · rw [Finset.card_image_of_injOn, List.toFinset_card_of_nodup hnd, Finset.card_range]
+      intro c hc d hd h
+      exact lab_inj_ev cs hcs c d (List.mem_toFinset.mp hc) (List.mem_toFinset.mp hd) h
+  have : l ∈ cs.toFinset.image (labY_ev cs) := by rw [himg]; exact Finset.mem_range.mpr hl
+  obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp this
+  exact ⟨c, List.mem_toFinset.mp hc, rfl⟩
+
+/-! #### The cells of `Y` for an array -/
+
+theorem mem_hookCells_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (n k : ℕ) (c : (ℕ × ℕ) × ℕ) :
+    c ∈ hookCells_ev n k (arrayRows F) ↔
+      ∃ v : Cell μ.parts.length (fun i => μ.parts.get i),
+        c = ((v.1.val, v.1.val + v.2.val), v.1.val + 1 + (F v).val) ∧ n + 1 - c.2 ≤ k := by
+  have hlen : (arrayRows F).length = μ.parts.length := by simp [arrayRows]
+  unfold hookCells_ev
+  simp only [List.mem_filter, List.mem_flatMap, List.mem_range, List.mem_map,
+    List.mem_zipIdx_iff_getElem?, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨i, hi, ⟨x, t⟩, hx, rfl⟩, hk⟩
+    have hi' : i < μ.parts.length := by omega
+    rw [arrayRows_row F i hi'] at hx
+    simp only at hx
+    have ht : t < μ.parts.get ⟨i, hi'⟩ := by
+      by_contra hc
+      rw [List.getElem?_eq_none (by simp only [List.length_ofFn]; exact Nat.le_of_not_lt hc)] at hx
+      simp at hx
+    rw [List.getElem?_eq_getElem (by simpa using ht)] at hx
+    simp only [List.getElem_ofFn, Option.some.injEq] at hx
+    exact ⟨⟨⟨i, hi'⟩, ⟨t, ht⟩⟩, by simp [← hx], hk⟩
+  · rintro ⟨v, rfl, hk⟩
+    refine ⟨⟨v.1.val, by rw [hlen]; exact v.1.isLt, (v.1.val + 1 + (F v).val, v.2.val), ?_, rfl⟩, hk⟩
+    rw [arrayRows_row F _ v.1.isLt]
+    simp only
+    rw [List.getElem?_eq_getElem (by simp)]
+    simp
+
+theorem coordInj_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (n k : ℕ) :
+    CoordInj_ev (hookCells_ev n k (arrayRows F)) := by
+  intro c hc d hd h
+  obtain ⟨v, rfl, -⟩ := (mem_hookCells_ev F n k c).mp hc
+  obtain ⟨w, rfl, -⟩ := (mem_hookCells_ev F n k d).mp hd
+  obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := v
+  obtain ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩ := w
+  simp only [Prod.mk.injEq] at h
+  obtain rfl : i = i' := h.1
+  obtain rfl : t = t' := by omega
+  rfl
+
+theorem nodup_hookCells_ev (n k : ℕ) (S : OTab) : (hookCells_ev n k S).Nodup := by
+  unfold hookCells_ev
+  apply List.Nodup.filter
+  rw [List.nodup_flatMap]
+  refine ⟨fun i _ => ?_, ?_⟩
+  · apply List.Nodup.map
+    · intro a b hab
+      simp only [Prod.mk.injEq] at hab
+      exact Prod.ext hab.2 (by omega)
+    · apply List.Nodup.of_map Prod.snd
+      rw [List.zipIdx_map_snd]
+      exact List.nodup_range' ..
+  · apply List.Pairwise.imp_of_mem (R := fun a b => a ≠ b)
+    · intro a b _ _ hab x hxa hxb
+      simp only [List.mem_map] at hxa hxb
+      obtain ⟨e, -, rfl⟩ := hxa
+      obtain ⟨e', -, he⟩ := hxb
+      simp only [Prod.mk.injEq] at he
+      exact hab he.1.1.symm
+    · exact List.nodup_range
+
+theorem cs_facts_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (n k : ℕ) (c : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ hookCells_ev n k (arrayRows F)) :
+    c.1.1 ≤ c.1.2 ∧ 1 ≤ c.2 ∧ c.2 ≤ la.len ∧ n + 1 - c.2 ≤ k ∧
+      c.1.2 - c.1.1 < la.part (c.2 - 1) := by
+  obtain ⟨v, rfl, hk⟩ := (mem_hookCells_ev F n k c).mp hc
+  have := hF.fits v
+  simp only at hk ⊢
+  refine ⟨by omega, by omega, by omega, hk, ?_⟩
+  rw [show v.1.val + v.2.val - v.1.val = v.2.val by omega,
+    show v.1.val + 1 + (F v).val - 1 = v.1.val + (F v).val by omega]
+  exact this.2
+
+/-- Down a column of `S` the entries strictly increase. -/
+theorem cs_col_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (n k : ℕ) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ hookCells_ev n k (arrayRows F)) (hd : d ∈ hookCells_ev n k (arrayRows F))
+    (hcol : c.1.2 = d.1.2) (hrow : c.1.1 < d.1.1) : c.2 < d.2 := by
+  obtain ⟨v, rfl, -⟩ := (mem_hookCells_ev F n k c).mp hc
+  obtain ⟨w, rfl, -⟩ := (mem_hookCells_ev F n k d).mp hd
+  obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := v
+  obtain ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩ := w
+  simp only at hcol hrow ⊢
+  have := col_chain hF (i' - i) ⟨i, hi⟩ ⟨i', hi'⟩ t t' ht ht' (by simp; omega) (by simpa using hcol)
+  omega
+
+/-- The claim `g(u_{t+1}) ≥ g(u_t) + 1` of Lemma (lem:hook), with `g(u) = λ_{S(u)} - c(u)`:
+  `d` lies in a column left of `c`, and `S(d) ≤ S(c)` if `d` is not above `c`. -/
+theorem cs_g_ev (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (hF : IsBArray la μ F) (n k : ℕ) (c d : (ℕ × ℕ) × ℕ)
+    (hc : c ∈ hookCells_ev n k (arrayRows F)) (hd : d ∈ hookCells_ev n k (arrayRows F))
+    (hcol : d.1.2 < c.1.2) (hs : c.1.1 ≤ d.1.1 → d.2 ≤ c.2) :
+    la.part (c.2 - 1) + (d.1.2 - d.1.1) + 1 ≤ la.part (d.2 - 1) + (c.1.2 - c.1.1) := by
+  obtain ⟨v, rfl, -⟩ := (mem_hookCells_ev F n k c).mp hc
+  obtain ⟨w, rfl, -⟩ := (mem_hookCells_ev F n k d).mp hd
+  obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := v
+  obtain ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩ := w
+  simp only at hcol hs ⊢
+  have fv := hF.fits ⟨⟨i, hi⟩, ⟨t, ht⟩⟩
+  have fw := hF.fits ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩
+  simp only at fv fw
+  rw [show i + t - i = t by omega, show i' + t' - i' = t' by omega]
+  by_cases hii : i ≤ i'
+  · have h1 := hs hii
+    have := part_gap la (k := i' + 1 + (F ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩).val - 1)
+      (i := i + 1 + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+    omega
+  · have hg := part_gap μ (k := i') (i := i) (by omega) hi
+    rw [part_eq_get' μ i hi, part_eq_get' μ i' hi'] at hg
+    have ht0 : t < μ.parts.get ⟨i, hi⟩ := ht
+    have ht0' : t' < μ.parts.get ⟨i', hi'⟩ := ht'
+    have hx : i + t - i' < μ.parts.get ⟨i', hi'⟩ := by omega
+    have r := row_chain hF ⟨i', hi'⟩ (i + t - i' - t') t' ht' (by
+      rw [show t' + (i + t - i' - t') = i + t - i' by omega]; exact hx)
+    simp only [show t' + (i + t - i' - t') = i + t - i' by omega] at r
+    have cc := col_chain hF (i - i') ⟨i', hi'⟩ ⟨i, hi⟩ (i + t - i') t hx ht (by simp; omega)
+      (by simp; omega)
+    have := part_gap la (k := i' + 1 + (F ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩).val - 1)
+      (i := i + 1 + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+    omega
+
+/-- The letter of `v⁻¹` at label `l`. -/
+def phi_ev (cs : List ((ℕ × ℕ) × ℕ)) (l : ℕ) : ℕ :=
+  match cs.find? (fun c => labY_ev cs c == l) with
+  | some c => rpY_ev cs c + 1
+  | none => 0
+
+theorem vinv_eq_ev (n k : ℕ) (S : OTab) :
+    vinv_ev n k S =
+      (List.range (hookCells_ev n k S).length).map (phi_ev (hookCells_ev n k S)) := rfl
+
+/-- **Lemma (lem:hook)**, "Translation back to `S`" and the two parts: a hook subword of `v⁻¹`
+  has length at most `λ_{n+1-k}`. -/
+theorem bound_step_ev (la μ : SP) (h : μ.Subset la)
+    (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) (hF : F ∈ EB la μ)
+    (k : ℕ) (hk : 1 ≤ k ∧ k ≤ la.len) (v : List ℕ)
+    (hv : v.Sublist (vinv_ev la.len k (arrayRows F))) (hh : IsHookWord_ev v) :
+    v.length ≤ la.part (la.len - k) := by
+  have hB : IsBArray la μ F := by simpa [EB] using hF
+  have hcs := coordInj_ev F la.len k
+  have hnd := nodup_hookCells_ev la.len k (arrayRows F)
+  rw [vinv_eq_ev] at hv
+  obtain ⟨ls, hls, rfl⟩ := List.sublist_map_iff.mp hv
+  have hsorted : ls.Pairwise (· < ·) := List.Pairwise.sublist hls List.pairwise_lt_range
+  have hmem : ∀ l ∈ ls, l < (hookCells_ev la.len k (arrayRows F)).length :=
+    fun l hl => List.mem_range.mp (hls.subset hl)
+  -- the cell with a given label
+  have key : ∀ i, i < ls.length → ∃ c, c ∈ hookCells_ev la.len k (arrayRows F) ∧
+      labY_ev (hookCells_ev la.len k (arrayRows F)) c = ls.getD i 0 ∧
+      (ls.map (phi_ev (hookCells_ev la.len k (arrayRows F)))).getD i 0 =
+        rpY_ev (hookCells_ev la.len k (arrayRows F)) c + 1 := by
+    intro i hi
+    have e1 : (ls.map (phi_ev (hookCells_ev la.len k (arrayRows F)))).getD i 0 =
+        phi_ev (hookCells_ev la.len k (arrayRows F)) ls[i] := by
+      rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map]
+    have e2 : ls.getD i 0 = ls[i] := List.getD_eq_getElem _ _ hi
+    rw [e1, e2]
+    obtain ⟨c0, hc0, hl0⟩ := lab_surj_ev _ hcs hnd ls[i] (hmem _ (List.getElem_mem hi))
+    unfold phi_ev
+    cases hf : (hookCells_ev la.len k (arrayRows F)).find?
+        (fun c => labY_ev (hookCells_ev la.len k (arrayRows F)) c == ls[i]) with
+    | none =>
+      have := List.find?_eq_none.mp hf c0 hc0
+      simp [hl0] at this
+    | some c =>
+      exact ⟨c, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf, rfl⟩
+  choose! D hD using key
+  obtain ⟨a, hdec, hinc⟩ := hh
+  simp only [List.length_map] at hdec hinc ⊢
+  -- labels increase along the subword
+  have hlab : ∀ i, i + 1 < ls.length →
+      (D i).2 > (D (i + 1)).2 ∨ ((D i).2 = (D (i + 1)).2 ∧
+        rpY_ev (hookCells_ev la.len k (arrayRows F)) (D i) >
+          rpY_ev (hookCells_ev la.len k (arrayRows F)) (D (i + 1))) := by
+    intro i hi
+    apply lab_lt_iff_ev _ _ _ (hD i (by omega)).1 (hD (i + 1) hi).1
+    rw [(hD i (by omega)).2.1, (hD (i + 1) hi).2.1, List.getD_eq_getElem _ _ (by omega),
+      List.getD_eq_getElem _ _ hi]
+    exact List.pairwise_iff_getElem.mp hsorted i (i + 1) (by omega) hi (by omega)
+  -- first part: g grows along the decreasing part
+  have part1 : ∀ i, i ≤ a → i < ls.length →
+      (D i).1.2 - (D i).1.1 + i + 1 ≤ la.part ((D i).2 - 1) := by
+    intro i
+    induction i with
+    | zero =>
+      intro _ h0
+      have := (cs_facts_ev F hB la.len k (D 0) (hD 0 h0).1).2.2.2.2
+      omega
+    | succ i ih =>
+      intro hia him
+      have ih' := ih (by omega) (by omega)
+      have hd := hdec i hia him
+      rw [(hD i (by omega)).2.2, (hD (i + 1) him).2.2] at hd
+      have hl := hlab i him
+      rcases rp_lt_iff_ev _ _ _ (hD (i + 1) him).1 (hD i (by omega)).1 (by omega) with hc | hc
+      · have := cs_g_ev F hB la.len k (D i) (D (i + 1)) (hD i (by omega)).1 (hD (i + 1) him).1 hc
+          (fun _ => by omega)
+        omega
+      · have := cs_col_ev F hB la.len k (D i) (D (i + 1)) (hD i (by omega)).1 (hD (i + 1) him).1
+          hc.1.symm hc.2
+        omega
+  -- second part: S strictly decreases along the increasing part
+  have part2 : ∀ d i, a ≤ i → i + d < ls.length → (D (i + d)).2 + d ≤ (D i).2 := by
+    intro d
+    induction d with
+    | zero => intro i _ _; exact le_refl _
+    | succ d ih =>
+      intro i hai hid
+      have ih' := ih i hai (by omega)
+      have hi := hinc (i + d) (by omega) (by omega)
+      rw [(hD (i + d) (by omega)).2.2, (hD (i + d + 1) (by omega)).2.2] at hi
+      have hl := hlab (i + d) (by omega)
+      rw [show i + (d + 1) = i + d + 1 by omega]
+      omega
+  rcases Nat.eq_zero_or_pos ls.length with h0 | hpos
+  · omega
+  · -- the turning cell
+    have hlast := (cs_facts_ev F hB la.len k (D (ls.length - 1)) (hD _ (by omega)).1)
+    by_cases ha : a ≤ ls.length - 1
+    · have p1 := part1 a (le_refl _) (by omega)
+      have p2 := part2 (ls.length - 1 - a) a (le_refl _) (by omega)
+      rw [show a + (ls.length - 1 - a) = ls.length - 1 by omega] at p2
+      have fa := cs_facts_ev F hB la.len k (D a) (hD a (by omega)).1
+      have := part_gap la (k := la.len - k) (i := (D a).2 - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+      omega
+    · have p1 := part1 (ls.length - 1) (by omega) (by omega)
+      have := part_gap la (k := la.len - k) (i := (D (ls.length - 1)).2 - 1) (by omega) (by
+        have : la.parts.length = la.len := rfl
+        omega)
+      omega
+
+end HookEv
 
 /-- **Lemma (lem:hook).** The first row of `E(S)` has at most `λ_{n+1-k}` entries `≤ k`. -/
 theorem lem_hook (la μ : SP) (h : μ.Subset la)
@@ -6856,7 +9042,11 @@ theorem lem_hook (la μ : SP) (h : μ.Subset la)
     (k : ℕ) (hk : 1 ≤ k ∧ k ≤ la.len) :
     (((shiftedEvac la.len (unprimedSTab (arrayRows F))).getD 0 []).filter
       fun e => decide (e.1 ≤ k)).length ≤ la.part (la.len - k) := by
-  sorry
+  have hB : IsBArray la μ F := by simpa [EB] using hF
+  rw [HookEv.rect_step_ev la.len k μ _ (MixEv.arr_unprimedTab_ev F hB) hk]
+  obtain ⟨v, hv1, hv2, hv3⟩ := (serrano_thm2_25_firstrow_cited (HookEv.vinv_ev la.len k (arrayRows F))).1
+  rw [← hv3]
+  exact HookEv.bound_step_ev la μ h F hF k hk v hv1 hv2
 
 /-! ### Helpers for `thm_evac` -/
 
@@ -6977,7 +9167,9 @@ theorem evac_soot_ev (T : STab) (hT : InMSTP la.len μ.parts T)
 
 end EvacEv
 
-/-- **Theorem (thm:evac).** -/
+/-- **Theorem (thm:evac).** (a) `E` maps `𝒮(λ/μ) ≅ E^B` injectively into canonical `SOOT`;
+  (b) `T ∈ E(𝒮)` iff `T` is canonical and `E(T) ∈ 𝒮`; (c) `|E^D| ≤ |E^B| ≤ |SOOT^can| ≤ |SOOT|`
+  and the formula for `|SOOT| - |E^B|`. -/
 theorem thm_evac (la μ : SP) (h : μ.Subset la) :
     (∀ F ∈ EB la μ, InSOOT la μ.parts (shiftedEvac la.len (unprimedSTab (arrayRows F))) ∧
         IsCanonical (shiftedEvac la.len (unprimedSTab (arrayRows F)))) ∧
@@ -6988,7 +9180,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
         IsCanonical T ∧ ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T)) ∧
     (∃ C : Finset STab, (∀ T ∈ C, InSOOT la μ.parts T ∧ IsCanonical T) ∧
       (∀ T, InSOOT la μ.parts T → IsCanonical T → T ∈ C) ∧
-      (EB la μ).card ≤ C.card ∧
+      (ED la μ).card ≤ (EB la μ).card ∧ (EB la μ).card ≤ C.card ∧ C.card ≤ SP.sootCard la μ ∧
       (SP.sootCard la μ : ℤ) - (EB la μ).card =
         ∑ T ∈ C, ((2 : ℤ) ^ fOff T - 1) +
           (C.filter fun T => ¬ ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T).card) := by
@@ -7003,7 +9195,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
     · obtain ⟨hM, hC⟩ := EvacEv.arr_inMSTP_ev F (hB F hF) hn
       have hev := lem_evacinv la.len μ _ hM hC
       exact ⟨EvacEv.evac_soot_ev _ hev.1 (fun k hk => lem_hook la μ h F hF k hk), hev.2.1,
-        hev.2.2.2⟩
+        hev.2.2.2.2⟩
     · have hμ : μ.parts.length = 0 :=
           (by have := h.1; have hn2 := hn; unfold SP.len at this hn2; omega)
       rw [EvacEv.arr_nil_ev F hμ, EvacEv.evac_nil_ev, EvacEv.evac_nil_ev]
@@ -7033,7 +9225,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
       · have hM : InMSTP la.len μ.parts T :=
           ⟨hn, hT.1, hT.2.1, Finset.mem_of_mem_filter _ (hT.2.2 hn)⟩
         rw [hEq]
-        exact (lem_evacinv la.len μ T hM hc).2.2.2
+        exact (lem_evacinv la.len μ T hM hc).2.2.2.2
       · have hμ : μ.parts.length = 0 :=
           (by have := h.1; have hn2 := hn; unfold SP.len at this hn2; omega)
         have hT0 : T = [] := List.length_eq_zero_iff.mp (by
@@ -7042,7 +9234,7 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
         subst hT0
         rw [EvacEv.arr_nil_ev F hμ, EvacEv.evac_nil_ev]
   refine ⟨fun F hF => ⟨(core F hF).1, (core F hF).2.1⟩, inj, part3, ?_⟩
-  obtain ⟨C, hC1, hC2, hC3⟩ := (lem_canon la μ h).2
+  obtain ⟨C, hC1, hC2, hC3⟩ := (lem_canon la μ h).2.2.2.2.2
   refine ⟨C, hC1, hC2, ?_⟩
   have himg : (EB la μ).image (fun (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) =>
       shiftedEvac la.len (unprimedSTab (arrayRows F))) =
@@ -7059,7 +9251,9 @@ theorem thm_evac (la μ : SP) (h : μ.Subset la) :
     rw [← himg, card_image_of_injOn inj]
   have hsplit := Finset.card_filter_add_card_filter_not (s := C)
     (fun T => ∃ F ∈ EB la μ, unprimedSTab (arrayRows F) = shiftedEvac la.len T)
-  refine ⟨by rw [hcard]; exact card_filter_le _ _, ?_⟩
+  refine ⟨prop_EDEB la μ, by rw [hcard]; exact card_filter_le _ _, ?_, ?_⟩
+  · rw [hC3, Finset.card_eq_sum_ones]
+    exact Finset.sum_le_sum fun T _ => Nat.one_le_two_pow
   rw [hC3, Finset.sum_sub_distrib]
   simp only [sum_const, nsmul_eq_mul, mul_one]
   push_cast
