@@ -3114,6 +3114,236 @@ theorem transpose_tabT_eb (l : List ℕ) (hstr : l.Pairwise (· > ·)) (hpos : �
       rw [if_neg h, List.getElem?_eq_none (by simpa using hja)]; rfl
   rw [e1, filterMap_range_eb (fun r => partialSum l j + r + 1) _ _ (hanti 0 j (Nat.zero_le _))]
 
+/-- **`lem_Q`, Step 1.** `P_RSK(w⁻¹) = U^o_μ` for `w` of class `C_1(μ)`. -/
+theorem Prsk_inv_C1_eb (l : List ℕ) (hstr : l.Pairwise (· > ·)) (hpos : ∀ p ∈ l, 0 < p)
+    (w : List ℕ) (hw : w.Perm (List.range' 1 l.sum)) (hC : IsC1 l w) :
+    Prsk (invPerm_eb w) = superstandard l := by
+  obtain ⟨hlen, hinc, hcross⟩ := hC
+  have hnd : w.Nodup := hw.nodup_iff.mpr (List.nodup_range' ..)
+  have hmem : ∀ x, x ∈ w ↔ 1 ≤ x ∧ x ≤ l.sum := by
+    intro x; rw [hw.mem_iff, List.mem_range'_1]; omega
+  have hinj : ∀ a b, a < w.length → b < w.length → w.getD a 0 = w.getD b 0 → a = b := by
+    intro a b ha hb hab
+    rw [List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb] at hab
+    have := List.nodup_iff_injective_getElem.mp hnd (a₁ := ⟨a, ha⟩) (a₂ := ⟨b, hb⟩) hab
+    simpa using this
+  have hl0 : ∀ i, l.length ≤ i → l.getD i 0 = 0 := by
+    intro i hi; simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi]
+  have hlt : ∀ i, i + 1 < l.length → l.getD (i + 1) 0 < l.getD i 0 := by
+    intro i hi
+    have := List.pairwise_iff_getElem.mp hstr i (i + 1) (by omega) hi (by omega)
+    rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ (by omega)]; omega
+  have hps : ∀ i, i < l.length → partialSum l (i + 1) = partialSum l i + l.getD i 0 :=
+    partialSum_succ_eb l
+  have hpsge : ∀ i, l.length ≤ i → partialSum l i = l.sum := by
+    intro i hi; unfold partialSum; rw [List.take_of_length_le hi]
+  have hpsle : ∀ i, i < l.length → partialSum l i + l.getD i 0 ≤ l.sum := by
+    intro i hi
+    have := partialSum_le_eb l i (l.length - i - 1) (by omega)
+    rw [show i + (l.length - i - 1) + 1 = l.length by omega, hpsge _ (le_refl _)] at this
+    exact this
+  have hposn : ∀ i t, i < l.length → t < l.getD i 0 → partialSum l i + t < w.length := by
+    intro i t hi ht; rw [hlen]; have := hpsle i hi; omega
+  have hval : ∀ i t, i < l.length → t < l.getD i 0 →
+      1 ≤ w.getD (partialSum l i + t) 0 ∧ w.getD (partialSum l i + t) 0 ≤ l.sum :=
+    fun i t hi ht => (hmem _).mp (getD_mem_eb w 0 _ (hposn i t hi ht))
+  have hchain : ∀ i, i < l.length → ∀ d t, t + d + 1 < l.getD i 0 →
+      w.getD (partialSum l i + t) 0 < w.getD (partialSum l i + t + d + 1) 0 := by
+    intro i hi d
+    induction d with
+    | zero => intro t ht; exact hinc i hi t (by omega)
+    | succ d ih =>
+      intro t ht
+      have h1 := ih t (by omega)
+      have h2 := hinc i hi (t + d + 1) (by omega)
+      rw [show partialSum l i + (t + d + 1) = partialSum l i + t + d + 1 by omega] at h2
+      rw [show partialSum l i + t + (d + 1) + 1 = partialSum l i + t + d + 1 + 1 by omega]
+      omega
+  obtain ⟨dd, hdd⟩ : ∃ dd : ℕ → ℕ → ℕ, ∀ x i, dd x i = ((List.range (l.getD i 0)).filter
+      fun t => decide (t < l.getD i 0 ∧ w.getD (partialSum l i + t) 0 ≤ x)).length :=
+    ⟨_, fun _ _ => rfl⟩
+  have hB : ∀ x i, i < l.length → ∀ t,
+      t < dd x i ↔ (t < l.getD i 0 ∧ w.getD (partialSum l i + t) 0 ≤ x) := by
+    intro x i hi t
+    have hpre := filter_range_prefix_eb
+      (fun t => decide (t < l.getD i 0 ∧ w.getD (partialSum l i + t) 0 ≤ x)) (by
+        intro r r' hr h
+        simp only [decide_eq_true_eq] at h ⊢
+        refine ⟨by omega, ?_⟩
+        rcases Nat.eq_or_lt_of_le hr with h2 | h2
+        · subst h2; exact h.2
+        · have := hchain i hi (r - r' - 1) r' (by omega)
+          rw [show partialSum l i + r' + (r - r' - 1) + 1 = partialSum l i + r by omega] at this
+          omega) (l.getD i 0)
+    rw [hdd, ← List.mem_range, ← hpre]
+    simp only [List.mem_filter, List.mem_range, decide_eq_true_eq]
+    exact ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
+  have hdle : ∀ x i, dd x i ≤ l.getD i 0 := by
+    intro x i; rw [hdd]
+    exact (List.length_filter_le _ _).trans (by simp)
+  have hd0 : ∀ x i, l.length ≤ i → dd x i = 0 := by
+    intro x i hi; have := hdle x i; rw [hl0 i hi] at this; omega
+  have hstep : ∀ x i, l.getD (i + 1) 0 - dd x (i + 1) ≤ l.getD i 0 - dd x i := by
+    intro x i
+    rcases Nat.lt_or_ge (i + 1) l.length with hi | hi
+    · rcases Nat.lt_or_ge (dd x (i + 1)) (l.getD (i + 1) 0) with h1 | h1
+      · have hc := hcross i hi (dd x (i + 1) + 1) (by omega) (by omega)
+        have hl := hlt i hi
+        rw [show partialSum l (i + 1) + (dd x (i + 1) + 1) - 1 =
+            partialSum l (i + 1) + dd x (i + 1) by omega,
+          show partialSum l i + (dd x (i + 1) + 1) + l.getD i 0 - l.getD (i + 1) 0 - 1 =
+            partialSum l i + (dd x (i + 1) + (l.getD i 0 - l.getD (i + 1) 0)) by omega] at hc
+        have n1 : x < w.getD (partialSum l (i + 1) + dd x (i + 1)) 0 := by
+          by_contra hcon
+          have := (hB x (i + 1) hi (dd x (i + 1))).mpr ⟨h1, by omega⟩
+          omega
+        have n2 : ¬ (dd x (i + 1) + (l.getD i 0 - l.getD (i + 1) 0) < dd x i) := by
+          rw [hB x i (by omega)]; intro h; omega
+        omega
+      · omega
+    · rw [hl0 (i + 1) hi]; omega
+  have hanti : ∀ x i i', i ≤ i' → l.getD i' 0 - dd x i' ≤ l.getD i 0 - dd x i := by
+    intro x i i' h
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
+    induction d with
+    | zero => exact le_refl _
+    | succ d ih => exact (hstep x (i + d)).trans (ih (by omega))
+  have hfold : ∀ m, m ≤ l.sum →
+      ((List.range m).map (fun s => w.idxOf (l.sum - s) + 1)).foldl rskF_eb [] =
+        tabT_eb (partialSum l) l.length (fun i => l.getD i 0 - dd (l.sum - m) i) 0
+          (l.getD 0 0 - dd (l.sum - m) 0) := by
+    intro m
+    induction m with
+    | zero =>
+      intro _
+      have hall : l.getD 0 0 - dd l.sum 0 = 0 := by
+        rcases Nat.lt_or_ge 0 l.length with hi | hi
+        · have : ¬ (dd l.sum 0 < l.getD 0 0) := by
+            intro hc
+            have := (hB l.sum 0 hi (dd l.sum 0)).mpr ⟨hc, (hval 0 _ hi hc).2⟩
+            omega
+          omega
+        · rw [hl0 0 hi]; omega
+      simp only [Nat.sub_zero, List.range_zero, List.map_nil, List.foldl_nil]
+      rw [hall]; rfl
+    | succ m ih =>
+      intro hm
+      rw [List.range_succ, List.map_append, List.foldl_append, ih (by omega)]
+      simp only [List.map_singleton, List.foldl_cons, List.foldl_nil]
+      obtain ⟨x, hx⟩ : ∃ x, x = l.sum - m := ⟨_, rfl⟩
+      rw [← hx, show l.sum - (m + 1) = x - 1 by omega]
+      have hxw : x ∈ w := (hmem x).mpr (by omega)
+      have hq : w.idxOf x < w.length := List.idxOf_lt_length_iff.mpr hxw
+      have hwq : w.getD (w.idxOf x) 0 = x := by
+        rw [List.getD_eq_getElem _ _ hq]; exact List.getElem_idxOf hq
+      obtain ⟨j, t0, hj, ht0, hqd⟩ := decode_pos_eb l (w.idxOf x) (by rw [← hlen]; exact hq)
+      rw [hqd] at hwq
+      have hdj : dd x j = t0 + 1 := by
+        have h1 := (hB x j hj t0).mpr ⟨ht0, by omega⟩
+        have h2 : ¬ (t0 + 1 < dd x j) := by
+          rw [hB x j hj]; intro h
+          have := hchain j hj 0 t0 (by omega)
+          simp only [add_zero] at this
+          rw [show partialSum l j + (t0 + 1) = partialSum l j + t0 + 1 by omega] at h
+          omega
+        omega
+      have hdj' : dd (x - 1) j = t0 := by
+        have h1 : ¬ (t0 < dd (x - 1) j) := by rw [hB (x - 1) j hj]; intro h; omega
+        have h2 : t0 ≤ dd (x - 1) j := by
+          rcases Nat.eq_zero_or_pos t0 with h0 | h0
+          · omega
+          · have h3 := hchain j hj 0 (t0 - 1) (by omega)
+            rw [show partialSum l j + (t0 - 1) + 0 + 1 = partialSum l j + t0 by omega] at h3
+            have := (hB (x - 1) j hj (t0 - 1)).mpr ⟨by omega, by omega⟩
+            omega
+        omega
+      have hdi : ∀ i, i ≠ j → dd (x - 1) i = dd x i := by
+        intro i hij
+        rcases Nat.lt_or_ge i l.length with hi | hi
+        · rw [hdd, hdd]; congr 1
+          apply List.filter_congr
+          intro t ht
+          have htl := List.mem_range.mp ht
+          have hne : w.getD (partialSum l i + t) 0 ≠ x := by
+            intro he
+            have := hinj (partialSum l i + t) (partialSum l j + t0) (hposn i t hi htl)
+              (hposn j t0 hj ht0) (by rw [he, hwq])
+            rcases Nat.lt_or_gt_of_ne hij with h | h
+            · have := partialSum_le_eb l i (j - i - 1) (by omega)
+              rw [show i + (j - i - 1) + 1 = j by omega] at this; omega
+            · have := partialSum_le_eb l j (i - j - 1) (by omega)
+              rw [show j + (i - j - 1) + 1 = i by omega] at this; omega
+          simp only [decide_eq_decide]; omega
+        · rw [hd0 _ i hi, hd0 _ i hi]
+      have hfun : (fun i => l.getD i 0 - dd (x - 1) i) =
+          Function.update (fun i => l.getD i 0 - dd x i) j (l.getD j 0 - dd x j + 1) := by
+        funext i
+        by_cases h : i = j
+        · subst h; rw [Function.update_self, hdj, hdj']; omega
+        · rw [Function.update_of_ne h, hdi i h]
+      have hins := rsk_ins_eb (partialSum l) l.length (fun i => l.getD i 0 - dd x i) j
+        (hanti x) hj ?_ ?_ ?_ (l.getD j 0 - dd x j) 0 (by simp)
+      · simp only [Nat.sub_zero, add_zero] at hins
+        unfold rskF_eb
+        rw [hqd, show partialSum l j + t0 + 1 =
+          partialSum l (j + 1) - (l.getD j 0 - dd x j) by rw [hps j hj, hdj]; omega, hins,
+          ← hfun]
+      · intro i hi
+        have hj1 : j - 1 + 1 = j := by omega
+        have hc := hcross (j - 1) (by omega) (t0 + 1) (by omega) (by rw [hj1]; omega)
+        rw [hj1] at hc
+        have hl := hlt (j - 1) (by omega)
+        rw [hj1] at hl
+        rw [show partialSum l j + (t0 + 1) - 1 = partialSum l j + t0 by omega,
+          show partialSum l (j - 1) + (t0 + 1) + l.getD (j - 1) 0 - l.getD j 0 - 1 =
+            partialSum l (j - 1) + (t0 + (l.getD (j - 1) 0 - l.getD j 0)) by omega] at hc
+        have n2 : ¬ (t0 + (l.getD (j - 1) 0 - l.getD j 0) < dd x (j - 1)) := by
+          rw [hB x (j - 1) (by omega)]; intro h; omega
+        have h3 := hanti x i (j - 1) (by omega)
+        rw [hdj]; omega
+      · intro i
+        rcases Nat.lt_or_ge i l.length with hi | hi
+        · rw [hps i hi]; omega
+        · rw [hpsge i hi, hpsge (i + 1) (by omega), hl0 i hi]; omega
+      · rw [hps j hj, hdj]; omega
+  have h0 : ∀ i, dd 0 i = 0 := by
+    intro i
+    rcases Nat.lt_or_ge i l.length with hi | hi
+    · by_contra hne
+      have h1 := (hB 0 i hi 0).mp (by omega)
+      have := (hval i 0 hi h1.1).1
+      simp only [add_zero] at h1 this
+      omega
+    · exact hd0 0 i hi
+  have hrev : (invPerm_eb w).reverse =
+      (List.range l.sum).map (fun s => w.idxOf (l.sum - s) + 1) := by
+    unfold invPerm_eb; rw [hlen]
+    apply List.ext_getElem (by simp)
+    intro k h1 h2
+    have hk : k < l.sum := by simpa using h2
+    simp only [List.getElem_reverse, List.getElem_map, List.getElem_range, List.length_map,
+      List.length_range]
+    congr 2; omega
+  have hndinv : (invPerm_eb w).Nodup := by
+    unfold invPerm_eb
+    apply List.Nodup.map_on _ List.nodup_range
+    intro a ha b hb hab
+    have ha' := List.mem_range.mp ha
+    have hb' := List.mem_range.mp hb
+    have hqa : w.idxOf (a + 1) < w.length := List.idxOf_lt_length_iff.mpr ((hmem _).mpr (by omega))
+    have hqb : w.idxOf (b + 1) < w.length := List.idxOf_lt_length_iff.mpr ((hmem _).mpr (by omega))
+    have e : w.idxOf (a + 1) = w.idxOf (b + 1) := by omega
+    have ea : w.getD (w.idxOf (a + 1)) 0 = a + 1 := by
+      rw [List.getD_eq_getElem _ _ hqa]; exact List.getElem_idxOf hqa
+    have eb : w.getD (w.idxOf (b + 1)) 0 = b + 1 := by
+      rw [List.getD_eq_getElem _ _ hqb]; exact List.getElem_idxOf hqb
+    rw [e, eb] at ea; omega
+  have hcite := schensted_reverse_cited (invPerm_eb w).reverse (List.nodup_reverse.mpr hndinv)
+  rw [List.reverse_reverse] at hcite
+  rw [hcite, Prsk_fold_eb, hrev, hfold l.sum (le_refl _)]
+  simp only [Nat.sub_self, h0, Nat.sub_zero]
+  exact transpose_tabT_eb l hstr hpos
+
 /-! ### Shape of `P_mix` and standardization as a permutation (helpers for `lem_ground`) -/
 
 theorem foldPQ_shape_eb (B f : ℕ) (hf : B < f) : ∀ (l : List (ℕ × ℕ)) (PQ : STab × OTab),
