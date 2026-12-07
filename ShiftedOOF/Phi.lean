@@ -3080,11 +3080,221 @@ theorem cells_order_eb {la μ : SP}
     rw [show i' + (i - i' - 1) + 1 = i by omega, g2] at this
     omega
 
+/-- Every hook subword of `w̄(S)` with letters `≤ k` has length `≤ λ_{n+1-k}`. -/
+theorem hook_bound_eb {la μ : SP}
+    {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len} (hF : IsBArray la μ F)
+    (k : ℕ) (hk1 : 1 ≤ k) (hk : k ≤ la.len) (v : List ℕ)
+    (hv : v.Sublist (revComp la.len (readingWord (arrayRows F))))
+    (hvk : ∀ x ∈ v, x ≤ k) (hh : IsHookWord_eb v) : v.length ≤ la.part (la.len - k) := by
+  rcases Nat.eq_zero_or_pos v.length with h0 | hL
+  · omega
+  have hulen : (revComp la.len (readingWord (arrayRows F))).length = μ.parts.sum := by
+    have := (lem_inC1 la.len μ _ (arrayRows_tab_eb hF)).1
+    rwa [standardize_length_eb] at this
+  obtain ⟨is, hvis, hpw⟩ := List.sublist_eq_map_getElem hv
+  have hLis : is.length = v.length := by rw [hvis]; simp
+  obtain ⟨ps, hps⟩ : ∃ ps : List ℕ, ps = is.map Fin.val := ⟨_, rfl⟩
+  have hpm : ∀ m (hm : m < v.length), ps.getD m 0 = (is[m]'(by omega)).val := by
+    intro m hm
+    rw [hps, List.getD_eq_getElem _ _ (by simp; omega)]; simp
+  have hp_lt : ∀ m, m < v.length → ps.getD m 0 < μ.parts.sum := by
+    intro m hm
+    rw [hpm m hm, ← hulen]; exact (is[m]'(by omega)).isLt
+  have hp_v : ∀ m, m < v.length →
+      v.getD m 0 = (revComp la.len (readingWord (arrayRows F))).getD (ps.getD m 0) 0 := by
+    intro m hm
+    rw [hpm m hm, List.getD_eq_getElem _ _ hm, List.getD_eq_getElem _ _ (is[m]'(by omega)).isLt]
+    simp [hvis]
+  have hp_mono : ∀ m, m + 1 < v.length → ps.getD m 0 < ps.getD (m + 1) 0 := by
+    intro m hm
+    rw [hpm m (by omega), hpm (m + 1) hm]
+    exact List.pairwise_iff_getElem.mp hpw m (m + 1) (by omega) (by omega) (by omega)
+  obtain ⟨a, hdec, hinc⟩ := hh
+  obtain ⟨a0, ha0def⟩ : ∃ a0, a0 = min a (v.length - 1) := ⟨_, rfl⟩
+  have ha0 : a0 < v.length := by omega
+  have hdec0 : ∀ i, i + 1 ≤ a0 → v.getD (i + 1) 0 < v.getD i 0 :=
+    fun i hi => hdec i (by omega) (by omega)
+  have hinc0 : ∀ i, a0 ≤ i → i + 1 < v.length → v.getD i 0 ≤ v.getD (i + 1) 0 :=
+    fun i hi hil => hinc i (by omega) hil
+  have hchain : ∀ m, m ≤ a0 → v.getD m 0 + m ≤ v.getD 0 0 := by
+    intro m
+    induction m with
+    | zero => intro _; simp
+    | succ m ih =>
+      intro h
+      have := ih (by omega)
+      have := hdec0 m (by omega)
+      omega
+  have hv0 : v.getD 0 0 ≤ k := hvk _ (getD_mem_eb v 0 0 hL)
+  have hcell : ∀ m, m < v.length → ∃ (i t : ℕ) (hi : i < μ.parts.length)
+      (ht : t < μ.parts.get ⟨i, hi⟩),
+      ps.getD m 0 = partialSum μ.parts i + (μ.parts.get ⟨i, hi⟩ - 1 - t) := by
+    intro m hm
+    obtain ⟨i, s, hi, hs, hpsm⟩ := decode_pos_eb μ.parts (ps.getD m 0) (hp_lt m hm)
+    have hs' : s < μ.parts.get ⟨i, hi⟩ := by rw [← part_eq_get' μ i hi]; exact hs
+    exact ⟨i, μ.parts.get ⟨i, hi⟩ - 1 - s, hi, by omega, by rw [hpsm]; congr 1; omega⟩
+  have htail : ∀ d m, m + d + 1 = v.length → a0 ≤ m → ∃ (i t : ℕ) (hi : i < μ.parts.length)
+      (ht : t < μ.parts.get ⟨i, hi⟩),
+      ps.getD m 0 = partialSum μ.parts i + (μ.parts.get ⟨i, hi⟩ - 1 - t) ∧ d ≤ t := by
+    intro d
+    induction d with
+    | zero =>
+      intro m hm _
+      obtain ⟨i, t, hi, ht, hp⟩ := hcell m (by omega)
+      exact ⟨i, t, hi, ht, hp, Nat.zero_le _⟩
+    | succ d ih =>
+      intro m hm ham
+      obtain ⟨i', t', hi', ht', hp', hd⟩ := ih (m + 1) (by omega) (by omega)
+      obtain ⟨i, t, hi, ht, hp⟩ := hcell m (by omega)
+      refine ⟨i, t, hi, ht, hp, ?_⟩
+      have hlt := hp_mono m (by omega)
+      rw [hp, hp'] at hlt
+      have hle := hinc0 m ham (by omega)
+      rw [hp_v m (by omega), hp_v (m + 1) (by omega), hp, hp', letter_F_eb F i t hi ht,
+        letter_F_eb F i' t' hi' ht'] at hle
+      have f1 := (hF.fits ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).1
+      have f2 := (hF.fits ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩).1
+      simp only at f1 f2
+      have := cells_order_eb hF i i' t t' hi hi' ht ht' hlt (by omega)
+      omega
+  obtain ⟨i, t, hi, ht, hp, hd⟩ := htail (v.length - 1 - a0) a0 (by omega) (le_refl _)
+  have hva := hp_v a0 ha0
+  rw [hp, letter_F_eb F i t hi ht] at hva
+  have hfit := hF.fits ⟨⟨i, hi⟩, ⟨t, ht⟩⟩
+  simp only at hfit
+  have hc := hchain a0 (le_refl _)
+  have hg := part_gap la (k := la.len - k) (i := i + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val) (by omega)
+    (by have := hfit.1; unfold SP.len at this; exact this)
+  omega
+
+theorem absv_toFilling_eb (n : ℕ) (hn : 0 < n) (l : List ℕ) (T : STab) (h1 : shapeOf T = l)
+    (e1 : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) (i : Fin l.length) (t : Fin (l.get i)) :
+    (toFilling n hn l T).absv ⟨i, t⟩ = ((T.getD i.val []).getD t.val (1, false)).1 := by
+  have hl1 : T.length = l.length := by rw [← h1]; simp [shapeOf]
+  have hi : i.val < T.length := by rw [hl1]; exact i.isLt
+  have hr1 : T[i.val].length = l.get i := by
+    have : (shapeOf T)[i.val]'(by simp [shapeOf]; exact hi) = l[i.val] := by simp [h1]
+    simpa [shapeOf] using this
+  have ht : t.val < T[i.val].length := by rw [hr1]; exact t.isLt
+  simp only [Filling.absv, toFilling]
+  rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ ht]
+  have b1 := e1 _ (List.getElem_mem hi) _ (List.getElem_mem ht)
+  rw [Nat.mod_eq_of_lt (by omega)]
+  omega
+
+theorem R_head_eb (k : ℕ) (T : STab) (h : fk_eb k (T.getD 0 []) ≠ []) :
+    (R_eb k T).getD 0 [] = fk_eb k (T.getD 0 []) := by
+  cases T with
+  | nil => simp [fk_eb] at h
+  | cons hd tl =>
+    simp only [List.getD_cons_zero] at h ⊢
+    simp [R_eb, List.filter_cons, h]
+
 /-- **Theorem 23 (thm:EBSOOT)**, main part: `Φ(S)` has shape `μ`, lies in `SOOT(λ/μ)`, and `Φ`
   is injective on `E^B(λ/μ)`. -/
 theorem thm_EBSOOT_phi (la μ : SP) (h : μ.Subset la) :
     (∀ F ∈ EB la μ, InSOOT la μ.parts (Phi F)) ∧ Set.InjOn (Phi (la := la) (μ := μ)) ↑(EB la μ) := by
-  sorry
+  constructor
+  · intro F hF
+    have hB : IsBArray la μ F := by simpa [EB] using hF
+    have hS := arrayRows_tab_eb hB
+    have hC := lem_inC1 la.len μ _ hS
+    have hshape : shapeOf (Phi F) = μ.parts := shape_of_C1_eb μ _ hC
+    have hu : ∀ x ∈ revComp la.len (readingWord (arrayRows F)), 1 ≤ x ∧ x ≤ la.len := by
+      intro x hx
+      simp only [revComp, readingWord, List.mem_reverse, List.mem_map, List.mem_flatten] at hx
+      obtain ⟨y, ⟨row, hrow, hy⟩, rfl⟩ := hx
+      have := hS.2.1 row hrow y hy; omega
+    have hent : ∀ row ∈ Phi F, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ la.len :=
+      fun row hrow e he => hu _ ((ents_Pmix_eb _).subset (mem_ents'_eb hrow he))
+    refine ⟨hshape, hent, fun hn => ?_⟩
+    have hM : toFilling la.len hn μ.parts (Phi F) ∈ SP.MSTPL la.len μ.parts :=
+      haiman_Pmix_semistandard_cited la.len hn _ hu μ.parts hshape
+    by_cases hl0 : 0 < μ.parts.length
+    · rw [lem_firstrow la μ.parts hl0 μ.strict]
+      refine ⟨hM, fun j hj => ?_⟩
+      have hM' : IsMSTP (toFilling la.len hn μ.parts (Phi F)) := by
+        simpa [SP.MSTPL, MSTP] using hM
+      have habs := absv_toFilling_eb la.len hn μ.parts (Phi F) hshape hent
+      have hrowlen : ((Phi F).getD 0 []).length = μ.parts.get ⟨0, hl0⟩ := by
+        have hl1 : (Phi F).length = μ.parts.length := by rw [← hshape]; simp [shapeOf]
+        have : (shapeOf (Phi F))[0]'(by simp [shapeOf]; omega) = μ.parts[0] := by simp [hshape]
+        rw [List.getD_eq_getElem _ _ (by omega)]
+        simpa [shapeOf] using this
+      -- the first row weakly increases in absolute value
+      have hmono : ∀ d s (hs : s + d < μ.parts.get ⟨0, hl0⟩),
+          (toFilling la.len hn μ.parts (Phi F)).absv
+            ⟨⟨0, hl0⟩, ⟨s, Nat.lt_of_le_of_lt (Nat.le_add_right s d) hs⟩⟩ ≤
+          (toFilling la.len hn μ.parts (Phi F)).absv ⟨⟨0, hl0⟩, ⟨s + d, hs⟩⟩ := by
+        intro d
+        induction d with
+        | zero => intro s hs; exact le_refl _
+        | succ d ih =>
+          intro s hs
+          exact (ih s (by omega)).trans
+            (absv_le_of_cd_le _ _ _ (hM'.row_mono ⟨0, hl0⟩ (s + d) hs))
+      obtain ⟨k, hkdef⟩ : ∃ k, k = (((Phi F).getD 0 []).getD j (1, false)).1 := ⟨_, rfl⟩
+      have hkb : 1 ≤ k ∧ k ≤ la.len := by
+        rw [hkdef]
+        exact hent _ (getD_mem_eb _ [] 0 (by
+          have : (Phi F).length = μ.parts.length := by rw [← hshape]; simp [shapeOf]
+          omega)) _ (getD_mem_eb _ _ j (by rw [hrowlen]; exact hj))
+      have hgoal : (toFilling la.len hn μ.parts (Phi F)).absv ⟨⟨0, hl0⟩, ⟨j, hj⟩⟩ = k := by
+        rw [habs, hkdef]
+      rw [hgoal]
+      -- the first `j + 1` entries of row `0` are `≤ k`
+      have hpre : ∀ s, s ≤ j → (((Phi F).getD 0 []).getD s (1, false)).1 ≤ k := by
+        intro s hs
+        have := hmono (j - s) s (by rw [show s + (j - s) = j by omega]; exact hj)
+        simp only [show s + (j - s) = j by omega] at this
+        rw [habs, habs] at this
+        rw [hkdef]; exact this
+      have hfk : j + 1 ≤ (fk_eb k ((Phi F).getD 0 [])).length := by
+        have hsub : (((Phi F).getD 0 []).take (j + 1)).filter (fun e => decide (e.1 ≤ k)) =
+            ((Phi F).getD 0 []).take (j + 1) := by
+          rw [List.filter_eq_self]
+          intro e he
+          obtain ⟨s, hs1, hs2, rfl⟩ := mem_take_getD_eb (1, false) he
+          simpa using hpre s (by omega)
+        have := ((List.take_sublist (j + 1) ((Phi F).getD 0 [])).filter
+          (fun e => decide (e.1 ≤ k))).length_le
+        rw [hsub, List.length_take] at this
+        unfold fk_eb
+        have hj' : j + 1 ≤ ((Phi F).getD 0 []).length := by rw [hrowlen]; omega
+        omega
+      have hhead := R_head_eb k (Phi F) (by intro he; rw [he] at hfk; simp at hfk)
+      have htr := (lem_trunc (revComp la.len (readingWord (arrayRows F))) k).2
+      obtain ⟨v, hv1, hv2, hv3⟩ := (serrano_firstrow_hook_cited
+        ((revComp la.len (readingWord (arrayRows F))).filter fun x => decide (x ≤ k))).1
+      have hrow0 : ((Pmix ((revComp la.len (readingWord (arrayRows F))).filter
+          fun x => decide (x ≤ k))).getD 0 []) = fk_eb k ((Phi F).getD 0 []) := by
+        rw [htr]; exact hhead
+      rw [hrow0] at hv3
+      have hb := hook_bound_eb hB k hkb.1 hkb.2 v (hv1.trans List.filter_sublist)
+        (fun x hx => by
+          have := hv1.subset hx
+          simpa using (List.mem_filter.mp this).2) hv2
+      have := (lt_part_iff_le_f la j (la.len + 1 - k) (by omega) (by omega)).mp
+        (by rw [show la.len + 1 - k - 1 = la.len - k by omega]; omega)
+      omega
+    · simp only [SP.SOOTL, SOOT, mem_filter]
+      exact ⟨hM, fun u _ => absurd u.1.isLt (by omega)⟩
+  · intro F1 hF1 F2 hF2 hEq
+    have hB1 : IsBArray la μ F1 := by simpa [EB] using hF1
+    have hB2 : IsBArray la μ F2 := by simpa [EB] using hF2
+    have Q1 := Qmix_of_C1_eb μ _ (lem_inC1 la.len μ _ (arrayRows_tab_eb hB1))
+    have Q2 := Qmix_of_C1_eb μ _ (lem_inC1 la.len μ _ (arrayRows_tab_eb hB2))
+    have hu := haiman_mixed_injective_cited _ _ hEq (Q1.trans Q2.symm)
+    funext c
+    obtain ⟨⟨i, hi⟩, ⟨t, ht⟩⟩ := c
+    have l1 := letter_F_eb F1 i t hi ht
+    have l2 := letter_F_eb F2 i t hi ht
+    rw [hu, l2] at l1
+    have f1 := (hB1.fits ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).1
+    have f2 := (hB2.fits ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).1
+    simp only at f1 f2
+    apply Fin.ext
+    omega
 
 /-- Entries of a list tableau of shape `l` are recovered from its filling. -/
 theorem toFilling_inj_eb (n : ℕ) (hn : 0 < n) (l : List ℕ) (T1 T2 : STab)
