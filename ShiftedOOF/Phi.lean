@@ -2784,6 +2784,302 @@ theorem lem_trunc (u : List ℕ) (k : ℕ) :
         ((Pmix u).map fun row => row.filter fun e => decide (e.1 ≤ k)).filter (· ≠ []) :=
   ⟨fun x => lem_trunc_a_eb u x, lem_trunc_b_eb u k⟩
 
+/-! ### Shape of `P_mix` and standardization as a permutation (helpers for `lem_ground`) -/
+
+theorem foldPQ_shape_eb (B f : ℕ) (hf : B < f) : ∀ (l : List (ℕ × ℕ)) (PQ : STab × OTab),
+    Valid_eb PQ.1 → (l.map Prod.fst ++ ents_eb PQ.1).Nodup → (∀ e ∈ ents_eb PQ.1, e ≤ B) →
+    (∀ x ∈ l, x.1 ≤ B) → shapeOf PQ.1 = shapeOf PQ.2 →
+    shapeOf (l.foldl (fun (PQ : STab × OTab) (xt : ℕ × ℕ) =>
+      let r := mixedInsertAux f PQ.1 (xt.1, false) .row 0
+      (r.1, appendAt PQ.2 r.2 (xt.2 + 1))) PQ).1 =
+    shapeOf (l.foldl (fun (PQ : STab × OTab) (xt : ℕ × ℕ) =>
+      let r := mixedInsertAux f PQ.1 (xt.1, false) .row 0
+      (r.1, appendAt PQ.2 r.2 (xt.2 + 1))) PQ).2 := by
+  intro l
+  induction l with
+  | nil => intro PQ _ _ _ _ h; exact h
+  | cons x l ih =>
+    intro PQ hV hN hP hl hsh
+    simp only [List.foldl_cons]
+    have hx := hl x (by simp)
+    have hN' : (x.1 :: ents_eb PQ.1).Nodup := by
+      refine hN.sublist ?_
+      simp only [List.map_cons, List.cons_append]
+      exact List.Sublist.cons₂ _ (List.sublist_append_right _ _)
+    have h1 := run_content_eb B f PQ.1 (x.1, false) .row 0 hP hx (by simp only; omega)
+    obtain ⟨hV1, hs1⟩ := run_valid_eb B f PQ.1 (x.1, false) .row 0 hV hN' (Or.inl rfl) hP hx
+      (by simp only; omega)
+    apply ih
+    · exact hV1
+    · have hperm : (l.map Prod.fst ++ ents_eb (mixedInsertAux f PQ.1 (x.1, false) .row 0).1).Perm
+          ((x :: l).map Prod.fst ++ ents_eb PQ.1) := by
+        refine (h1.append_left _).trans ?_
+        rw [List.perm_iff_count]; intro a
+        simp only [List.count_append, List.count_cons, List.count_nil, List.cons_append,
+          List.map_cons]
+        omega
+      exact hperm.nodup_iff.mpr hN
+    · intro e he
+      have := h1.subset he
+      simp only [List.mem_append, List.mem_singleton] at this
+      rcases this with h | h
+      · exact hP e h
+      · rw [h]; exact hx
+    · intro y hy; exact hl y (by simp [hy])
+    · simp only
+      rw [hs1, shape_appendAt_gen_eb, hsh]
+
+/-- `P_mix(u)` and `Q_mix(u)` have the same shape. -/
+theorem shape_Pmix_eb (u : List ℕ) : shapeOf (Pmix u) = shapeOf (Qmix u) := by
+  have e1 : shapeOf (Pmix u) = shapeOf (mixedPQ (standardize u)).1 := by
+    simp [Pmix, shapeOf, Function.comp_def]
+  rw [e1]
+  unfold Qmix mixedPQ
+  apply foldPQ_shape_eb (u.length + 1) _ (by rw [standardize_length_eb]; omega) _ ([], [])
+    valid_nil_eb
+  · rw [List.zipIdx_map_fst]; simpa [ents_eb] using standardize_nodup_eb u
+  · simp [ents_eb]
+  · intro x hx
+    have : x.1 ∈ (standardize u).zipIdx.map Prod.fst := List.mem_map_of_mem hx
+    rw [List.zipIdx_map_fst] at this
+    have := standardize_le_eb u x.1 this; omega
+  · rfl
+
+theorem standardize_mem_eb (w : List ℕ) : ∀ x ∈ standardize w, 1 ≤ x ∧ x ≤ w.length := by
+  intro x hx
+  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hx
+  rw [standardize_length_eb] at hk
+  rw [← List.getD_eq_getElem _ 0 (by rw [standardize_length_eb]; exact hk), PhiElem.st_getD w k hk]
+  have hss : ((Finset.range w.length).filter fun j =>
+      w.getD j 0 < w.getD k 0 ∨ (w.getD j 0 = w.getD k 0 ∧ j < k)) ⊂ Finset.range w.length := by
+    rw [Finset.ssubset_iff_of_subset (Finset.filter_subset _ _)]
+    exact ⟨k, Finset.mem_range.mpr hk, by simp⟩
+  have := Finset.card_lt_card hss
+  simp only [Finset.card_range] at this
+  omega
+
+theorem standardize_perm_eb (w : List ℕ) : (standardize w).Perm (List.range' 1 w.length) := by
+  apply List.perm_of_nodup_nodup_toFinset_eq (standardize_nodup_eb w) (List.nodup_range' ..)
+  apply Finset.eq_of_subset_of_card_le
+  · intro x hx
+    simp only [List.mem_toFinset, List.mem_range'_1] at hx ⊢
+    have := standardize_mem_eb w x hx; omega
+  · rw [List.toFinset_card_of_nodup (List.nodup_range' ..),
+      List.toFinset_card_of_nodup (standardize_nodup_eb w)]
+    simp [standardize_length_eb]
+
+theorem standardize_of_perm_eb (w : List ℕ) (hw : w.Perm (List.range' 1 w.length)) :
+    standardize w = w := by
+  have hnd : w.Nodup := hw.nodup_iff.mpr (List.nodup_range' ..)
+  have hmem : ∀ x, x ∈ w ↔ 1 ≤ x ∧ x ≤ w.length := by
+    intro x; rw [hw.mem_iff, List.mem_range'_1]; omega
+  have hinj : ∀ a b, a < w.length → b < w.length → w.getD a 0 = w.getD b 0 → a = b := by
+    intro a b ha hb hab
+    rw [List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb] at hab
+    have := List.nodup_iff_injective_getElem.mp hnd (a₁ := ⟨a, ha⟩) (a₂ := ⟨b, hb⟩) hab
+    simpa using this
+  apply List.ext_getElem (standardize_length_eb w)
+  intro k h1 h2
+  rw [← List.getD_eq_getElem _ 0 h1, PhiElem.st_getD w k h2, ← List.getD_eq_getElem _ 0 h2]
+  have hk := (hmem _).mp (getD_mem_eb w 0 k h2)
+  have hc : ((Finset.range w.length).filter fun j =>
+      w.getD j 0 < w.getD k 0 ∨ (w.getD j 0 = w.getD k 0 ∧ j < k)).card =
+      (Finset.Ico 1 (w.getD k 0)).card := by
+    apply Finset.card_bij (fun j _ => w.getD j 0)
+    · intro j hj
+      simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_Ico] at hj ⊢
+      have hj1 := (hmem _).mp (getD_mem_eb w 0 j hj.1)
+      rcases hj.2 with h | ⟨h, h'⟩
+      · omega
+      · have := hinj j k hj.1 h2 h; omega
+    · intro a ha b hb hab
+      simp only [Finset.mem_filter, Finset.mem_range] at ha hb
+      exact hinj a b ha.1 hb.1 hab
+    · intro x hx
+      simp only [Finset.mem_Ico] at hx
+      have hxw : x ∈ w := (hmem x).mpr (by omega)
+      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hxw
+      refine ⟨j, ?_, List.getD_eq_getElem _ _ hj⟩
+      simp only [Finset.mem_filter, Finset.mem_range]
+      refine ⟨hj, Or.inl ?_⟩
+      rw [List.getD_eq_getElem _ _ hj]; exact hx.2
+  rw [hc, Nat.card_Ico]; omega
+
+theorem shape_superstandard_eb (μ : List ℕ) : shapeOf (superstandard μ) = μ := by
+  apply List.ext_getElem (by simp [shapeOf, superstandard])
+  intro i h1 h2
+  simp [shapeOf, superstandard, List.getD_eq_getElem?_getD, h2]
+
+/-- If `st(u)` is of class `C_1(μ)`, then `P_mix(u)` has shape `μ` (via `lem_Q`). -/
+theorem shape_of_C1_eb (μ : SP) (u : List ℕ) (hC : IsC1 μ.parts (standardize u)) :
+    shapeOf (Pmix u) = μ.parts := by
+  have hlen : (standardize u).length = μ.size := hC.1
+  have hperm : (standardize u).Perm (List.range' 1 μ.size) := by
+    have := standardize_perm_eb u
+    rw [← standardize_length_eb u, hlen] at this; exact this
+  have hQ := lem_Q μ (standardize u) hperm hC
+  have hst : standardize (standardize u) = standardize u :=
+    standardize_of_perm_eb _ (by rw [hlen]; exact hperm)
+  rw [shape_Pmix_eb]
+  have : Qmix u = Qmix (standardize u) := by unfold Qmix; rw [hst]
+  rw [this, hQ, shape_superstandard_eb]
+
+/-! ### Literature facts used for `thm_EBSOOT_phi` (cited, not formalized here) -/
+
+/-- A hook word: strictly decreasing, then weakly increasing, `v_1 > ⋯ > v_a ≤ ⋯ ≤ v_L`
+  (`a` is the 0-based position of the last letter of the decreasing part). -/
+def IsHookWord_eb (v : List ℕ) : Prop :=
+  ∃ a, (∀ i, i + 1 ≤ a → i + 1 < v.length → v.getD (i + 1) 0 < v.getD i 0) ∧
+    (∀ i, a ≤ i → i + 1 < v.length → v.getD i 0 ≤ v.getD (i + 1) 0)
+
+/-- **Cited: Serrano, *The shifted plactic monoid*, Math. Z. 266 (2010), Thm. 2.25** (see also
+  Sagan, *Shifted tableaux, Schur Q-functions, and a conjecture of R. Stanley*, Thm. 4.2/Cor. 4.3
+  for the standard case). The length of the first row of the mixed insertion tableau `P_mix(u)`
+  is the maximal length of a hook subword `u_1 > ⋯ > u_a ≤ ⋯ ≤ u_L` of `u`. (Serrano states it
+  for the standardization; strictly decreasing then weakly increasing subwords of `u` are the
+  hook subwords of `st(u)`.) Checked by `#eval` on all words of length `≤ 6` over `{1,2,3}` and
+  of length `≤ 5` over `{1,2,3,4}`. -/
+theorem serrano_firstrow_hook_cited (u : List ℕ) :
+    (∃ v, v.Sublist u ∧ IsHookWord_eb v ∧ v.length = ((Pmix u).getD 0 []).length) ∧
+    ∀ v, v.Sublist u → IsHookWord_eb v → v.length ≤ ((Pmix u).getD 0 []).length := by
+  sorry
+
+/-- **Cited: Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50 (1989),
+  Prop. 3.2 (with Def. 6.7); Serrano, Lemma 3.6.** Mixed insertion of a word, defined through
+  standardization, gives a semistandard marked shifted tableau: `P_mix(u) ∈ MST_P(shape, n)`.
+  Checked by `#eval` on the same words as `serrano_firstrow_hook_cited`. -/
+theorem haiman_Pmix_semistandard_cited (n : ℕ) (hn : 0 < n) (u : List ℕ)
+    (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) (l : List ℕ) (hl : shapeOf (Pmix u) = l) :
+    toFilling n hn l (Pmix u) ∈ SP.MSTPL n l := by
+  sorry
+
+/-- **Cited: Haiman, loc. cit., Rem. 3.6 (with Prop. 3.2).** Mixed insertion can be reversed once
+  the recording tableau is known: `u ↦ (P_mix(u), Q_mix(u))` is injective. Checked by `#eval` on
+  the same words as `serrano_firstrow_hook_cited`. -/
+theorem haiman_mixed_injective_cited (u u' : List ℕ) (hP : Pmix u = Pmix u')
+    (hQ : Qmix u = Qmix u') : u = u' := by
+  sorry
+
+/-! ### Proof of `thm_EBSOOT_phi` from the cited facts and `lem_Q` -/
+
+theorem Qmix_of_C1_eb (μ : SP) (u : List ℕ) (hC : IsC1 μ.parts (standardize u)) :
+    Qmix u = superstandard μ.parts := by
+  have hlen : (standardize u).length = μ.size := hC.1
+  have hperm : (standardize u).Perm (List.range' 1 μ.size) := by
+    have := standardize_perm_eb u
+    rw [← standardize_length_eb u, hlen] at this; exact this
+  have hQ := lem_Q μ (standardize u) hperm hC
+  have hst : standardize (standardize u) = standardize u :=
+    standardize_of_perm_eb _ (by rw [hlen]; exact hperm)
+  have : Qmix u = Qmix (standardize u) := by unfold Qmix; rw [hst]
+  rw [this, hQ]
+
+theorem arrayRows_shape_eb {la μ : SP}
+    (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len) :
+    shapeOf (arrayRows F) = μ.parts := by
+  apply List.ext_getElem (by simp [shapeOf, arrayRows])
+  intro i h1 h2
+  simp [shapeOf, arrayRows]
+
+theorem arrayRows_tab_eb {la μ : SP}
+    {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len} (hF : IsBArray la μ F) :
+    IsUnprimedTab la.len μ.parts (arrayRows F) := by
+  refine ⟨arrayRows_shape_eb F, ?_, ?_, ?_⟩
+  · intro row hrow x hx
+    simp only [arrayRows, List.mem_ofFn] at hrow
+    obtain ⟨i, rfl⟩ := hrow
+    rw [List.mem_ofFn] at hx
+    obtain ⟨t, rfl⟩ := hx
+    have := (hF.fits ⟨i, t⟩).1
+    simp only at this; omega
+  · intro i t ht
+    by_cases hi : i < μ.parts.length
+    · rw [arrayRows_row F i hi] at ht
+      simp only [List.length_ofFn] at ht
+      rw [arrayRows_getD F i t hi (by omega), arrayRows_getD F i (t + 1) hi ht]
+      have := hF.row_mono ⟨i, hi⟩ t ht
+      rw [Fin.le_iff_val_le_val] at this; omega
+    · rw [arrayRows_row_none F i (by omega)] at ht; simp at ht
+  · intro i t ht ht'
+    by_cases hi : i + 1 < μ.parts.length
+    · rw [arrayRows_row F i (by omega)] at ht
+      rw [arrayRows_row F (i + 1) hi] at ht'
+      simp only [List.length_ofFn] at ht ht'
+      rw [arrayRows_getD F i (t + 1) (by omega) ht, arrayRows_getD F (i + 1) t hi ht']
+      have := hF.col_mono ⟨i, by omega⟩ ⟨i + 1, hi⟩ (t + 1) t ht ht' rfl (by simp; omega)
+      rw [Fin.le_iff_val_le_val] at this; omega
+    · rw [arrayRows_row_none F (i + 1) (by omega)] at ht'; simp at ht'
+
+/-- The letter of `w̄(S)` coming from the cell `(i, t)`. -/
+theorem letter_F_eb {la μ : SP} (F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len)
+    (i t : ℕ) (hi : i < μ.parts.length) (ht : t < μ.parts.get ⟨i, hi⟩) :
+    (revComp la.len (readingWord (arrayRows F))).getD
+        (partialSum μ.parts i + (μ.parts.get ⟨i, hi⟩ - 1 - t)) 0 =
+      la.len + 1 - (i + 1 + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val) := by
+  have hp := part_eq_get' μ i hi
+  have := PhiElem.letter la.len μ (arrayRows F) (arrayRows_shape_eb F) i
+    (μ.parts.get ⟨i, hi⟩ - 1 - t) hi (by rw [hp]; omega)
+  rw [this, hp, show μ.parts.get ⟨i, hi⟩ - 1 - (μ.parts.get ⟨i, hi⟩ - 1 - t) = t by omega,
+    arrayRows_getD F i t hi ht]
+
+theorem partialSum_succ_eb (l : List ℕ) (i : ℕ) (hi : i < l.length) :
+    partialSum l (i + 1) = partialSum l i + l.getD i 0 := by
+  unfold partialSum
+  rw [List.sum_take_succ _ _ hi, List.getD_eq_getElem _ _ hi]
+
+theorem partialSum_le_eb (l : List ℕ) (i : ℕ) : ∀ d, i + d + 1 ≤ l.length →
+    partialSum l i + l.getD i 0 ≤ partialSum l (i + d + 1) := by
+  intro d
+  induction d with
+  | zero => intro h; rw [partialSum_succ_eb l i (by omega)]
+  | succ d ih =>
+    intro h
+    have := ih (by omega)
+    rw [show i + (d + 1) + 1 = (i + d + 1) + 1 by omega, partialSum_succ_eb l (i + d + 1) (by omega)]
+    omega
+
+theorem decode_pos_eb : ∀ (l : List ℕ) (p : ℕ), p < l.sum →
+    ∃ i s, i < l.length ∧ s < l.getD i 0 ∧ p = partialSum l i + s := by
+  intro l
+  induction l with
+  | nil => intro p hp; simp at hp
+  | cons a l ih =>
+    intro p hp
+    by_cases h : p < a
+    · exact ⟨0, p, by simp, by simpa using h, by simp [partialSum]⟩
+    · obtain ⟨i, s, hi, hs, hps⟩ := ih (p - a) (by simp at hp; omega)
+      refine ⟨i + 1, s, by simpa using hi, by simpa using hs, ?_⟩
+      simp only [partialSum, List.take_succ_cons, List.sum_cons] at hps ⊢
+      omega
+
+/-- Two cells whose letters occur in this order in `w̄(S)` and with `S(c') ≤ S(c)`: the content
+  strictly decreases. -/
+theorem cells_order_eb {la μ : SP}
+    {F : Cell μ.parts.length (fun i => μ.parts.get i) → Fin la.len} (hF : IsBArray la μ F)
+    (i i' t t' : ℕ) (hi : i < μ.parts.length) (hi' : i' < μ.parts.length)
+    (ht : t < μ.parts.get ⟨i, hi⟩) (ht' : t' < μ.parts.get ⟨i', hi'⟩)
+    (hpos : partialSum μ.parts i + (μ.parts.get ⟨i, hi⟩ - 1 - t) <
+      partialSum μ.parts i' + (μ.parts.get ⟨i', hi'⟩ - 1 - t'))
+    (hS : i' + 1 + (F ⟨⟨i', hi'⟩, ⟨t', ht'⟩⟩).val ≤ i + 1 + (F ⟨⟨i, hi⟩, ⟨t, ht⟩⟩).val) :
+    t' < t := by
+  have g1 : μ.parts.getD i 0 = μ.parts.get ⟨i, hi⟩ := part_eq_get' μ i hi
+  have g2 : μ.parts.getD i' 0 = μ.parts.get ⟨i', hi'⟩ := part_eq_get' μ i' hi'
+  rcases Nat.lt_trichotomy i i' with h | h | h
+  · by_contra hcon
+    have hg := part_gap μ (k := i) (i := i') (by omega) hi'
+    rw [part_eq_get' μ i hi, part_eq_get' μ i' hi'] at hg
+    have hc : t' + (i' - i) < μ.parts.get ⟨i, hi⟩ := by omega
+    have r1 := row_chain hF ⟨i, hi⟩ (t' + (i' - i) - t) t ht (by rw [show t + (t' + (i' - i) - t) = t' + (i' - i) by omega]; exact hc)
+    have c1 := col_chain hF (i' - i) ⟨i, hi⟩ ⟨i', hi'⟩ (t' + (i' - i)) t' hc ht'
+      (by simp; omega) (by simp; omega)
+    simp only [show t + (t' + (i' - i) - t) = t' + (i' - i) by omega] at r1
+    omega
+  · subst h; omega
+  · exfalso
+    have := partialSum_le_eb μ.parts i' (i - i' - 1) (by omega)
+    rw [show i' + (i - i' - 1) + 1 = i by omega, g2] at this
+    omega
+
 /-- **Theorem 23 (thm:EBSOOT)**, main part: `Φ(S)` has shape `μ`, lies in `SOOT(λ/μ)`, and `Φ`
   is injective on `E^B(λ/μ)`. -/
 theorem thm_EBSOOT_phi (la μ : SP) (h : μ.Subset la) :
@@ -2970,146 +3266,6 @@ theorem lem_weightclass (la μ : SP) (h : μ.Subset la) :
       (EB la μ).card < SP.sootCard la μ) :=
   ⟨fun F _ k hk1 hk2 => weight_PhiRows_eb la.len (arrayRows F) k hk1 hk2,
     weightclass_strict_eb la μ h⟩
-
-/-! ### Shape of `P_mix` and standardization as a permutation (helpers for `lem_ground`) -/
-
-theorem foldPQ_shape_eb (B f : ℕ) (hf : B < f) : ∀ (l : List (ℕ × ℕ)) (PQ : STab × OTab),
-    Valid_eb PQ.1 → (l.map Prod.fst ++ ents_eb PQ.1).Nodup → (∀ e ∈ ents_eb PQ.1, e ≤ B) →
-    (∀ x ∈ l, x.1 ≤ B) → shapeOf PQ.1 = shapeOf PQ.2 →
-    shapeOf (l.foldl (fun (PQ : STab × OTab) (xt : ℕ × ℕ) =>
-      let r := mixedInsertAux f PQ.1 (xt.1, false) .row 0
-      (r.1, appendAt PQ.2 r.2 (xt.2 + 1))) PQ).1 =
-    shapeOf (l.foldl (fun (PQ : STab × OTab) (xt : ℕ × ℕ) =>
-      let r := mixedInsertAux f PQ.1 (xt.1, false) .row 0
-      (r.1, appendAt PQ.2 r.2 (xt.2 + 1))) PQ).2 := by
-  intro l
-  induction l with
-  | nil => intro PQ _ _ _ _ h; exact h
-  | cons x l ih =>
-    intro PQ hV hN hP hl hsh
-    simp only [List.foldl_cons]
-    have hx := hl x (by simp)
-    have hN' : (x.1 :: ents_eb PQ.1).Nodup := by
-      refine hN.sublist ?_
-      simp only [List.map_cons, List.cons_append]
-      exact List.Sublist.cons₂ _ (List.sublist_append_right _ _)
-    have h1 := run_content_eb B f PQ.1 (x.1, false) .row 0 hP hx (by simp only; omega)
-    obtain ⟨hV1, hs1⟩ := run_valid_eb B f PQ.1 (x.1, false) .row 0 hV hN' (Or.inl rfl) hP hx
-      (by simp only; omega)
-    apply ih
-    · exact hV1
-    · have hperm : (l.map Prod.fst ++ ents_eb (mixedInsertAux f PQ.1 (x.1, false) .row 0).1).Perm
-          ((x :: l).map Prod.fst ++ ents_eb PQ.1) := by
-        refine (h1.append_left _).trans ?_
-        rw [List.perm_iff_count]; intro a
-        simp only [List.count_append, List.count_cons, List.count_nil, List.cons_append,
-          List.map_cons]
-        omega
-      exact hperm.nodup_iff.mpr hN
-    · intro e he
-      have := h1.subset he
-      simp only [List.mem_append, List.mem_singleton] at this
-      rcases this with h | h
-      · exact hP e h
-      · rw [h]; exact hx
-    · intro y hy; exact hl y (by simp [hy])
-    · simp only
-      rw [hs1, shape_appendAt_gen_eb, hsh]
-
-/-- `P_mix(u)` and `Q_mix(u)` have the same shape. -/
-theorem shape_Pmix_eb (u : List ℕ) : shapeOf (Pmix u) = shapeOf (Qmix u) := by
-  have e1 : shapeOf (Pmix u) = shapeOf (mixedPQ (standardize u)).1 := by
-    simp [Pmix, shapeOf, Function.comp_def]
-  rw [e1]
-  unfold Qmix mixedPQ
-  apply foldPQ_shape_eb (u.length + 1) _ (by rw [standardize_length_eb]; omega) _ ([], [])
-    valid_nil_eb
-  · rw [List.zipIdx_map_fst]; simpa [ents_eb] using standardize_nodup_eb u
-  · simp [ents_eb]
-  · intro x hx
-    have : x.1 ∈ (standardize u).zipIdx.map Prod.fst := List.mem_map_of_mem hx
-    rw [List.zipIdx_map_fst] at this
-    have := standardize_le_eb u x.1 this; omega
-  · rfl
-
-theorem standardize_mem_eb (w : List ℕ) : ∀ x ∈ standardize w, 1 ≤ x ∧ x ≤ w.length := by
-  intro x hx
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hx
-  rw [standardize_length_eb] at hk
-  rw [← List.getD_eq_getElem _ 0 (by rw [standardize_length_eb]; exact hk), PhiElem.st_getD w k hk]
-  have hss : ((Finset.range w.length).filter fun j =>
-      w.getD j 0 < w.getD k 0 ∨ (w.getD j 0 = w.getD k 0 ∧ j < k)) ⊂ Finset.range w.length := by
-    rw [Finset.ssubset_iff_of_subset (Finset.filter_subset _ _)]
-    exact ⟨k, Finset.mem_range.mpr hk, by simp⟩
-  have := Finset.card_lt_card hss
-  simp only [Finset.card_range] at this
-  omega
-
-theorem standardize_perm_eb (w : List ℕ) : (standardize w).Perm (List.range' 1 w.length) := by
-  apply List.perm_of_nodup_nodup_toFinset_eq (standardize_nodup_eb w) (List.nodup_range' ..)
-  apply Finset.eq_of_subset_of_card_le
-  · intro x hx
-    simp only [List.mem_toFinset, List.mem_range'_1] at hx ⊢
-    have := standardize_mem_eb w x hx; omega
-  · rw [List.toFinset_card_of_nodup (List.nodup_range' ..),
-      List.toFinset_card_of_nodup (standardize_nodup_eb w)]
-    simp [standardize_length_eb]
-
-theorem standardize_of_perm_eb (w : List ℕ) (hw : w.Perm (List.range' 1 w.length)) :
-    standardize w = w := by
-  have hnd : w.Nodup := hw.nodup_iff.mpr (List.nodup_range' ..)
-  have hmem : ∀ x, x ∈ w ↔ 1 ≤ x ∧ x ≤ w.length := by
-    intro x; rw [hw.mem_iff, List.mem_range'_1]; omega
-  have hinj : ∀ a b, a < w.length → b < w.length → w.getD a 0 = w.getD b 0 → a = b := by
-    intro a b ha hb hab
-    rw [List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb] at hab
-    have := List.nodup_iff_injective_getElem.mp hnd (a₁ := ⟨a, ha⟩) (a₂ := ⟨b, hb⟩) hab
-    simpa using this
-  apply List.ext_getElem (standardize_length_eb w)
-  intro k h1 h2
-  rw [← List.getD_eq_getElem _ 0 h1, PhiElem.st_getD w k h2, ← List.getD_eq_getElem _ 0 h2]
-  have hk := (hmem _).mp (getD_mem_eb w 0 k h2)
-  have hc : ((Finset.range w.length).filter fun j =>
-      w.getD j 0 < w.getD k 0 ∨ (w.getD j 0 = w.getD k 0 ∧ j < k)).card =
-      (Finset.Ico 1 (w.getD k 0)).card := by
-    apply Finset.card_bij (fun j _ => w.getD j 0)
-    · intro j hj
-      simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_Ico] at hj ⊢
-      have hj1 := (hmem _).mp (getD_mem_eb w 0 j hj.1)
-      rcases hj.2 with h | ⟨h, h'⟩
-      · omega
-      · have := hinj j k hj.1 h2 h; omega
-    · intro a ha b hb hab
-      simp only [Finset.mem_filter, Finset.mem_range] at ha hb
-      exact hinj a b ha.1 hb.1 hab
-    · intro x hx
-      simp only [Finset.mem_Ico] at hx
-      have hxw : x ∈ w := (hmem x).mpr (by omega)
-      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hxw
-      refine ⟨j, ?_, List.getD_eq_getElem _ _ hj⟩
-      simp only [Finset.mem_filter, Finset.mem_range]
-      refine ⟨hj, Or.inl ?_⟩
-      rw [List.getD_eq_getElem _ _ hj]; exact hx.2
-  rw [hc, Nat.card_Ico]; omega
-
-theorem shape_superstandard_eb (μ : List ℕ) : shapeOf (superstandard μ) = μ := by
-  apply List.ext_getElem (by simp [shapeOf, superstandard])
-  intro i h1 h2
-  simp [shapeOf, superstandard, List.getD_eq_getElem?_getD, h2]
-
-/-- If `st(u)` is of class `C_1(μ)`, then `P_mix(u)` has shape `μ` (via `lem_Q`). -/
-theorem shape_of_C1_eb (μ : SP) (u : List ℕ) (hC : IsC1 μ.parts (standardize u)) :
-    shapeOf (Pmix u) = μ.parts := by
-  have hlen : (standardize u).length = μ.size := hC.1
-  have hperm : (standardize u).Perm (List.range' 1 μ.size) := by
-    have := standardize_perm_eb u
-    rw [← standardize_length_eb u, hlen] at this; exact this
-  have hQ := lem_Q μ (standardize u) hperm hC
-  have hst : standardize (standardize u) = standardize u :=
-    standardize_of_perm_eb _ (by rw [hlen]; exact hperm)
-  rw [shape_Pmix_eb]
-  have : Qmix u = Qmix (standardize u) := by unfold Qmix; rw [hst]
-  rw [this, hQ, shape_superstandard_eb]
 
 /-- Rows `q, q+1, …` of the ground state, moved to the top left corner. -/
 def groundFrom_eb (μ : List ℕ) (q : ℕ) : OTab :=
