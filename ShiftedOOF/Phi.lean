@@ -9359,8 +9359,137 @@ theorem canon_unique_ev (n : ℕ) (T T' : STab) (hsh : shapeOf T = shapeOf T')
   simp only [List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2,
     List.getD_eq_getElem _ _ ht1, List.getD_eq_getElem _ _ ht2] at ea em
   exact Prod.ext ea em
+-- BEGIN-EV:std
+/-! #### Ranks for arbitrary lists of cells -/
+
+/-- Cells are determined by their coordinates. -/
+def CInj_ev (C : List ((ℕ × ℕ) × ML)) : Prop := ∀ e ∈ C, ∀ f ∈ C, e.1 = f.1 → e = f
+
+theorem rp_ne_gen_ev (C : List ((ℕ × ℕ) × ML)) (e f : (ℕ × ℕ) × ML) (he : e ∈ C) (hf : f ∈ C)
+    (hc : e.1 ≠ f.1) :
+    readPos (C.map (·.1)) e.1 < readPos (C.map (·.1)) f.1 ∨
+      readPos (C.map (·.1)) f.1 < readPos (C.map (·.1)) e.1 := by
+  have hec : e.1 ∈ C.map (·.1) := List.mem_map.mpr ⟨e, he, rfl⟩
+  have hfc : f.1 ∈ C.map (·.1) := List.mem_map.mpr ⟨f, hf, rfl⟩
+  have hc' : e.1.1 ≠ f.1.1 ∨ e.1.2 ≠ f.1.2 := by
+    by_contra hh; push Not at hh; exact hc (Prod.ext hh.1 hh.2)
+  rcases Nat.lt_trichotomy e.1.1 f.1.1 with h1 | h1 | h1
+  · exact Or.inr (CanonEv.readPos_lt_ev _ e.1 f.1 hfc (Or.inl h1))
+  · rcases Nat.lt_or_gt_of_ne (hc'.resolve_left (by omega)) with h2 | h2
+    · exact Or.inl (CanonEv.readPos_lt_ev _ f.1 e.1 hec (Or.inr ⟨h1, h2⟩))
+    · exact Or.inr (CanonEv.readPos_lt_ev _ e.1 f.1 hfc (Or.inr ⟨h1.symm, h2⟩))
+  · exact Or.inl (CanonEv.readPos_lt_ev _ f.1 e.1 hec (Or.inl h1))
+
+theorem ltS_total_gen_ev (C : List ((ℕ × ℕ) × ML)) (hpos : PosC_ev C) (hci : CInj_ev C)
+    (e f : (ℕ × ℕ) × ML) (he : e ∈ C) (hf : f ∈ C) (hne : e ≠ f) :
+    ltS_ev (C.map (·.1)) e f ∨ ltS_ev (C.map (·.1)) f e := by
+  unfold ltS_ev
+  rcases Nat.lt_trichotomy (mcode e.2) (mcode f.2) with h | h | h
+  · exact Or.inl (Or.inl h)
+  · have hm := (code_inj_ev _ _ _ _ (hpos e he) (hpos f hf) h).2
+    have hc : e.1 ≠ f.1 := fun hh => hne (hci e he f hf hh)
+    have hrp := rp_ne_gen_ev C e f he hf hc
+    rw [← hm]
+    cases hp : e.2.2 with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rcases hrp with h1 | h1
+      · exact Or.inl (Or.inr ⟨h, h1⟩)
+      · exact Or.inr (Or.inr ⟨h.symm, h1⟩)
+    | true =>
+      simp only [↓reduceIte]
+      rcases hrp with h1 | h1
+      · exact Or.inr (Or.inr ⟨h.symm, h1⟩)
+      · exact Or.inl (Or.inr ⟨h, h1⟩)
+  · exact Or.inr (Or.inl h)
+
+theorem rk_inj_gen_ev (C : List ((ℕ × ℕ) × ML)) (hpos : PosC_ev C) (hci : CInj_ev C)
+    (e f : (ℕ × ℕ) × ML) (he : e ∈ C) (hf : f ∈ C) (h : rkS_ev C e = rkS_ev C f) : e = f := by
+  by_contra hne
+  rcases ltS_total_gen_ev C hpos hci e f he hf hne with h1 | h1
+  · have := rk_lt_ev _ hpos e f he (hpos f hf) h1; omega
+  · have := rk_lt_ev _ hpos f e hf (hpos e he) h1; omega
+
+/-- The ranks are a permutation of `0, …, |C| - 1`. -/
+theorem rk_perm_gen_ev (C : List ((ℕ × ℕ) × ML)) (hpos : PosC_ev C) (hci : CInj_ev C)
+    (hnd : C.Nodup) : (C.map (rkS_ev C)).Perm (List.range C.length) := by
+  have hnd' : (C.map (rkS_ev C)).Nodup :=
+    List.Nodup.map_on (fun e he f hf h => rk_inj_gen_ev C hpos hci e f he hf h) hnd
+  apply List.perm_of_nodup_nodup_toFinset_eq hnd' List.nodup_range
+  apply Finset.eq_of_subset_of_card_le
+  · intro x hx
+    simp only [List.mem_toFinset, List.mem_map, List.mem_range] at hx ⊢
+    obtain ⟨e, he, rfl⟩ := hx
+    exact rk_lt_len_ev _ e he
+  · rw [List.toFinset_card_of_nodup hnd', List.toFinset_card_of_nodup List.nodup_range]
+    simp
+
+theorem rk_surj_gen_ev (C : List ((ℕ × ℕ) × ML)) (hpos : PosC_ev C) (hci : CInj_ev C)
+    (hnd : C.Nodup) (l : ℕ) (hl : l < C.length) : ∃ e ∈ C, rkS_ev C e = l := by
+  have := (rk_perm_gen_ev C hpos hci hnd).mem_iff.mpr (List.mem_range.mpr hl)
+  simpa using this
+
+theorem cInj_cellsOf_ev (T : STab) : CInj_ev (cellsOf T) :=
+  fun e he f hf h => cells_coord_ev T e f he hf h
+-- END-EV:std
+
 
 end StdEv
+
+-- BEGIN-EV:defs
+namespace EvInvEv
+
+/-! #### The steps of `shiftedEvac`, exposed -/
+
+/-- The reflected tableau `T*`: cells `u* = (m-1-j, m-1-i)` with `k ↦ (n+1-k)'`, `k' ↦ n+1-k`. -/
+def starE_ev (n : ℕ) (T : STab) : List ((ℕ × ℕ) × ML) :=
+  (cellsOf T).map fun e =>
+    (((T.getD 0 []).length - 1 - e.1.2, (T.getD 0 []).length - 1 - e.1.1), (n + 1 - e.2.1, !e.2.2))
+
+/-- The inner cells of the skew shape of `T*`. -/
+def innerE_ev (n : ℕ) (T : STab) : List (ℕ × ℕ) :=
+  (List.range (T.getD 0 []).length).flatMap fun a =>
+    (List.range (T.getD 0 []).length).filterMap fun b =>
+      if a ≤ b ∧ ((starE_ev n T).find? fun e => e.1 == (a, b)).isNone then some (a, b) else none
+
+/-- `rect(st(T*))`, as a labelled set of cells. -/
+def rectE_ev (n : ℕ) (T : STab) : LTab :=
+  rectify ((innerE_ev n T).length + 1) (stdMarked (starE_ev n T)) (innerE_ev n T)
+
+/-- The letter of `T*` with a given label. -/
+def letterE_ev (n : ℕ) (T : STab) (l : ℕ) : ℕ :=
+  match ((stdMarked (starE_ev n T)).zip (starE_ev n T)).find? (fun p => p.1.2 == l) with
+  | some p => p.2.2.1
+  | none => 0
+
+/-- The canonical marking of `rect(st(T*))`. -/
+def markE_ev (n : ℕ) (T : STab) : List ((ℕ × ℕ) × ML) :=
+  (rectE_ev n T).map fun e =>
+    (e.1, (letterE_ev n T e.2, decide (e.2 <
+      (((rectE_ev n T).filter fun f => letterE_ev n T f.2 == letterE_ev n T e.2).foldl
+        (fun acc f => if readPos ((rectE_ev n T).map (·.1)) f.1 <
+          readPos ((rectE_ev n T).map (·.1)) acc.1 then f else acc) e).2)))
+
+theorem shiftedEvac_eq_ev (n : ℕ) (T : STab) :
+    shiftedEvac n T = rowsOf (markE_ev n T) T.length := rfl
+
+
+/-- Semistandard marked shifted tableau; the diagonal may be primed. -/
+structure IsMSTQ_ev {n ℓ : ℕ} {μ : Fin ℓ → ℕ} (T : Filling n ℓ μ) : Prop where
+  row_mono : ∀ (i : Fin ℓ) (t : ℕ) (h : t + 1 < μ i),
+    T.cd ⟨i, ⟨t, by omega⟩⟩ ≤ T.cd ⟨i, ⟨t + 1, h⟩⟩
+  col_mono : ∀ (i i' : Fin ℓ) (t t' : ℕ) (ht : t < μ i) (ht' : t' < μ i'),
+    i.val + 1 = i'.val → i.val + t = i'.val + t' → T.cd ⟨i, ⟨t, ht⟩⟩ ≤ T.cd ⟨i', ⟨t', ht'⟩⟩
+  primed_row : ∀ (i : Fin ℓ) (t t' : ℕ) (ht : t < μ i) (ht' : t' < μ i), t < t' →
+    T.pr ⟨i, ⟨t, ht⟩⟩ = true → T.pr ⟨i, ⟨t', ht'⟩⟩ = true →
+    T.absv ⟨i, ⟨t, ht⟩⟩ ≠ T.absv ⟨i, ⟨t', ht'⟩⟩
+  unprimed_col : ∀ (i i' : Fin ℓ) (t t' : ℕ) (ht : t < μ i) (ht' : t' < μ i'), i < i' →
+    i.val + t = i'.val + t' →
+    T.pr ⟨i, ⟨t, ht⟩⟩ = false → T.pr ⟨i', ⟨t', ht'⟩⟩ = false →
+    T.absv ⟨i, ⟨t, ht⟩⟩ ≠ T.absv ⟨i', ⟨t', ht'⟩⟩
+
+end EvInvEv
+-- END-EV:defs
 
 /-! ### CITED BLOCK (standard shifted evacuation; phi-evac session) -/
 
@@ -9375,9 +9504,177 @@ theorem haiman_prop8_7_evStd_cited (μ : SP) (S : OTab) (hS : IsStdShifted_ev μ
     IsStdShifted_ev μ.parts (evStd S) ∧ evStd (evStd S) = S := by
   sorry
 
+-- BEGIN-EV:cited
+/-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50
+  (1989), §1, pp. 198–199 (shifted jeu de taquin on marked tableaux is compatible with
+  standardization) and Prop. 8.7 (the shape is preserved); see also B. Sagan, *Shifted tableaux,
+  Schur Q-functions, and a conjecture of R. Stanley*, JCTA 45 (1987), §9, and D. Worley, *A theory
+  of shifted Young tableaux*, Thesis (1984); Step 4 of Lemma (lem:evacinv) in the note: "shifted
+  jeu de taquin preserves the admissibility of standardized marked tableaux". The rectification
+  of the standardization of the marked skew tableau `T*` is the standardization of a semistandard
+  marked shifted tableau `Z` (primes are allowed on the diagonal) of shape `μ` with the content of
+  `T*`, i.e. the reversed weight of `T`. Checked by `#eval` on 432 tableaux `T` (shapes with
+  `|μ| ≤ 6`, `n ≤ 3`), with `Z = shiftedEvac n T`. -/
+theorem haiman_jdt_admissible_cited (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
+    ∃ Z : STab, shapeOf Z = μ.parts ∧ (∀ row ∈ Z, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) ∧
+      (∀ hn : 0 < n, EvInvEv.IsMSTQ_ev (toFilling n hn μ.parts Z)) ∧
+      (∀ k, 1 ≤ k → k ≤ n → wtL (absRows Z) k = wtL (absRows T) (n + 1 - k)) ∧
+      (EvInvEv.rectE_ev n T).Perm (stdMarked (cellsOf Z)) := by
+  sorry
+-- END-EV:cited
+
 /-! ### End of CITED BLOCK (standard shifted evacuation) -/
 
 namespace EvInvEv
+
+-- BEGIN-EV:ev
+open StdEv
+
+/-! #### The reflected tableau `T*` -/
+
+theorem cell_bound_ev (μ : SP) (T : STab) (hs : shapeOf T = μ.parts) (e : (ℕ × ℕ) × ML)
+    (he : e ∈ cellsOf T) : e.1.1 ≤ e.1.2 ∧ e.1.2 < (T.getD 0 []).length := by
+  obtain ⟨i, t, hi, ht, rfl⟩ := (CanonEv.mem_cellsOf_ev T e).mp he
+  have hl : T.length = μ.parts.length := by rw [← hs]; simp [shapeOf]
+  have r0 := CanonEv.shape_rowlen_ev T μ.parts hs 0 (by omega)
+  have ri := CanonEv.shape_rowlen_ev T μ.parts hs i (by omega)
+  have hg := strict_gap μ.parts μ.strict (k := 0) (i := i) (by omega) (by omega)
+  rw [getD_eq_get' _ _ (by omega : i < μ.parts.length), getD_eq_get' _ _ (by omega)] at hg
+  simp only at *
+  omega
+
+theorem star_mem_ev (n : ℕ) (T : STab) (x : (ℕ × ℕ) × ML) :
+    x ∈ starE_ev n T ↔ ∃ e ∈ cellsOf T, x = (((T.getD 0 []).length - 1 - e.1.2,
+      (T.getD 0 []).length - 1 - e.1.1), (n + 1 - e.2.1, !e.2.2)) := by
+  simp only [starE_ev, List.mem_map]
+  constructor
+  · rintro ⟨e, he, rfl⟩; exact ⟨e, he, rfl⟩
+  · rintro ⟨e, he, rfl⟩; exact ⟨e, he, rfl⟩
+
+theorem star_inj_ev (_n : ℕ) (μ : SP) (T : STab) (hs : shapeOf T = μ.parts)
+    (e f : (ℕ × ℕ) × ML) (he : e ∈ cellsOf T) (hf : f ∈ cellsOf T)
+    (h : ((T.getD 0 []).length - 1 - e.1.2, (T.getD 0 []).length - 1 - e.1.1) =
+      ((T.getD 0 []).length - 1 - f.1.2, (T.getD 0 []).length - 1 - f.1.1)) : e = f := by
+  have be := cell_bound_ev μ T hs e he
+  have bf := cell_bound_ev μ T hs f hf
+  simp only [Prod.mk.injEq] at h
+  exact cells_coord_ev T e f he hf (Prod.ext (by omega) (by omega))
+
+theorem star_cinj_ev (n : ℕ) (μ : SP) (T : STab) (hs : shapeOf T = μ.parts) :
+    CInj_ev (starE_ev n T) := by
+  intro x hx y hy h
+  obtain ⟨e, he, rfl⟩ := (star_mem_ev n T x).mp hx
+  obtain ⟨f, hf, rfl⟩ := (star_mem_ev n T y).mp hy
+  rw [star_inj_ev n μ T hs e f he hf h]
+
+theorem star_nodup_ev (n : ℕ) (μ : SP) (T : STab) (hs : shapeOf T = μ.parts) :
+    (starE_ev n T).Nodup := by
+  unfold starE_ev
+  apply List.Nodup.map_on _ (nodup_cellsOf_ev T)
+  intro e he f hf h
+  exact star_inj_ev n μ T hs e f he hf (congrArg Prod.fst h)
+
+theorem star_pos_ev (n : ℕ) (T : STab) (hr : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) :
+    PosC_ev (starE_ev n T) := by
+  intro x hx
+  obtain ⟨e, he, rfl⟩ := (star_mem_ev n T x).mp hx
+  obtain ⟨i, t, hi, ht, rfl⟩ := (CanonEv.mem_cellsOf_ev T e).mp he
+  have := hr _ (getD_mem T [] i hi) _ (getD_mem _ (0, false) t ht)
+  simp only
+  omega
+
+theorem star_len_ev (n : ℕ) (T : STab) : (starE_ev n T).length = (shapeOf T).sum := by
+  rw [starE_ev, List.length_map, cells_len_ev]
+
+/-- The letters of `T*` and of a tableau of reversed weight form the same multiset. -/
+theorem star_abs_perm_ev (n : ℕ) (T Z : STab) (hr : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (hrZ : ∀ row ∈ Z, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (hw : ∀ k, 1 ≤ k → k ≤ n → wtL (absRows Z) k = wtL (absRows T) (n + 1 - k)) :
+    ((starE_ev n T).map (·.2.1)).Perm ((cellsOf Z).map (·.2.1)) := by
+  have hstar : (starE_ev n T).map (·.2.1) = ((absRows T).flatten).map (fun x => n + 1 - x) := by
+    rw [← abs_flat_ev, starE_ev, List.map_map, List.map_map]; rfl
+  have hmemT : ∀ x ∈ (absRows T).flatten, 1 ≤ x ∧ x ≤ n := by
+    intro x hx
+    obtain ⟨row, hrow, hxr⟩ := List.mem_flatten.mp hx
+    simp only [absRows, List.mem_map] at hrow
+    obtain ⟨row', hrow', rfl⟩ := hrow
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hxr
+    exact hr row' hrow' e he
+  have hmemZ : ∀ x ∈ (absRows Z).flatten, 1 ≤ x ∧ x ≤ n := by
+    intro x hx
+    obtain ⟨row, hrow, hxr⟩ := List.mem_flatten.mp hx
+    simp only [absRows, List.mem_map] at hrow
+    obtain ⟨row', hrow', rfl⟩ := hrow
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hxr
+    exact hrZ row' hrow' e he
+  have hwt : ∀ (X : STab) k, wtL (absRows X) k = (absRows X).flatten.count k := by
+    intro X k; simp [wtL, List.count_flatten]
+  rw [hstar, abs_flat_ev, List.perm_iff_count]
+  intro k
+  by_cases hk : 1 ≤ k ∧ k ≤ n
+  · rw [← hwt Z, hw k hk.1 hk.2, hwt T, List.count_eq_length_filter, List.count_eq_length_filter,
+      List.filter_map, List.length_map]
+    congr 1
+    apply List.filter_congr
+    intro x hx
+    have := hmemT x hx
+    simp only [Function.comp_apply]
+    rw [Bool.eq_iff_iff]
+    simp only [beq_iff_eq]
+    constructor <;> intro h <;> omega
+  · rw [List.count_eq_zero.mpr, List.count_eq_zero.mpr]
+    · intro hmem; exact hk (hmemZ k hmem)
+    · intro hmem
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hmem
+      have := hmemT x hx
+      exact hk ⟨by omega, by omega⟩
+
+theorem find_zip_map_ev {α β : Type*} (g : α → β) (p : β → Bool) : ∀ (l : List α),
+    ((l.map g).zip l).find? (fun q => p q.1) = (l.find? (fun a => p (g a))).map (fun a => (g a, a))
+  | [] => rfl
+  | a :: l => by
+    simp only [List.map_cons, List.zip_cons_cons, List.find?_cons]
+    cases p (g a)
+    · simpa using find_zip_map_ev g p l
+    · rfl
+
+theorem letterE_eq_ev (n : ℕ) (T : STab) (l : ℕ) :
+    letterE_ev n T l = match (starE_ev n T).find?
+        (fun e => 1 + rkS_ev (starE_ev n T) e == l) with
+      | some e => e.2.1
+      | none => 0 := by
+  unfold letterE_ev
+  rw [stdMarked_eq_ev]
+  have := find_zip_map_ev (fun e : (ℕ × ℕ) × ML => (e.1, 1 + rkS_ev (starE_ev n T) e))
+    (fun q => q.2 == l) (starE_ev n T)
+  rw [this]
+  cases (starE_ev n T).find? (fun e => 1 + rkS_ev (starE_ev n T) e == l) <;> rfl
+
+/-- The letter attached to the label of a cell of `Z` is the letter of that cell. -/
+theorem letterE_cell_ev (n : ℕ) (μ : SP) (T Z : STab) (hs : shapeOf T = μ.parts)
+    (hsZ : shapeOf Z = μ.parts) (hr : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (hrZ : ∀ row ∈ Z, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (hw : ∀ k, 1 ≤ k → k ≤ n → wtL (absRows Z) k = wtL (absRows T) (n + 1 - k))
+    (c : (ℕ × ℕ) × ML) (hc : c ∈ cellsOf Z) :
+    letterE_ev n T (1 + rkS_ev (cellsOf Z) c) = c.2.1 := by
+  have hposS := star_pos_ev n T hr
+  have hposZ := posC_ev n Z hrZ
+  have hlen : (starE_ev n T).length = (cellsOf Z).length := by
+    rw [star_len_ev, cells_len_ev, hs, hsZ]
+  obtain ⟨e0, he0, hrk0⟩ := rk_surj_gen_ev _ hposS (star_cinj_ev n μ T hs) (star_nodup_ev n μ T hs)
+    (rkS_ev (cellsOf Z) c) (by rw [hlen]; exact rk_lt_len_ev _ c hc)
+  rw [letterE_eq_ev]
+  cases hf : (starE_ev n T).find?
+      (fun e => 1 + rkS_ev (starE_ev n T) e == 1 + rkS_ev (cellsOf Z) c) with
+  | none =>
+    have := List.find?_eq_none.mp hf e0 he0
+    simp [hrk0] at this
+  | some e' =>
+    have h1 := List.find?_some hf
+    simp only [beq_iff_eq] at h1
+    exact abs_eq_ev _ _ hposS hposZ (star_abs_perm_ev n T Z hr hrZ hw) e' c
+      (List.mem_of_find?_eq_some hf) hc (by omega)
+-- END-EV:ev
 
 /-- **Paper step** (Lemma (lem:evacinv), Step 4): `E(T)` is a canonical element of `MST_P(μ, n)`
   of reversed weight. The note derives this from the fact that shifted jeu de taquin preserves
