@@ -749,56 +749,6 @@ noncomputable def kb (k : ℕ) : KField n :=
   if k ≤ 1 then 0 else algebraMap _ _ (MvPolynomial.X (Sum.inr (Sum.inl k)) : MvPolynomial (KVar n) ℚ)
 noncomputable def kβ : KField n := algebraMap _ _ (MvPolynomial.X (Sum.inr (Sum.inr ())) : MvPolynomial (KVar n) ℚ)
 
-/-! ### Lemma (Kchev), general field form, and Lemma (point)(iii) -/
-
-/-- **Cited (not formalized).** The `K`-theoretic Chevalley rule of Lemma (Kchev), at any point of
-  any field where the denominators do not vanish. Known: Buch–Chaput–Mihalcea–Perrin
-  [BCMP, Thm 3.6, Cor 3.10], Sugimoto [Su]; the paper also gives a direct proof, which uses
-  Ikeda–Naruse [IN13, Lemma 2.2]. -/
-theorem kchev_field_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
-    (hb : b 1 = 0) (hx : Function.Injective x) (hβx : ∀ i, 1 + β * x i ≠ 0)
-    (hβb : ∀ k, 1 + β * b k ≠ 0) (μ : SP) (hμ : μ.len ≤ n) :
-    (∏ i, (1 + β * x i)) * GPt β x b μ.parts =
-      (∏ i ∈ range μ.len, (1 + β * b (μ.part i + 1)))⁻¹ *
-        ∑ A ∈ (addRows n μ.parts).powerset, β ^ A.card * GPt β x b (addBoxes μ.parts A) := by
-  sorry
-
-theorem kpoly_ne_q {n : ℕ} (a c : KVar n) :
-    (algebraMap (MvPolynomial (KVar n) ℚ) (KField n))
-      (1 + MvPolynomial.X a * MvPolynomial.X c) ≠ 0 := by
-  intro h
-  have h0 : (1 + MvPolynomial.X a * MvPolynomial.X c : MvPolynomial (KVar n) ℚ) = 0 := by
-    apply IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n)
-    rw [h, map_zero]
-  have := congrArg (MvPolynomial.eval (fun _ => (0 : ℚ))) h0
-  simp at this
-
-theorem lem_Kchev_q {n : ℕ} (μ : SP) (hμ : μ.len ≤ n) :
-    (∏ i, (1 + (kβ (n := n)) * kx i)) * GPt (kβ (n := n)) kx (kb (n := n)) μ.parts =
-      (∏ i ∈ range μ.len, (1 + (kβ (n := n)) * kb (μ.part i + 1)))⁻¹ *
-        ∑ A ∈ (addRows n μ.parts).powerset,
-          (kβ (n := n)) ^ A.card * GPt (kβ (n := n)) kx (kb (n := n)) (addBoxes μ.parts A) := by
-  apply kchev_field_q _ _ _ (by simp [kb]) _ _ _ μ hμ
-  · intro i j hij
-    have h1 := IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n) hij
-    have h2 := MvPolynomial.X_injective h1
-    exact Sum.inl_injective h2
-  · intro i
-    have := kpoly_ne_q (n := n) (Sum.inr (Sum.inr ())) (Sum.inl i)
-    simpa [kβ, kx, map_add, map_mul] using this
-  · intro k
-    by_cases hk : k ≤ 1
-    · simp [kb, hk]
-    · have := kpoly_ne_q (n := n) (Sum.inr (Sum.inr ())) (Sum.inr (Sum.inl k))
-      simpa [kβ, kb, hk, map_add, map_mul] using this
-
-/-- **Lemma (Kchev).** `K`-Chevalley rule (known: BCMP, Sugimoto; direct proof in the note). -/
-theorem lem_Kchev (μ : SP) (hμ : μ.len ≤ n) :
-    (∏ i, (1 + (kβ (n := n)) * kx i)) * GPt (kβ (n := n)) kx (kb (n := n)) μ.parts =
-      (∏ i ∈ range μ.len, (1 + (kβ (n := n)) * kb (μ.part i + 1)))⁻¹ *
-        ∑ A ∈ (addRows n μ.parts).powerset, (kβ (n := n)) ^ A.card * GPt (kβ (n := n)) kx (kb (n := n)) (addBoxes μ.parts A) :=
-  lem_Kchev_q μ hμ
-
 /-! ## The point evaluation `F(λ, ν)` -/
 
 /-- `q` in `ℚ(q)`. -/
@@ -1302,14 +1252,800 @@ theorem minRows_sub_addRows_q (la μ : SP) (h : μ.Subset la) :
     by_contra hc
     rw [part_eq_zero_q la (by omega)] at h2; omega
 
+/-! ### Lemma (Kchev): the paper's direct proof. Identity (b) -/
+
+section KchevB
+variable {K : Type*} [Field K]
+
+/-- A Lagrange interpolation identity (nodes `u_k` and `-1`, polynomial `∏ (1 - u_j z)` at `0`). -/
+theorem lagr_q {ι : Type*} [DecidableEq ι] (U : Finset ι) (u : ι → K) (hinj : Set.InjOn u U)
+    (h1 : ∀ k ∈ U, u k ≠ -1) :
+    ∑ k ∈ U, (1 - u k) * ∏ j ∈ U.erase k, (u j * (1 - u k * u j) / (u j - u k)) =
+      1 - ∏ j ∈ U, u j := by
+  classical
+  set v : Option ι → K := fun o => o.elim (-1) u with hv
+  have hvs : Set.InjOn v (insertNone U : Finset (Option ι)) := by
+    intro o1 h1' o2 h2' h
+    rcases o1 with _ | a <;> rcases o2 with _ | c
+    · rfl
+    · exact absurd h.symm (h1 c (by simpa using h2'))
+    · exact absurd h (h1 a (by simpa using h1'))
+    · exact congrArg some (hinj (by simpa using h1') (by simpa using h2') h)
+  set P : Polynomial K := ∏ j ∈ U, (1 - Polynomial.C (u j) * Polynomial.X) with hP
+  have hdeg : P.degree < ((insertNone U).card : WithBot ℕ) := by
+    have hnat : P.natDegree ≤ U.card := by
+      refine (Polynomial.natDegree_prod_le _ _).trans ?_
+      rw [card_eq_sum_ones]
+      refine sum_le_sum fun j _ => ?_
+      have : (1 - Polynomial.C (u j) * Polynomial.X : Polynomial K) =
+          Polynomial.C (-u j) * Polynomial.X + Polynomial.C 1 := by
+        simp only [map_neg, map_one]; ring
+      rw [this]; exact Polynomial.natDegree_linear_le
+    rw [card_insertNone]
+    exact Polynomial.degree_le_natDegree.trans_lt (by exact_mod_cast Nat.lt_succ_of_le hnat)
+  have E := congrArg (Polynomial.eval 0) (Lagrange.eq_interpolate hvs hdeg)
+  have hbasis : ∀ i, Polynomial.eval 0 (Lagrange.basis (insertNone U) v i) =
+      ∏ j ∈ (insertNone U).erase i, (v i - v j)⁻¹ * (-(v j)) := by
+    intro i
+    simp [Lagrange.basis, Lagrange.basisDivisor, Polynomial.eval_prod]
+  have hevalP : ∀ z, Polynomial.eval z P = ∏ j ∈ U, (1 - u j * z) := by
+    intro z; simp [hP, Polynomial.eval_prod]
+  rw [Lagrange.interpolate_apply, Polynomial.eval_finsetSum] at E
+  simp only [Polynomial.eval_mul, Polynomial.eval_C, hbasis, hevalP] at E
+  rw [sum_insertNone] at E
+  have hen : (insertNone U).erase none = U.map Function.Embedding.some := by
+    ext (_ | x) <;> simp
+  have hes : ∀ k, (insertNone U).erase (some k) = insertNone (U.erase k) := by
+    intro k; ext (_ | x) <;> simp
+  rw [hen, prod_map] at E
+  simp only [hes, prod_insertNone, hv, Option.elim_none, Option.elim_some,
+    Function.Embedding.some_apply] at E
+  simp only [mul_zero, sub_zero, prod_const_one] at E
+  -- the node `-1`
+  have hnone : (∏ j ∈ U, (1 - u j * -1)) * ∏ j ∈ U, ((-1 - u j)⁻¹ * -u j) = ∏ j ∈ U, u j := by
+    rw [← prod_mul_distrib]
+    refine prod_congr rfl fun j hj => ?_
+    have hne : -1 - u j ≠ 0 := by
+      intro h; exact h1 j hj (by linear_combination -h)
+    field_simp
+    ring
+  -- the nodes `u_k`
+  have hsome : ∀ k ∈ U, (∏ j ∈ U, (1 - u j * u k)) *
+        ((u k - -1)⁻¹ * - -1 * ∏ j ∈ U.erase k, ((u k - u j)⁻¹ * -u j)) =
+      (1 - u k) * ∏ j ∈ U.erase k, (u j * (1 - u k * u j) / (u j - u k)) := by
+    intro k hk
+    have hne : u k - -1 ≠ 0 := by
+      intro h; exact h1 k hk (by linear_combination h)
+    rw [← mul_prod_erase U _ hk]
+    have e1 : (1 - u k * u k) * ((u k - -1)⁻¹ * - -1) = 1 - u k := by
+      field_simp; ring
+    have e2 : ∏ j ∈ U.erase k, (u j * (1 - u k * u j) / (u j - u k)) =
+        (∏ j ∈ U.erase k, (1 - u j * u k)) * ∏ j ∈ U.erase k, ((u k - u j)⁻¹ * -u j) := by
+      rw [← prod_mul_distrib]
+      refine prod_congr rfl fun j _ => ?_
+      rw [div_eq_mul_inv, show u j - u k = -(u k - u j) by ring, inv_neg]; ring
+    rw [e2, ← e1]; ring
+  rw [hnone, sum_congr rfl hsome] at E
+  linear_combination -E
+
+theorem piK_eq_q (β y z : K) : piK β y z = oplusK β y z * (1 + β * z) / (y - z) := by
+  unfold piK ominusK; rw [div_div_eq_mul_div]
+
+/-- Identity (b) of the proof of Lemma (Kchev). -/
+theorem ident_b_q {ι : Type*} [DecidableEq ι] (β : K) (hβ : β ≠ 0) (U : Finset ι) (y : ι → K)
+    (hinj : Set.InjOn y U) (h2 : ∀ k ∈ U, 2 + β * y k ≠ 0) :
+    ∏ j ∈ U, (1 + β * y j) = 1 + β * ∑ k ∈ U, y k * ∏ j ∈ U.erase k, piK β (y k) (y j) := by
+  have hinj' : Set.InjOn (fun j => 1 + β * y j) U := by
+    intro a ha c hc h
+    exact hinj ha hc (mul_left_cancel₀ hβ (add_left_cancel h))
+  have L := lagr_q U (fun j => 1 + β * y j) hinj'
+    (fun k hk h => h2 k hk (by linear_combination h))
+  have hterm : ∀ k ∈ U, β * (y k * ∏ j ∈ U.erase k, piK β (y k) (y j)) =
+      -((1 - (1 + β * y k)) * ∏ j ∈ U.erase k,
+        ((1 + β * y j) * (1 - (1 + β * y k) * (1 + β * y j)) / ((1 + β * y j) - (1 + β * y k)))) := by
+    intro k hk
+    have : ∀ j ∈ U.erase k, piK β (y k) (y j) =
+        (1 + β * y j) * (1 - (1 + β * y k) * (1 + β * y j)) / ((1 + β * y j) - (1 + β * y k)) := by
+      intro j hj
+      have hjk : y j ≠ y k := fun h => (mem_erase.mp hj).1 (hinj (mem_erase.mp hj).2 hk h)
+      have h3 : y k - y j ≠ 0 := sub_ne_zero.mpr (Ne.symm hjk)
+      have h4 : (1 + β * y j) - (1 + β * y k) ≠ 0 := by
+        intro h; apply h3
+        have : β * (y k - y j) = 0 := by linear_combination -h
+        exact (mul_eq_zero.mp this).resolve_left hβ
+      rw [piK_eq_q, div_eq_div_iff h3 h4]; unfold oplusK; ring
+    rw [prod_congr rfl this]; ring
+  rw [mul_sum, sum_congr rfl hterm, sum_neg_distrib, L]; ring
+
+end KchevB
+
+
+/-! ### Lemma (Kchev): identities (a), (c) -/
+
+section KchevMain
+variable {K : Type*} [Field K]
+
+theorem one_add_oplus_q (β y z : K) : 1 + β * oplusK β y z = (1 + β * y) * (1 + β * z) := by
+  unfold oplusK; ring
+
+theorem facK_succ_q (β y : K) (b : ℕ → K) (k : ℕ) :
+    facK β y b (k + 1) = facK β y b k * oplusK β y (b (k + 1)) := by
+  unfold facK; rw [prod_range_succ]
+
+/-- Identity (a). -/
+theorem fac_step_q (β y : K) (b : ℕ → K) (k : ℕ) (hb : 1 + β * b (k + 1) ≠ 0) :
+    (1 + β * y) * facK β y b k =
+      (facK β y b k + β * facK β y b (k + 1)) / (1 + β * b (k + 1)) := by
+  rw [eq_div_iff hb, facK_succ_q]
+  have := one_add_oplus_q β y (b (k + 1))
+  linear_combination (-(facK β y b k)) * this
+
+theorem pi_sum_q (β y z : K) (hyz : y ≠ z) : piK β y z + piK β z y = -β * oplusK β y z := by
+  have h1 : y - z ≠ 0 := sub_ne_zero.mpr hyz
+  rw [piK_eq_q, piK_eq_q, show z - y = -(y - z) by ring, div_neg]
+  unfold oplusK; field_simp; ring
+
+theorem pi_sum2_q (β y z c : K) (hyz : y ≠ z) :
+    oplusK β y c * piK β y z + oplusK β z c * piK β z y = oplusK β y z := by
+  have h1 : y - z ≠ 0 := sub_ne_zero.mpr hyz
+  rw [piK_eq_q, piK_eq_q, show z - y = -(y - z) by ring, div_neg]
+  unfold oplusK; field_simp; ring
+
+/-- The factors of a term of `GPt` that do not depend on `κ`. -/
+noncomputable def Wq (β : K) (x : Fin n → K) {m : ℕ} (a : Fin m ↪ Fin n) : K :=
+  (∏ i, ∏ i', if i < i' then piK β (x (a i)) (x (a i')) else 1) *
+    ∏ i, ∏ j, if j ∈ Set.range a then 1 else piK β (x (a i)) (x j)
+
+/-- `GP~_κ` for a sequence `κ` of length `m` (given as a function on `ℕ`). -/
+noncomputable def Gq (β : K) (x : Fin n → K) (b : ℕ → K) (m : ℕ) (κ : ℕ → ℕ) : K :=
+  ∑ a : Fin m ↪ Fin n, Wq β x a * ∏ i : Fin m, facK β (x (a i)) b (κ i)
+
+theorem GPt_eq_Gq (β : K) (x : Fin n → K) (b : ℕ → K) (l : List ℕ) (κ : ℕ → ℕ)
+    (hκ : ∀ i, i < l.length → κ i = l.getD i 0) : GPt β x b l = Gq β x b l.length κ := by
+  unfold GPt Gq Wq
+  refine sum_congr rfl fun a _ => ?_
+  have : ∏ i, facK β (x (a i)) b (l.get i) = ∏ i : Fin l.length, facK β (x (a i)) b (κ i) := by
+    refine prod_congr rfl fun i _ => ?_
+    rw [hκ i i.isLt, List.getD_eq_getElem _ _ i.isLt]; rfl
+  rw [this]; ring
+
+/-- `Wq` without the pair factor of the rows `p < q`. -/
+noncomputable def Qq (β : K) (x : Fin n → K) {m : ℕ} (p q : Fin m) (a : Fin m ↪ Fin n) : K :=
+  (∏ j, ∏ j', if j < j' ∧ ¬(j = p ∧ j' = q) then piK β (x (a j)) (x (a j')) else 1) *
+    ∏ j, ∏ l, if l ∈ Set.range a then 1 else piK β (x (a j)) (x l)
+
+theorem Wq_split_q (β : K) (x : Fin n → K) {m : ℕ} (p q : Fin m) (hpq : p < q)
+    (a : Fin m ↪ Fin n) : Wq β x a = piK β (x (a p)) (x (a q)) * Qq β x p q a := by
+  unfold Wq Qq
+  rw [← mul_assoc]
+  congr 1
+  have hpt : ∀ j j' : Fin m, (if j < j' then piK β (x (a j)) (x (a j')) else 1) =
+      (if j = p then (if j' = q then piK β (x (a p)) (x (a q)) else 1) else 1) *
+        (if j < j' ∧ ¬(j = p ∧ j' = q) then piK β (x (a j)) (x (a j')) else 1) := by
+    intro j j'
+    by_cases h1 : j = p
+    · by_cases h2 : j' = q
+      · subst h1; subst h2; simp [hpq]
+      · simp [h1, h2]
+    · simp [h1]
+  simp only [hpt, prod_mul_distrib, prod_ite_eq', mem_univ, if_true]
+  congr 1
+  simp [Finset.prod_ite_eq']
+
+theorem swap_val_q {m : ℕ} (p q t : Fin m) :
+    ((Equiv.swap p q) t).val =
+      if t.val = p.val then q.val else if t.val = q.val then p.val else t.val := by
+  simp only [Equiv.swap_apply_def, Fin.ext_iff]
+  split_ifs <;> rfl
+
+theorem Qq_swap_q (β : K) (x : Fin n → K) {m : ℕ} (p q : Fin m) (hpq : p.val + 1 = q.val)
+    (a : Fin m ↪ Fin n) :
+    Qq β x p q ((Equiv.swap p q).toEmbedding.trans a) = Qq β x p q a := by
+  unfold Qq
+  have hg : ∀ j, ((Equiv.swap p q).toEmbedding.trans a) j = a (Equiv.swap p q j) := fun j => rfl
+  have hr : ∀ l, l ∈ Set.range ((Equiv.swap p q).toEmbedding.trans a) ↔ l ∈ Set.range a := by
+    intro l
+    constructor
+    · rintro ⟨t, ht⟩; exact ⟨Equiv.swap p q t, ht⟩
+    · rintro ⟨t, ht⟩; exact ⟨Equiv.swap p q t, by rw [hg, Equiv.swap_apply_self]; exact ht⟩
+  have hcond : ∀ j j' : Fin m,
+      (Equiv.swap p q j < Equiv.swap p q j' ∧ ¬(Equiv.swap p q j = p ∧ Equiv.swap p q j' = q)) ↔
+        (j < j' ∧ ¬(j = p ∧ j' = q)) := by
+    intro j j'
+    simp only [Fin.lt_def, Fin.ext_iff, swap_val_q]
+    split_ifs <;> omega
+  simp only [hg, hr]
+  congr 1
+  · refine Fintype.prod_equiv (Equiv.swap p q) _ _ fun j =>
+      Fintype.prod_equiv (Equiv.swap p q) _ _ fun j' => ?_
+    simp only [hcond]
+  · exact Fintype.prod_equiv (Equiv.swap p q) _ _ fun j => rfl
+
+/-- Identity (c): equal consecutive entries. -/
+theorem Gq_swap_q (β : K) (x : Fin n → K) (b : ℕ → K) (hx : Function.Injective x) (m : ℕ)
+    (κ : ℕ → ℕ) (i : ℕ) (hi : i + 1 < m) (hκ : κ i = κ (i + 1)) :
+    Gq β x b m κ + β * Gq β x b m (fun j => κ j + if j = i then 1 else 0) = 0 := by
+  classical
+  have hi0 : i < m := by omega
+  have hpq : (⟨i, hi0⟩ : Fin m) < ⟨i + 1, hi⟩ := by simp [Fin.lt_def]
+  have hne : (⟨i, hi0⟩ : Fin m) ≠ ⟨i + 1, hi⟩ := ne_of_lt hpq
+  have hΦ' : ∀ a : Fin m ↪ Fin n,
+      ∏ j : Fin m, facK β (x (a j)) b (κ j + if (j : ℕ) = i then 1 else 0) =
+        oplusK β (x (a ⟨i, hi0⟩)) (b (κ i + 1)) * ∏ j : Fin m, facK β (x (a j)) b (κ j) := by
+    intro a
+    have : ∀ j : Fin m, facK β (x (a j)) b (κ j + if (j : ℕ) = i then 1 else 0) =
+        facK β (x (a j)) b (κ j) *
+          (if j = ⟨i, hi0⟩ then oplusK β (x (a ⟨i, hi0⟩)) (b (κ i + 1)) else 1) := by
+      intro j
+      by_cases hj : j = ⟨i, hi0⟩
+      · subst hj; simp [facK_succ_q]
+      · have : (j : ℕ) ≠ i := fun h => hj (Fin.ext h)
+        simp [this, hj]
+    simp only [this, prod_mul_distrib, prod_ite_eq', mem_univ, if_true]; ring
+  unfold Gq
+  rw [mul_sum, ← sum_add_distrib]
+  apply Finset.sum_ninvolution (fun a => (Equiv.swap (⟨i, hi0⟩ : Fin m) ⟨i + 1, hi⟩).toEmbedding.trans a)
+  · intro a
+    set a' := (Equiv.swap (⟨i, hi0⟩ : Fin m) ⟨i + 1, hi⟩).toEmbedding.trans a with ha'
+    have hp : a' ⟨i, hi0⟩ = a ⟨i + 1, hi⟩ := by simp [ha']
+    have hq : a' ⟨i + 1, hi⟩ = a ⟨i, hi0⟩ := by simp [ha']
+    have A3 : ∏ j : Fin m, facK β (x (a' j)) b (κ j) = ∏ j : Fin m, facK β (x (a j)) b (κ j) := by
+      refine Fintype.prod_equiv (Equiv.swap (⟨i, hi0⟩ : Fin m) ⟨i + 1, hi⟩) _ _ fun j => ?_
+      have hk : κ (Equiv.swap (⟨i, hi0⟩ : Fin m) ⟨i + 1, hi⟩ j) = κ j := by
+        rw [swap_val_q]; simp only
+        split_ifs with h1 h2
+        · rw [h1]; exact hκ.symm
+        · rw [h2]; exact hκ
+        · rfl
+      rw [hk]; rfl
+    have hyz : x (a ⟨i, hi0⟩) ≠ x (a ⟨i + 1, hi⟩) := fun h => hne (a.injective (hx h))
+    rw [hΦ' a, hΦ' a', A3, Wq_split_q β x _ _ hpq a, Wq_split_q β x _ _ hpq a',
+      Qq_swap_q β x _ _ rfl a, hp, hq]
+    linear_combination
+      (Qq β x ⟨i, hi0⟩ ⟨i + 1, hi⟩ a * ∏ j : Fin m, facK β (x (a j)) b (κ j)) *
+          pi_sum_q β _ _ hyz +
+        (β * Qq β x ⟨i, hi0⟩ ⟨i + 1, hi⟩ a * ∏ j : Fin m, facK β (x (a j)) b (κ j)) *
+          pi_sum2_q β _ _ (b (κ i + 1)) hyz
+  · intro a _ h
+    have := congrArg (fun e : Fin m ↪ Fin n => e ⟨i, hi0⟩) h
+    simp only [Function.Embedding.trans_apply, Equiv.toEmbedding_apply, Equiv.swap_apply_left] at this
+    exact hne (a.injective this).symm
+  · intro a; exact mem_univ _
+  · intro a
+    ext j
+    simp
+
+/-! ### Lemma (Kchev): multiplying by `∏ (1 + β x_i)` -/
+
+/-- `κ + e_A`. -/
+def kap (κ : ℕ → ℕ) (A : Finset ℕ) : ℕ → ℕ := fun i => κ i + if i ∈ A then 1 else 0
+
+theorem sum_fin_powerset_q {M : Type*} [AddCommMonoid M] (r : ℕ) (h : Finset ℕ → M) :
+    ∑ t : Finset (Fin r), h (t.map Fin.valEmbedding) = ∑ A ∈ (range r).powerset, h A := by
+  classical
+  refine Finset.sum_bij (fun t _ => t.map Fin.valEmbedding) ?_ ?_ ?_ ?_
+  · intro t _
+    rw [mem_powerset]; intro i hi
+    obtain ⟨j, _, rfl⟩ := mem_map.mp hi
+    exact mem_range.mpr j.isLt
+  · intro t _ t' _ h; exact Finset.map_injective _ h
+  · intro A hA
+    rw [mem_powerset] at hA
+    refine ⟨univ.filter (fun j : Fin r => (j : ℕ) ∈ A), mem_univ _, ?_⟩
+    ext i
+    simp only [mem_map, mem_filter, mem_univ, true_and, Fin.valEmbedding_apply]
+    constructor
+    · rintro ⟨j, hj, rfl⟩; exact hj
+    · intro hi; exact ⟨⟨i, mem_range.mp (hA hi)⟩, hi, rfl⟩
+  · intro t _; rfl
+
+theorem astep_q (β : K) (x : Fin n → K) (b : ℕ → K) (hβb : ∀ k, 1 + β * b k ≠ 0) (r : ℕ)
+    (κ : ℕ → ℕ) (a : Fin r ↪ Fin n) :
+    ∏ i : Fin r, ((1 + β * x (a i)) * facK β (x (a i)) b (κ i)) =
+      (∏ i ∈ range r, (1 + β * b (κ i + 1)))⁻¹ *
+        ∑ A ∈ (range r).powerset, β ^ A.card * ∏ i : Fin r, facK β (x (a i)) b (kap κ A i) := by
+  classical
+  have h1 : ∀ i : Fin r, (1 + β * x (a i)) * facK β (x (a i)) b (κ i) =
+      (β * facK β (x (a i)) b (κ i + 1) + facK β (x (a i)) b (κ i)) / (1 + β * b (κ i + 1)) :=
+    fun i => by rw [fac_step_q β _ b _ (hβb _), add_comm]
+  simp only [h1]
+  rw [prod_div_distrib, Fintype.prod_add, ← Finset.prod_range (fun i => 1 + β * b (κ i + 1)),
+    div_eq_inv_mul]
+  congr 1
+  rw [← sum_fin_powerset_q r (fun A => β ^ A.card * ∏ i : Fin r, facK β (x (a i)) b (kap κ A i))]
+  refine sum_congr rfl fun t _ => ?_
+  have hmem : ∀ i : Fin r, (i : ℕ) ∈ t.map Fin.valEmbedding ↔ i ∈ t :=
+    fun i => Finset.mem_map' Fin.valEmbedding
+  have e1 : ∀ i ∈ t, facK β (x (a i)) b (kap κ (t.map Fin.valEmbedding) i) =
+      facK β (x (a i)) b (κ i + 1) := by
+    intro i hi; simp only [kap, (hmem i).mpr hi, if_true]
+  have e2 : ∀ i ∈ tᶜ, facK β (x (a i)) b (kap κ (t.map Fin.valEmbedding) i) =
+      facK β (x (a i)) b (κ i) := by
+    intro i hi
+    have : ¬ (i : ℕ) ∈ t.map Fin.valEmbedding := fun h => (mem_compl.mp hi) ((hmem i).mp h)
+    simp only [kap, this, if_false, add_zero]
+  rw [prod_mul_distrib, prod_const, card_map,
+    ← Finset.prod_mul_prod_compl t (fun i => facK β (x (a i)) b (kap κ (t.map Fin.valEmbedding) i)),
+    prod_congr rfl e1, prod_congr rfl e2]
+  ring
+
+/-- Extend an injective map by one more value. -/
+def extq {r : ℕ} (a : Fin r ↪ Fin n) (k : Fin n) (hk : k ∉ Set.range a) : Fin (r + 1) ↪ Fin n :=
+  ⟨Fin.snoc (α := fun _ => Fin n) a k, by
+    intro i j h
+    induction i using Fin.lastCases with
+    | last =>
+      induction j using Fin.lastCases with
+      | last => rfl
+      | cast j =>
+        simp only [Fin.snoc_last, Fin.snoc_castSucc] at h
+        exact absurd ⟨j, h.symm⟩ hk
+    | cast i =>
+      induction j using Fin.lastCases with
+      | last =>
+        simp only [Fin.snoc_last, Fin.snoc_castSucc] at h
+        exact absurd ⟨i, h⟩ hk
+      | cast j =>
+        simp only [Fin.snoc_castSucc] at h
+        rw [a.injective h]⟩
+
+theorem extq_cast {r : ℕ} (a : Fin r ↪ Fin n) (k : Fin n) (hk : k ∉ Set.range a) (i : Fin r) :
+    extq a k hk (Fin.castSucc i) = a i := by
+  show Fin.snoc (α := fun _ => Fin n) (⇑a) k (Fin.castSucc i) = a i
+  simp
+
+theorem extq_last {r : ℕ} (a : Fin r ↪ Fin n) (k : Fin n) (hk : k ∉ Set.range a) :
+    extq a k hk (Fin.last r) = k := by
+  show Fin.snoc (α := fun _ => Fin n) (⇑a) k (Fin.last r) = k
+  simp
+
+theorem range_extq {r : ℕ} (a : Fin r ↪ Fin n) (k : Fin n) (hk : k ∉ Set.range a) (l : Fin n) :
+    l ∈ Set.range (extq a k hk) ↔ l ∈ Set.range a ∨ l = k := by
+  constructor
+  · rintro ⟨i, rfl⟩
+    induction i using Fin.lastCases with
+    | last => right; exact extq_last a k hk
+    | cast i => left; exact ⟨i, (extq_cast a k hk i).symm⟩
+  · rintro (⟨i, rfl⟩ | h)
+    · exact ⟨Fin.castSucc i, extq_cast a k hk i⟩
+    · rw [h]; exact ⟨Fin.last r, extq_last a k hk⟩
+
+theorem Wq_extq (β : K) (x : Fin n → K) {r : ℕ} (a : Fin r ↪ Fin n) (k : Fin n)
+    (hk : k ∉ Set.range a) :
+    Wq β x (extq a k hk) = Wq β x a *
+      ∏ j ∈ (univ.filter (fun j => j ∉ Set.range a)).erase k, piK β (x k) (x j) := by
+  classical
+  unfold Wq
+  simp only [Fin.prod_univ_castSucc, extq_cast, extq_last, range_extq, Fin.castSucc_lt_castSucc_iff,
+    Fin.castSucc_lt_last, if_true]
+  have hlast : ∀ i' : Fin r, ¬ (Fin.last r < Fin.castSucc i') := fun i' =>
+    not_lt.mpr (Fin.le_last _)
+  simp only [hlast, if_false, lt_irrefl, prod_const_one, mul_one]
+  have h2 : ∀ i : Fin r, (∏ j, if j ∈ Set.range a then 1 else piK β (x (a i)) (x j)) =
+      piK β (x (a i)) (x k) * ∏ j, if j ∈ Set.range a ∨ j = k then 1 else piK β (x (a i)) (x j) := by
+    intro i
+    have : ∀ j, (if j ∈ Set.range a then 1 else piK β (x (a i)) (x j)) =
+        (if j = k then piK β (x (a i)) (x k) else 1) *
+          (if j ∈ Set.range a ∨ j = k then 1 else piK β (x (a i)) (x j)) := by
+      intro j
+      by_cases hj : j = k
+      · subst hj; simp [hk]
+      · by_cases hr : j ∈ Set.range a <;> simp [hj, hr]
+    simp only [this, prod_mul_distrib, prod_ite_eq', mem_univ, if_true]
+  have h3 : (∏ j, if j ∈ Set.range a ∨ j = k then 1 else piK β (x k) (x j)) =
+      ∏ j ∈ (univ.filter (fun j => j ∉ Set.range a)).erase k, piK β (x k) (x j) := by
+    rw [prod_ite, prod_const_one, one_mul]
+    refine prod_congr ?_ fun _ _ => rfl
+    ext j
+    simp only [mem_filter, mem_univ, true_and, mem_erase, not_or]
+    tauto
+  simp only [h2, h3, prod_mul_distrib]
+  ring
+
+theorem sum_extq {M : Type*} [AddCommMonoid M] (r : ℕ) (f : (Fin (r + 1) ↪ Fin n) → M) :
+    ∑ a' : Fin (r + 1) ↪ Fin n, f a' =
+      ∑ a : Fin r ↪ Fin n, ∑ k ∈ (univ.filter (fun j => j ∉ Set.range a)).attach,
+        f (extq a k.1 (mem_filter.mp k.2).2) := by
+  classical
+  rw [Finset.sum_sigma']
+  symm
+  refine Finset.sum_bij (fun p _ => extq p.1 p.2.1 (mem_filter.mp p.2.2).2) ?_ ?_ ?_ ?_
+  · intro p _; exact mem_univ _
+  · rintro ⟨a, k⟩ _ ⟨a', k'⟩ _ h
+    have ha : a = a' := by
+      ext i
+      have := congrArg (fun e : Fin (r + 1) ↪ Fin n => e (Fin.castSucc i)) h
+      simp only [extq_cast] at this
+      rw [this]
+    subst ha
+    have hkk : k.1 = k'.1 := by
+      have := congrArg (fun e : Fin (r + 1) ↪ Fin n => e (Fin.last r)) h
+      simpa only [extq_last] using this
+    rw [Subtype.ext hkk]
+  · intro a' _
+    have hk : a' (Fin.last r) ∉ Set.range (Fin.castSuccEmb.trans a') := by
+      rintro ⟨i, hi⟩
+      have := a'.injective hi
+      exact (Fin.castSucc_lt_last i).ne this
+    refine ⟨⟨Fin.castSuccEmb.trans a', ⟨a' (Fin.last r), mem_filter.mpr ⟨mem_univ _, hk⟩⟩⟩,
+      mem_sigma.mpr ⟨mem_univ _, mem_attach _ _⟩, ?_⟩
+    ext i
+    induction i using Fin.lastCases with
+    | last => rw [extq_last]
+    | cast i => rw [extq_cast]; rfl
+  · intro p _; rfl
+
+/-- Multiplying `GP~_κ` by `∏ (1 + β x_i)`: identities (a) and (b). -/
+theorem Gq_expand_q (β : K) (x : Fin n → K) (b : ℕ → K) (hβ : β ≠ 0) (hb1 : b 1 = 0)
+    (hx : Function.Injective x) (h2 : ∀ i, 2 + β * x i ≠ 0) (hβb : ∀ k, 1 + β * b k ≠ 0)
+    (r : ℕ) (κ : ℕ → ℕ) (hκr : κ r = 0) :
+    (∏ i, (1 + β * x i)) * Gq β x b r κ =
+      (∏ i ∈ range r, (1 + β * b (κ i + 1)))⁻¹ *
+        ∑ A ∈ (range r).powerset, β ^ A.card *
+          (Gq β x b r (kap κ A) + β * Gq β x b (r + 1) (kap κ (insert r A))) := by
+  classical
+  have hterm : ∀ a : Fin r ↪ Fin n,
+      (∏ i, (1 + β * x i)) * (Wq β x a * ∏ i : Fin r, facK β (x (a i)) b (κ i)) =
+        (∏ i ∈ range r, (1 + β * b (κ i + 1)))⁻¹ *
+          ∑ A ∈ (range r).powerset, β ^ A.card *
+            (Wq β x a * ∏ i : Fin r, facK β (x (a i)) b (kap κ A i) +
+              β * ∑ k ∈ (univ.filter (fun j => j ∉ Set.range a)).attach,
+                Wq β x (extq a k.1 (mem_filter.mp k.2).2) *
+                  ∏ i : Fin (r + 1),
+                    facK β (x (extq a k.1 (mem_filter.mp k.2).2 i)) b (kap κ (insert r A) i)) := by
+    intro a
+    have hP : ∏ i, (1 + β * x i) = (∏ i : Fin r, (1 + β * x (a i))) *
+        ∏ j ∈ univ.filter (fun j => j ∉ Set.range a), (1 + β * x j) := by
+      rw [← prod_filter_mul_prod_filter_not univ (fun j => j ∈ Set.range a)]
+      congr 1
+      have : univ.filter (fun j => j ∈ Set.range a) = univ.map a := by
+        ext j; simp [Set.mem_range]
+      rw [this, prod_map]
+    have hb := ident_b_q β hβ (univ.filter (fun j => j ∉ Set.range a)) x hx.injOn (fun k _ => h2 k)
+    have hk : ∀ (A : Finset ℕ) (k : {j // j ∈ univ.filter (fun j => j ∉ Set.range a)}),
+        Wq β x (extq a k.1 (mem_filter.mp k.2).2) *
+            ∏ i : Fin (r + 1),
+              facK β (x (extq a k.1 (mem_filter.mp k.2).2 i)) b (kap κ (insert r A) i) =
+          Wq β x a * (∏ i : Fin r, facK β (x (a i)) b (kap κ A i)) *
+            (x k.1 * ∏ j ∈ (univ.filter (fun j => j ∉ Set.range a)).erase k.1,
+              piK β (x k.1) (x j)) := by
+      intro A k
+      rw [Wq_extq, Fin.prod_univ_castSucc]
+      simp only [extq_cast, extq_last]
+      have e1 : ∀ i : Fin r, kap κ (insert r A) (Fin.castSucc i : Fin (r + 1)) = kap κ A i := by
+        intro i
+        have : (i : ℕ) ≠ r := i.isLt.ne
+        simp [kap, this]
+      have e2 : kap κ (insert r A) (Fin.last r : Fin (r + 1)) = 1 := by
+        simp [kap, hκr]
+      have e3 : facK β (x k.1) b 1 = x k.1 := by
+        simp [facK, oplusK, hb1]
+      simp only [e1, e2, e3]
+      ring
+    set S := ∑ k ∈ univ.filter (fun j => j ∉ Set.range a),
+      x k * ∏ j ∈ (univ.filter (fun j => j ∉ Set.range a)).erase k, piK β (x k) (x j) with hS
+    have hin : ∀ A : Finset ℕ,
+        ∑ k ∈ (univ.filter (fun j => j ∉ Set.range a)).attach,
+          Wq β x (extq a k.1 (mem_filter.mp k.2).2) *
+            ∏ i : Fin (r + 1),
+              facK β (x (extq a k.1 (mem_filter.mp k.2).2 i)) b (kap κ (insert r A) i) =
+        Wq β x a * (∏ i : Fin r, facK β (x (a i)) b (kap κ A i)) * S := by
+      intro A
+      simp only [hk]
+      rw [← mul_sum, hS]
+      congr 1
+      exact sum_attach _ (fun k => x k *
+        ∏ j ∈ (univ.filter (fun j => j ∉ Set.range a)).erase k, piK β (x k) (x j))
+    have h4 : ∀ A : Finset ℕ, β ^ A.card *
+        (Wq β x a * ∏ i : Fin r, facK β (x (a i)) b (kap κ A i) +
+          β * (Wq β x a * (∏ i : Fin r, facK β (x (a i)) b (kap κ A i)) * S)) =
+        (Wq β x a * (1 + β * S)) * (β ^ A.card * ∏ i : Fin r, facK β (x (a i)) b (kap κ A i)) :=
+      fun A => by ring
+    simp only [hin, h4, ← mul_sum]
+    rw [hP, hb]
+    calc (∏ i : Fin r, (1 + β * x (a i))) * (1 + β * S) *
+          (Wq β x a * ∏ i : Fin r, facK β (x (a i)) b (κ i))
+        = Wq β x a * (∏ i : Fin r, ((1 + β * x (a i)) * facK β (x (a i)) b (κ i))) *
+          (1 + β * S) := by
+          rw [prod_mul_distrib]; ring
+      _ = _ := by
+          rw [astep_q β x b hβb r κ a]; ring
+  unfold Gq
+  rw [mul_sum, sum_congr rfl fun a _ => hterm a, ← mul_sum, sum_comm]
+  congr 1
+  refine sum_congr rfl fun A _ => ?_
+  rw [← mul_sum, sum_add_distrib, ← mul_sum, sum_extq]
+
+/-! ### Lemma (Kchev): cancellation of the bad sets -/
+
+theorem Gq_zero_q (β : K) (x : Fin n → K) (b : ℕ → K) (m : ℕ) (κ : ℕ → ℕ) (h : n < m) :
+    Gq β x b m κ = 0 := by
+  haveI : IsEmpty (Fin m ↪ Fin n) := ⟨fun a => by
+    have := Fintype.card_le_of_embedding a
+    simp only [Fintype.card_fin] at this; omega⟩
+  unfold Gq
+  simp
+
+/-- Toggle `j` in `A`. -/
+def togq (A : Finset ℕ) (j : ℕ) : Finset ℕ := if j ∈ A then A.erase j else insert j A
+
+theorem mem_togq_of_ne {A : Finset ℕ} {j t : ℕ} (h : t ≠ j) : t ∈ togq A j ↔ t ∈ A := by
+  unfold togq; split_ifs <;> simp [h]
+
+theorem self_mem_togq (A : Finset ℕ) (j : ℕ) : j ∈ togq A j ↔ j ∉ A := by
+  unfold togq; by_cases h : j ∈ A <;> simp [h]
+
+theorem togq_togq (A : Finset ℕ) (j : ℕ) : togq (togq A j) j = A := by
+  ext t
+  by_cases h : t = j
+  · subst h; rw [self_mem_togq, self_mem_togq, not_not]
+  · rw [mem_togq_of_ne h, mem_togq_of_ne h]
+
+theorem togq_ne (A : Finset ℕ) (j : ℕ) : togq A j ≠ A := by
+  intro h
+  have := self_mem_togq A j
+  rw [h] at this
+  by_cases hj : j ∈ A
+  · exact (this.mp hj) hj
+  · exact hj (this.mpr hj)
+
+theorem bump_pairwise_q (μ : SP) {i : ℕ} (h1 : i ≤ μ.len)
+    (h3 : 0 < i → μ.part i + 1 < μ.part (i - 1)) : (bump μ.parts i).Pairwise (· > ·) := by
+  rw [List.pairwise_iff_getElem]
+  intro a b ha hb hab
+  rw [← List.getD_eq_getElem _ 0, ← List.getD_eq_getElem _ 0, getD_bump_q _ _ h1, getD_bump_q _ _ h1]
+  have hbl : b ≤ μ.len := by
+    rw [length_bump_q] at hb; simp only [SP.len] at h1 ⊢; split_ifs at hb <;> omega
+  have g := gap_q μ (b - a) a (by omega)
+  rw [show a + (b - a) = b by omega] at g
+  simp only [SP.part] at g h3
+  by_cases hb2 : b = a + 1
+  · subst hb2
+    by_cases hbi : a + 1 = i
+    · subst hbi
+      have := h3 (by omega)
+      simp only [Nat.add_sub_cancel] at this
+      split_ifs <;> omega
+    · split_ifs <;> omega
+  · split_ifs <;> omega
+
+/-- Identity (c) for the two sets `B ∌ j` and `B ∪ {j}`, when `j + 1 ∈ B` and the rows `j`, `j + 1`
+  of `κ + e_B` are equal. -/
+theorem pair_cancel_q (β : K) (x : Fin n → K) (b : ℕ → K) (hx : Function.Injective x) (r : ℕ)
+    (κ : ℕ → ℕ) (B : Finset ℕ) (j : ℕ) (hjB : j ∉ B) (hiB : j + 1 ∈ B) (hjr : j + 1 ≤ r)
+    (hκj : κ j = κ (j + 1) + 1) :
+    β ^ B.card * Gq β x b (r + if r ∈ B then 1 else 0) (kap κ B) +
+      β ^ (insert j B).card *
+        Gq β x b (r + if r ∈ insert j B then 1 else 0) (kap κ (insert j B)) = 0 := by
+  have hrj : r ≠ j := by omega
+  have hC : kap κ (insert j B) = fun t => kap κ B t + if t = j then 1 else 0 := by
+    funext t
+    by_cases h : t = j
+    · subst h; simp [kap, hjB]
+    · simp [kap, h]
+  have hm : j + 1 < r + if r ∈ B then 1 else 0 := by
+    by_cases h : j + 1 = r
+    · rw [← h, if_pos hiB]; omega
+    · split_ifs <;> omega
+  have heq : kap κ B j = kap κ B (j + 1) := by
+    simp [kap, hjB, hiB, hκj]
+  have hsw := Gq_swap_q β x b hx _ (kap κ B) j hm heq
+  rw [card_insert_of_notMem hjB, pow_succ, hC]
+  simp only [mem_insert, hrj, false_or]
+  linear_combination β ^ B.card * hsw
+
+/-- **Lemma (Kchev)** at a point of a field where the denominators do not vanish
+  (and `β ≠ 0`, `2 + β x_i ≠ 0`, which the proof of identity (b) uses). -/
+theorem kchev_field_q (β : K) (x : Fin n → K) (b : ℕ → K) (hβ : β ≠ 0)
+    (hb : b 1 = 0) (hx : Function.Injective x) (h2 : ∀ i, 2 + β * x i ≠ 0)
+    (hβb : ∀ k, 1 + β * b k ≠ 0) (μ : SP) (hμ : μ.len ≤ n) :
+    (∏ i, (1 + β * x i)) * GPt β x b μ.parts =
+      (∏ i ∈ range μ.len, (1 + β * b (μ.part i + 1)))⁻¹ *
+        ∑ A ∈ (addRows n μ.parts).powerset, β ^ A.card * GPt β x b (addBoxes μ.parts A) := by
+  classical
+  have hκr : μ.part μ.len = 0 := part_eq_zero_q μ le_rfl
+  have hgap : ∀ i, 0 < i → i ≤ μ.len → μ.part i + 1 ≤ μ.part (i - 1) := by
+    intro i h0 hi
+    have := gap_q μ 1 (i - 1) (by omega)
+    rwa [show i - 1 + 1 = i by omega] at this
+  set N := (range (μ.len + 1)).filter (fun i => 0 < i ∧ μ.part (i - 1) = μ.part i + 1) with hN
+  set T : Finset ℕ → K := fun A =>
+    Gq β x b (μ.len + if μ.len ∈ A then 1 else 0) (kap μ.part A) with hT
+  have hE := Gq_expand_q β x b hβ hb hx h2 hβb μ.len μ.part hκr
+  rw [GPt_eq_Gq β x b μ.parts μ.part (fun i _ => rfl)]
+  rw [show μ.parts.length = μ.len from rfl, hE]
+  congr 1
+  have h1 : ∑ A ∈ (range μ.len).powerset, β ^ A.card *
+        (Gq β x b μ.len (kap μ.part A) + β * Gq β x b (μ.len + 1) (kap μ.part (insert μ.len A))) =
+      ∑ A ∈ (range (μ.len + 1)).powerset, β ^ A.card * T A := by
+    rw [Finset.range_add_one, sum_powerset_insert (by simp), ← sum_add_distrib]
+    refine sum_congr rfl fun A hA => ?_
+    have hrA : μ.len ∉ A := fun h => by have := mem_powerset.mp hA h; simp at this
+    simp only [hT, hrA, if_false, add_zero, mem_insert_self, if_true, card_insert_of_notMem hrA,
+      pow_succ]
+    ring
+  rw [h1, ← sum_filter_add_sum_filter_not _ (fun A => ∀ i ∈ A, i ∉ N)]
+  -- the bad sets cancel
+  have hbad : ∑ A ∈ (range (μ.len + 1)).powerset.filter (fun A => ¬ ∀ i ∈ A, i ∉ N),
+      β ^ A.card * T A = 0 := by
+    set I : Finset ℕ → ℕ := fun A => if h : (A ∩ N).Nonempty then (A ∩ N).max' h else 0 with hI
+    have hIs : ∀ A, (A ∩ N).Nonempty → I A ∈ A ∧ I A ∈ N ∧ ∀ t ∈ A, t ∈ N → t ≤ I A := by
+      intro A h
+      have e : I A = (A ∩ N).max' h := by simp only [hI, dif_pos h]
+      have hm := (A ∩ N).max'_mem h
+      rw [← e] at hm
+      refine ⟨(mem_inter.mp hm).1, (mem_inter.mp hm).2, fun t ht htN => ?_⟩
+      rw [e]; exact le_max' _ _ (mem_inter.mpr ⟨ht, htN⟩)
+    have hNs : ∀ i, i ∈ N → 0 < i ∧ i ≤ μ.len ∧ μ.part (i - 1) = μ.part i + 1 := by
+      intro i hi
+      rw [hN, mem_filter, mem_range] at hi
+      exact ⟨hi.2.1, by omega, hi.2.2⟩
+    have hbadne : ∀ A, A ∈ (range (μ.len + 1)).powerset.filter (fun A => ¬ ∀ i ∈ A, i ∉ N) →
+        (A ∩ N).Nonempty := by
+      intro A hA
+      have := (mem_filter.mp hA).2
+      push_neg at this
+      obtain ⟨i, hi, hiN⟩ := this
+      exact ⟨i, mem_inter.mpr ⟨hi, hiN⟩⟩
+    have hinv : ∀ A, (A ∩ N).Nonempty →
+        (togq A (I A - 1) ∩ N).Nonempty ∧ I (togq A (I A - 1)) = I A := by
+      intro A h
+      obtain ⟨h1', h2', h3'⟩ := hIs A h
+      have hpos := (hNs _ h2').1
+      have hmem : I A ∈ togq A (I A - 1) := (mem_togq_of_ne (by omega)).mpr h1'
+      have hne' : (togq A (I A - 1) ∩ N).Nonempty := ⟨I A, mem_inter.mpr ⟨hmem, h2'⟩⟩
+      refine ⟨hne', le_antisymm ?_ ((hIs _ hne').2.2 _ hmem h2')⟩
+      obtain ⟨g1, g2, _⟩ := hIs _ hne'
+      by_cases ht : I (togq A (I A - 1)) = I A - 1
+      · omega
+      · exact h3' _ ((mem_togq_of_ne ht).mp g1) g2
+    apply Finset.sum_involution (fun A _ => togq A (I A - 1))
+    · intro A hA
+      have h := hbadne A hA
+      obtain ⟨h1', h2', _⟩ := hIs A h
+      obtain ⟨hpos, hle, hκ⟩ := hNs _ h2'
+      have hAsub := mem_powerset.mp (mem_filter.mp hA).1
+      have hi1 : I A - 1 + 1 = I A := by omega
+      by_cases hj : I A - 1 ∈ A
+      · -- `A = insert j B`, `B = A.erase j`
+        have hB := pair_cancel_q β x b hx μ.len μ.part (A.erase (I A - 1)) (I A - 1)
+          (notMem_erase _ _) (by rw [hi1]; exact mem_erase.mpr ⟨by omega, h1'⟩) (by omega)
+          (by rw [hi1]; exact hκ)
+        rw [insert_erase hj] at hB
+        have e : togq A (I A - 1) = A.erase (I A - 1) := by unfold togq; rw [if_pos hj]
+        rw [e]
+        linear_combination hB
+      · have hB := pair_cancel_q β x b hx μ.len μ.part A (I A - 1) hj (by rw [hi1]; exact h1')
+          (by omega) (by rw [hi1]; exact hκ)
+        have e : togq A (I A - 1) = insert (I A - 1) A := by unfold togq; rw [if_neg hj]
+        rw [e]
+        exact hB
+    · intro A _ _; exact togq_ne A _
+    · intro A hA
+      have h := hbadne A hA
+      obtain ⟨h1', h2', _⟩ := hIs A h
+      obtain ⟨hpos, hle, _⟩ := hNs _ h2'
+      have hAsub := mem_powerset.mp (mem_filter.mp hA).1
+      rw [mem_filter, mem_powerset]
+      refine ⟨fun t ht => ?_, fun hall => ?_⟩
+      · by_cases htj : t = I A - 1
+        · rw [htj, mem_range]; omega
+        · exact hAsub ((mem_togq_of_ne htj).mp ht)
+      · exact hall (I A) ((mem_togq_of_ne (by omega)).mpr h1') h2'
+    · intro A hA
+      show togq (togq A (I A - 1)) (I (togq A (I A - 1)) - 1) = A
+      rw [(hinv A (hbadne A hA)).2, togq_togq]
+  -- the good sets are the subsets of `addRows`, up to zero terms
+  have hgood : ∑ A ∈ (range (μ.len + 1)).powerset.filter (fun A => ∀ i ∈ A, i ∉ N),
+        β ^ A.card * T A =
+      ∑ A ∈ (addRows n μ.parts).powerset, β ^ A.card * GPt β x b (addBoxes μ.parts A) := by
+    have hAR : addRows n μ.parts ⊆ range (μ.len + 1) := filter_subset _ _
+    have hTA : ∀ A ∈ (addRows n μ.parts).powerset,
+        β ^ A.card * GPt β x b (addBoxes μ.parts A) = β ^ A.card * T A := by
+      intro A hA
+      have hAr := (mem_powerset.mp hA).trans hAR
+      rw [GPt_eq_Gq β x b (addBoxes μ.parts A) (kap μ.part A)
+        (fun i _ => by rw [getD_addBoxes_q μ.parts A hAr]; rfl), length_addBoxes_q]
+      rfl
+    rw [sum_congr rfl hTA]
+    symm
+    apply sum_subset
+    · intro A hA
+      rw [mem_powerset] at hA
+      rw [mem_filter, mem_powerset]
+      refine ⟨hA.trans hAR, fun i hi hiN => ?_⟩
+      have h3 : 0 < i → μ.part i + 1 < μ.part (i - 1) := (addRows_spec_q n μ.parts (hA hi)).2.1
+      rw [hN, mem_filter] at hiN
+      have := h3 hiN.2.1
+      omega
+    · intro A hA hnot
+      rw [mem_filter, mem_powerset] at hA
+      rw [mem_powerset] at hnot
+      obtain ⟨i, hiA, hi⟩ := not_subset.mp hnot
+      have hir : i ≤ μ.len := by have := hA.1 hiA; rw [mem_range] at this; omega
+      have hiN := hA.2 i hiA
+      have h3 : 0 < i → μ.part i + 1 < μ.part (i - 1) := by
+        intro h0
+        have g := hgap i h0 hir
+        have : μ.part (i - 1) ≠ μ.part i + 1 := fun h =>
+          hiN (by rw [hN, mem_filter, mem_range]; exact ⟨by omega, h0, h⟩)
+        omega
+      have hrn : i = μ.len ∧ n < μ.len + 1 := by
+        by_contra hcon
+        apply hi
+        simp only [addRows, mem_filter, mem_range]
+        refine ⟨by simp only [SP.len] at hir; omega, bump_pairwise_q μ hir h3, ?_⟩
+        rw [length_bump_q]
+        simp only [SP.len] at hir hμ hcon ⊢
+        split_ifs <;> omega
+      have hrA : μ.len ∈ A := by rw [← hrn.1]; exact hiA
+      simp only [hT, hrA, if_true]
+      rw [Gq_zero_q β x b _ _ hrn.2, mul_zero]
+  rw [hbad, add_zero, hgood]
+
+end KchevMain
+
+theorem kpoly_ne_q {n : ℕ} (a c : KVar n) :
+    (algebraMap (MvPolynomial (KVar n) ℚ) (KField n))
+      (1 + MvPolynomial.X a * MvPolynomial.X c) ≠ 0 := by
+  intro h
+  have h0 : (1 + MvPolynomial.X a * MvPolynomial.X c : MvPolynomial (KVar n) ℚ) = 0 := by
+    apply IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n)
+    rw [h, map_zero]
+  have := congrArg (MvPolynomial.eval (fun _ => (0 : ℚ))) h0
+  simp at this
+
+theorem kpoly2_ne_q {n : ℕ} (a c : KVar n) :
+    (2 : KField n) + (algebraMap (MvPolynomial (KVar n) ℚ) (KField n)) (MvPolynomial.X a) *
+      (algebraMap (MvPolynomial (KVar n) ℚ) (KField n)) (MvPolynomial.X c) ≠ 0 := by
+  intro h
+  have e : (algebraMap (MvPolynomial (KVar n) ℚ) (KField n)) (MvPolynomial.C 2) = 2 := by
+    rw [show (MvPolynomial.C 2 : MvPolynomial (KVar n) ℚ) = 2 from map_ofNat _ 2, map_ofNat]
+  have h0 : (MvPolynomial.C 2 + MvPolynomial.X a * MvPolynomial.X c : MvPolynomial (KVar n) ℚ) = 0 := by
+    apply IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n)
+    rw [map_add, map_mul, e, h, map_zero]
+  have := congrArg (MvPolynomial.eval (fun _ => (0 : ℚ))) h0
+  simp at this
+
+theorem lem_Kchev_q {n : ℕ} (μ : SP) (hμ : μ.len ≤ n) :
+    (∏ i, (1 + (kβ (n := n)) * kx i)) * GPt (kβ (n := n)) kx (kb (n := n)) μ.parts =
+      (∏ i ∈ range μ.len, (1 + (kβ (n := n)) * kb (μ.part i + 1)))⁻¹ *
+        ∑ A ∈ (addRows n μ.parts).powerset,
+          (kβ (n := n)) ^ A.card * GPt (kβ (n := n)) kx (kb (n := n)) (addBoxes μ.parts A) := by
+  apply kchev_field_q _ _ _ _ (by simp [kb]) _ _ _ μ hμ
+  · intro h
+    have h1 : (MvPolynomial.X (Sum.inr (Sum.inr ())) : MvPolynomial (KVar n) ℚ) = 0 := by
+      apply IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n)
+      rw [map_zero]; exact h
+    exact MvPolynomial.X_ne_zero _ h1
+  · intro i j hij
+    have h1 := IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n) hij
+    have h2 := MvPolynomial.X_injective h1
+    exact Sum.inl_injective h2
+  · intro i
+    exact kpoly2_ne_q (n := n) (Sum.inr (Sum.inr ())) (Sum.inl i)
+  · intro k
+    by_cases hk : k ≤ 1
+    · simp [kb, hk]
+    · have := kpoly_ne_q (n := n) (Sum.inr (Sum.inr ())) (Sum.inr (Sum.inl k))
+      simpa [kβ, kb, hk, map_add, map_mul] using this
+
+/-- **Lemma (Kchev).** `K`-Chevalley rule (known: BCMP, Sugimoto; direct proof in the note). -/
+theorem lem_Kchev (μ : SP) (hμ : μ.len ≤ n) :
+    (∏ i, (1 + (kβ (n := n)) * kx i)) * GPt (kβ (n := n)) kx (kb (n := n)) μ.parts =
+      (∏ i ∈ range μ.len, (1 + (kβ (n := n)) * kb (μ.part i + 1)))⁻¹ *
+        ∑ A ∈ (addRows n μ.parts).powerset, (kβ (n := n)) ^ A.card * GPt (kβ (n := n)) kx (kb (n := n)) (addBoxes μ.parts A) :=
+  lem_Kchev_q μ hμ
+
 theorem point_iii_q (la μ : SP) (h : μ.Subset la) (hs : μ.size < la.size) :
     (1 - qq ^ (la.size - μ.size)) * Fpt la μ.parts =
       ∑ A ∈ (minRows la μ.parts).powerset.filter (·.Nonempty),
         (-1) ^ (A.card - 1) * Fpt la (addBoxes μ.parts A) := by
-  have K := kchev_field_q (-1 : RatFunc ℚ) (xq la) bq (by simp [bq]) (xq_inj_q la)
-    (fun i => by
-      have : 1 + -1 * xq la i = qq ^ la.part i := by unfold xq; ring
-      rw [this]; exact pow_ne_zero _ qq_ne_zero_q)
+  have K := kchev_field_q (-1 : RatFunc ℚ) (xq la) bq (by norm_num) (by simp [bq]) (xq_inj_q la)
+    (fun i h => by
+      have h1 : qq ^ la.part i = -1 := by unfold xq at h; linear_combination h
+      have h2 : qq ^ (2 * la.part i) = 1 := by rw [mul_comm, pow_mul, h1]; norm_num
+      exact qpow_ne_one_q (by have := part_pos_q la i.isLt; omega) h2)
     (fun k => by
       rcases k with _ | k
       · simp [bq]
@@ -1398,7 +2134,7 @@ open Classical in
   `w_I(u;k) = x_k ⊕ b_{c(u)}`, `w_I(u;k') = x_k ⊖ b_{c(u)}` (`b_c = b (c+1)` here, `b 1 = 0`),
   at any point of any field where the denominators do not vanish. `GP_μ` is taken in the form
   `GPt` (sum over injective maps), as explained in the paper before Lemma (collapse). -/
-theorem in13_setvalued_q {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
+theorem in13_thm91_cited {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
     (hb : b 1 = 0) (hx : Function.Injective x) (hβx : ∀ i, 1 + β * x i ≠ 0)
     (hβb : ∀ k, 1 + β * b k ≠ 0) (μ : SP) (hμ : μ.len ≤ n) :
     GPt β x b μ.parts =
@@ -1478,7 +2214,7 @@ theorem lem_GBvalue_q (la μ : SP) (h : μ.Subset la) :
       rw [hb, div_eq_iff (inv_ne_zero hc)]
       field_simp
       ring
-  have hIN := in13_setvalued_q (-1 : RatFunc ℚ)
+  have hIN := in13_thm91_cited (-1 : RatFunc ℚ)
     (fun k : Fin la.len => (1 : RatFunc ℚ) - qq ^ Lof la (k, false)) bq (by simp [bq])
     (by rw [hrev]; exact (xq_inj_q la).comp Fin.revPerm.injective)
     (fun i => by
