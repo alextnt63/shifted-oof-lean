@@ -4031,6 +4031,14 @@ theorem schensted_Prsk_standardize_cited (u : List ℕ) :
       u.getD ((standardize u).idxOf e) 0 := by
   sorry
 
+/-- **Cited** — C. Schensted, *Longest increasing and decreasing subsequences*, Canad. J. Math. 13
+  (1961); see Sagan, *The Symmetric Group*, Thm 3.1.1 and §3.4 ff.: the insertion tableau of a
+  word over `[n]` is semistandard with entries in `[n]`. (Same statement as
+  `schensted_Prsk_ssyt_cited` of the further-closed branch; deduplicate on merge.) -/
+theorem schensted_Prsk_semistandard_cited (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
+    IsSSYT_ev n (Prsk u) := by
+  sorry
+
 /-! ### End of CITED BLOCK (Schensted insertion and evacuation) -/
 
 namespace TypeAEv
@@ -4379,12 +4387,6 @@ theorem rows_step_ev (u : List ℕ) (h : Unprimed (Pmix u)) : absRows (Pmix u) =
   rw [schensted_Prsk_standardize_cited u, ← hA]
   simp [Pmix, absRows, Function.comp_def]
 
-/-- **Paper step** (proof of Prop. (prop:typeA), "⇐": a violation appears at the first diagonal
-  bump and violations persist). -/
-theorem violation_step_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
-    (h : ValidShifted (evacA n X)) : Unprimed (PhiRows n X) := by
-  sorry
-
 theorem absRows_getD_ev (T : STab) (i t : ℕ) :
     ((absRows T).getD i []).getD t 0 = ((T.getD i []).getD t (0, false)).1 := by
   simp only [absRows, List.getD_eq_getElem?_getD, List.getElem?_map]
@@ -4549,6 +4551,514 @@ theorem unprimedTab_Phi_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n 
     exact ⟨hsh', hent, fun i t ht => by rw [hl, h0] at ht; omega,
       fun i t ht => by rw [hl, h0] at ht; omega⟩
 
+
+/-! #### Violations persist under Schensted insertion -/
+
+/-- A violation of validity in shifted position: `R(a+1, t) ≤ R(a, t+1)` (0-based). -/
+def Viol_ev (R : OTab) : Prop :=
+  ∃ a t, t < (R.getD (a + 1) []).length ∧ t + 1 < (R.getD a []).length ∧
+    (R.getD (a + 1) []).getD t 0 ≤ (R.getD a []).getD (t + 1) 0
+
+def RowsW_ev (R : OTab) : Prop :=
+  ∀ a t, t + 1 < (R.getD a []).length → (R.getD a []).getD t 0 ≤ (R.getD a []).getD (t + 1) 0
+
+def ColsS_ev (R : OTab) : Prop :=
+  ∀ a t, t < (R.getD (a + 1) []).length → t < (R.getD a []).length →
+    (R.getD a []).getD t 0 < (R.getD (a + 1) []).getD t 0
+
+def StrictShape_ev (R : OTab) : Prop :=
+  ∀ a, (R.getD (a + 1) []).length ≠ 0 → (R.getD (a + 1) []).length < (R.getD a []).length
+
+theorem not_valid_of_viol_ev (R : OTab) (h : Viol_ev R) : ¬ ValidShifted R := by
+  obtain ⟨a, t, h1, -, h3⟩ := h
+  intro hV
+  have := hV a t h1
+  omega
+
+theorem rowsW_tail_ev {row : List ℕ} {rest : OTab} (h : RowsW_ev (row :: rest)) : RowsW_ev rest :=
+  fun a t ht => by simpa using h (a + 1) t (by simpa using ht)
+
+theorem colsS_tail_ev {row : List ℕ} {rest : OTab} (h : ColsS_ev (row :: rest)) : ColsS_ev rest :=
+  fun a t h1 h2 => by simpa using h (a + 1) t (by simpa using h1) (by simpa using h2)
+
+theorem strict_tail_ev {row : List ℕ} {rest : OTab} (h : StrictShape_ev (row :: rest)) :
+    StrictShape_ev rest :=
+  fun a h1 => by simpa using h (a + 1) (by simpa using h1)
+
+theorem row_le_ev (row : List ℕ)
+    (hw : ∀ t, t + 1 < row.length → row.getD t 0 ≤ row.getD (t + 1) 0) :
+    ∀ d j, j + d < row.length → row.getD j 0 ≤ row.getD (j + d) 0 := by
+  intro d
+  induction d with
+  | zero => intro j _; exact le_refl _
+  | succ d ih => intro j hj; exact le_trans (ih j (by omega)) (hw (j + d) hj)
+
+theorem fi_some_ev {row : List ℕ} {x q : ℕ}
+    (h : row.findIdx? (fun y => decide (x < y)) = some q) :
+    q < row.length ∧ x < row.getD q 0 ∧ ∀ j < q, row.getD j 0 ≤ x := by
+  obtain ⟨hl, hp, hj⟩ := List.findIdx?_eq_some_iff_getElem.mp h
+  refine ⟨hl, by rw [List.getD_eq_getElem _ _ hl]; simpa using hp, fun j hjq => ?_⟩
+  rw [List.getD_eq_getElem _ _ (by omega)]
+  simpa using hj j hjq
+
+theorem fi_none_ev {row : List ℕ} {x : ℕ}
+    (h : row.findIdx? (fun y => decide (x < y)) = none) :
+    ∀ j < row.length, row.getD j 0 ≤ x := by
+  intro j hj
+  have := List.findIdx?_eq_none_iff.mp h (row.getD j 0) (getD_mem row 0 j hj)
+  simpa using this
+
+/-- Inserting into `rest` does not shorten its first row and does not increase its entries. -/
+theorem first_row_ev (rest : OTab) (y : ℕ) :
+    (rest.getD 0 []).length ≤ ((rskInsert rest y).1.getD 0 []).length ∧
+      ∀ t < (rest.getD 0 []).length,
+        ((rskInsert rest y).1.getD 0 []).getD t 0 ≤ (rest.getD 0 []).getD t 0 := by
+  cases rest with
+  | nil => simp
+  | cons r1 r2 =>
+    cases hf : r1.findIdx? (fun z => decide (y < z)) with
+    | none =>
+      rw [rsk_none_ev _ _ _ hf]
+      simp only [List.getD_cons_zero, List.length_append, List.length_cons, List.length_nil]
+      refine ⟨by omega, fun t ht => ?_⟩
+      rw [getD_concat_eb]; simp only [show t ≠ r1.length by omega, ↓reduceIte]; exact le_refl _
+    | some q =>
+      rw [rsk_some_ev _ _ _ q hf]
+      obtain ⟨f1, f2, -⟩ := fi_some_ev hf
+      simp only [List.getD_cons_zero, List.length_set]
+      refine ⟨le_refl _, fun t ht => ?_⟩
+      rw [getD_set_eb]
+      split_ifs with hq
+      · rw [← hq.1]; omega
+      · exact le_refl _
+
+/-- **Prop. (prop:typeA), "Violations persist".** -/
+theorem viol_persist_ev : ∀ (R : OTab) (x : ℕ), RowsW_ev R → ColsS_ev R → StrictShape_ev R →
+    StrictShape_ev (rskInsert R x).1 → Viol_ev R → Viol_ev (rskInsert R x).1
+  | [], x, _, _, _, _, hv => by
+    obtain ⟨a, t, h1, -, -⟩ := hv
+    simp at h1
+  | row :: rest, x, hw, hcs, hs, hs', hv => by
+    obtain ⟨a, t, h1, h2, h3⟩ := hv
+    cases hf : row.findIdx? (fun y => decide (x < y)) with
+    | none =>
+      rw [rsk_none_ev _ _ _ hf]
+      cases a with
+      | zero =>
+        simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add] at h1 h2 h3
+        refine ⟨0, t, by simpa using h1, by simp; omega, ?_⟩
+        simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+        rw [getD_concat_eb]
+        simp only [show t + 1 ≠ row.length by omega, ↓reduceIte]
+        exact h3
+      | succ a => exact ⟨a + 1, t, by simpa using h1, by simpa using h2, by simpa using h3⟩
+    | some p =>
+      rw [rsk_some_ev _ _ _ p hf] at hs' ⊢
+      simp only at hs' ⊢
+      cases a with
+      | succ a =>
+        have hv' : Viol_ev rest := ⟨a, t, by simpa using h1, by simpa using h2, by simpa using h3⟩
+        obtain ⟨a', t', g1, g2, g3⟩ := viol_persist_ev rest (row.getD p 0) (rowsW_tail_ev hw)
+          (colsS_tail_ev hcs) (strict_tail_ev hs) (strict_tail_ev hs') hv'
+        exact ⟨a' + 1, t', by simpa using g1, by simpa using g2, by simpa using g3⟩
+      | zero =>
+        simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add] at h1 h2 h3
+        by_cases hp : p = t + 1
+        · subst hp
+          cases rest with
+          | nil => simp at h1
+          | cons row1 rest2 =>
+            simp only [List.getD_cons_zero] at h1 h3
+            have hw1 : ∀ s, s + 1 < row1.length → row1.getD s 0 ≤ row1.getD (s + 1) 0 :=
+              fun s hs1 => by simpa using hw 1 s (by simpa using hs1)
+            have hw0 : ∀ s, s + 1 < row.length → row.getD s 0 ≤ row.getD (s + 1) 0 :=
+              fun s hs1 => by simpa using hw 0 s (by simpa using hs1)
+            have hle : ∀ j, j ≤ t → row1.getD j 0 ≤ row.getD (t + 1) 0 := by
+              intro j hj
+              have := row_le_ev row1 hw1 (t - j) j (by omega)
+              rw [show j + (t - j) = t by omega] at this
+              omega
+            have hcol : t + 1 < row1.length → row.getD (t + 1) 0 < row1.getD (t + 1) 0 :=
+              fun hlt => by simpa using hcs 0 (t + 1) (by simpa using hlt) (by simpa using h2)
+            cases hf1 : row1.findIdx? (fun z => decide (row.getD (t + 1) 0 < z)) with
+            | none =>
+              have hall := fi_none_ev hf1
+              have hlen : row1.length = t + 1 := by
+                by_contra hne
+                have hlt : t + 1 < row1.length := by omega
+                have := hall (t + 1) hlt
+                have := hcol hlt
+                omega
+              rw [rsk_none_ev _ _ _ hf1] at hs' ⊢
+              have hs0 := hs' 0 (by simp)
+              simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add, List.length_append,
+                List.length_cons, List.length_nil, List.length_set] at hs0
+              refine ⟨0, t + 1, by simp; omega, by simp; omega, ?_⟩
+              simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+              rw [getD_concat_eb, getD_set_eb]
+              simp only [hlen, ↓reduceIte, show ¬ (t + 1 = t + 1 + 1 ∧ t + 1 < row.length) by omega]
+              exact hw0 (t + 1) (by omega)
+            | some q =>
+              obtain ⟨fq1, fq2, fq3⟩ := fi_some_ev hf1
+              have hq : q = t + 1 := by
+                have h1' : t < q := by
+                  by_contra hc
+                  have := hle q (by omega)
+                  omega
+                by_contra hne
+                have := fq3 (t + 1) (by omega)
+                have := hcol (by omega)
+                omega
+              subst hq
+              rw [rsk_some_ev _ _ _ (t + 1) hf1] at hs' ⊢
+              have hs0 : row1.length < row.length := by
+                have := hs 0 (by
+                  simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]; omega)
+                simpa using this
+              refine ⟨0, t + 1, by simp; omega, by simp; omega, ?_⟩
+              simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+              rw [getD_set_eb, getD_set_eb]
+              simp only [fq1, and_self, ↓reduceIte,
+                show ¬ (t + 1 = t + 1 + 1 ∧ t + 1 < row.length) by omega]
+              exact hw0 (t + 1) (by omega)
+        · obtain ⟨l1, l2⟩ := first_row_ev rest (row.getD p 0)
+          refine ⟨0, t, lt_of_lt_of_le h1 l1, by simpa using h2, ?_⟩
+          simp only [List.getD_cons_succ, List.getD_cons_zero, zero_add]
+          rw [getD_set_eb]
+          simp only [show ¬ (p = t + 1 ∧ p < row.length) by omega, ↓reduceIte]
+          exact le_trans (l2 t h1) h3
+
+/-! #### A violation appears at the first diagonal bump -/
+
+/-- Below row `i`, column `0` strictly increases. -/
+def Col0_ev (P : STab) (i : ℕ) : Prop :=
+  ∀ r, i ≤ r → 0 < ln_eb P (r + 1) → ev_eb P r 0 < ev_eb P (r + 1) 0
+
+/-- From row `i` on, rows weakly increase. -/
+def RowW_ev (P : STab) (i : ℕ) : Prop :=
+  ∀ r, i ≤ r → ∀ t, t + 1 < ln_eb P r → ev_eb P r t ≤ ev_eb P r (t + 1)
+
+theorem col0_of_valid_ev {P : STab} (hV : Valid_eb P) : Col0_ev P 0 := by
+  intro r _ h
+  have hl := lt_len_of_ln_eb h
+  have h1 := hV.shape r hl
+  have h2 := hV.row r 0 (by omega)
+  have h3 := hV.col r 0 h
+  omega
+
+theorem rowW_of_valid_ev {P : STab} (hV : Valid_eb P) : RowW_ev P 0 :=
+  fun r _ t ht => (hV.row r t ht).le
+
+theorem absRows_len_ev (P : STab) (r : ℕ) : ((absRows P).getD r []).length = ln_eb P r := by
+  rw [absRows_getD_row_ev, List.length_map]; rfl
+
+theorem absRows_ev_ev (P : STab) (r t : ℕ) : ((absRows P).getD r []).getD t 0 = ev_eb P r t :=
+  absRows_getD_ev P r t
+
+/-- If the first entry of the first row of `rest` (if any) exceeds `y`, inserting `y` puts it at the
+  start of the first row. -/
+theorem first_bump_ev (rest : OTab) (y : ℕ)
+    (h : 0 < (rest.getD 0 []).length → y < (rest.getD 0 []).getD 0 0) :
+    0 < ((rskInsert rest y).1.getD 0 []).length ∧
+      ((rskInsert rest y).1.getD 0 []).getD 0 0 = y := by
+  cases rest with
+  | nil => simp [rskInsert]
+  | cons r1 r2 =>
+    simp only [List.getD_cons_zero] at h
+    cases hf : r1.findIdx? (fun z => decide (y < z)) with
+    | none =>
+      rw [rsk_none_ev _ _ _ hf]
+      have hall := fi_none_ev hf
+      have h0 : r1.length = 0 := by
+        by_contra hne
+        have := hall 0 (by omega)
+        have := h (by omega)
+        omega
+      simp only [List.getD_cons_zero, List.length_append, List.length_cons, List.length_nil]
+      refine ⟨by omega, ?_⟩
+      rw [getD_concat_eb]; simp [h0]
+    | some q =>
+      obtain ⟨f1, f2, f3⟩ := fi_some_ev hf
+      have hq : q = 0 := by
+        by_contra hne
+        have := f3 0 (by omega)
+        have := h (by omega)
+        omega
+      subst hq
+      rw [rsk_some_ev _ _ _ 0 hf]
+      simp only [List.getD_cons_zero, List.length_set]
+      refine ⟨f1, ?_⟩
+      rw [getD_set_eb]; simp [f1]
+
+theorem drop_getD_ev (L : List (List ℕ)) (i : ℕ) : (L.drop (i + 1)).getD 0 [] = L.getD (i + 1) [] := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+theorem unprimed_appendAt_ev (P : STab) (i v : ℕ) (hP : Unprimed P) :
+    Unprimed (appendAt P i (v, false)) := by
+  rw [← pc_zero_ev] at hP ⊢
+  rw [pc_appendAt_ev, hP]; rfl
+
+/-- **Prop. (prop:typeA), "A violation appears".** If inserting an unprimed letter into an
+  unprimed tableau produces a primed entry (a diagonal entry is bumped), the Schensted insertion
+  of the same letter creates a violation, provided the new shape is strict. -/
+theorem appear_ev (B : ℕ) : ∀ (f : ℕ) (P : STab) (v i : ℕ), Unprimed P → i ≤ P.length →
+    Col0_ev P i → RowW_ev P i →
+    (∀ e ∈ ents_eb P, e ≤ B) → v ≤ B → B - v < f →
+    ¬ Unprimed (mixedInsertAux f P (v, false) .row i).1 →
+    StrictShape_ev (rskInsert ((absRows P).drop i) v).1 →
+    Viol_ev (rskInsert ((absRows P).drop i) v).1 := by
+  intro f
+  induction f with
+  | zero => intro P v i _ _ _ _ _ _ h; omega
+  | succ f ih =>
+    intro P v i hP hi hc0 hrw hB hv hf hU hs'
+    rw [mixedInsertAux_succ_eb] at hU
+    cases hfi : (P.getD i []).findIdx? (fun y => decide (((v, false) : ML).1 < y.1)) with
+    | none =>
+      rw [row_step_none_eb P (v, false) i hfi] at hU
+      exact absurd (unprimed_appendAt_ev P i v hP) hU
+    | some pos =>
+      have hpos := (findIdx_some_eb hfi).1
+      have hil : i < P.length := by
+        by_contra hc
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hpos
+        simp at hpos
+      have hy : ((P.getD i []).getD pos (0, false)).2 = false :=
+        hP _ (getD_mem P [] i hil) _ (getD_mem _ (0, false) pos hpos)
+      obtain ⟨-, hc⟩ := step_content_eb P (v, false) .row i
+      rw [row_step_some_eb P (v, false) i pos hil hfi] at hU hc
+      unfold rowBump_eb at hU hc
+      have hg : ((P.getD i []).map (·.1)).getD pos 0 = ((P.getD i []).getD pos (0, false)).1 := by
+        rw [List.getD_eq_getElem _ _ (by simpa using hpos), List.getD_eq_getElem _ _ hpos]
+        simp
+      rw [absRows_drop_ev P i hil,
+        rsk_some_ev _ _ _ pos (by rw [findIdx_abs_ev]; exact hfi), hg] at hs' ⊢
+      simp only at hs' ⊢
+      by_cases h0 : pos = 0
+      · subst h0
+        have hlen : ((P.getD i []).map (·.1)).length = ln_eb P i := by simp [ln_eb]
+        have hb := first_bump_ev ((absRows P).drop (i + 1)) ((P.getD i []).getD 0 (0, false)).1 (by
+          intro hpos1
+          rw [drop_getD_ev] at hpos1 ⊢
+          rw [absRows_len_ev] at hpos1
+          rw [absRows_ev_ev]
+          exact hc0 i (le_refl _) hpos1)
+        obtain ⟨hb1, hb2⟩ := hb
+        have hs0 := hs' 0 (by
+          simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]; omega)
+        simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero, List.length_set, hlen] at hs0
+        have h2 : 1 < ln_eb P i := by omega
+        refine ⟨0, 0, ?_, ?_, ?_⟩
+        · simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]; exact hb1
+        · simp only [zero_add, List.getD_cons_zero, List.length_set, hlen]; exact h2
+        · simp only [zero_add, List.getD_cons_succ, List.getD_cons_zero]
+          rw [hb2, getD_set_eb]
+          simp only [show ¬ (0 = 1 ∧ 0 < ((P.getD i []).map (·.1)).length) by omega, ↓reduceIte]
+          have := hrw i (le_refl _) 0 (by omega)
+          have e1 : ((P.getD i []).map (·.1)).getD 1 0 = ev_eb P i 1 := by
+            rw [← absRows_getD_row_ev]; exact absRows_ev_ev P i 1
+          rw [e1]; exact this
+      · simp only [hy, Bool.not_false, Bool.true_and, beq_iff_eq, h0, ↓reduceIte] at hU hc
+        obtain ⟨hp, hlt, hmem⟩ := hc _ _ _ _ rfl
+        simp only [runR_eb] at hU
+        have hyB := hB _ hmem
+        have hye : (P.getD i []).getD pos (0, false) =
+            (((P.getD i []).getD pos (0, false)).1, false) := Prod.ext rfl hy
+        rw [hye] at hU
+        have hdrop : (absRows (P.set i ((P.getD i []).set pos (v, false)))).drop (i + 1) =
+            (absRows P).drop (i + 1) := by
+          rw [absRows_set_ev _ _ _ hil]
+          exact (take_mid_ev (absRows P) i _ _ (by simp [absRows]; omega)).2
+        have hv' := ih (P.set i ((P.getD i []).set pos (v, false)))
+          ((P.getD i []).getD pos (0, false)).1 (i + 1) (unprimed_set_ev P i pos v hP)
+          (by simp; omega)
+          (fun r hr h1 => by
+            rw [ln_set_eb] at h1
+            rw [ev_set_eb P i pos r 0 (v, false) hil hpos,
+              ev_set_eb P i pos (r + 1) 0 (v, false) hil hpos]
+            simp only [show ¬ (r = i ∧ 0 = pos) by omega, show ¬ (r + 1 = i ∧ 0 = pos) by omega,
+              ↓reduceIte]
+            exact hc0 r (by omega) h1)
+          (fun r hr t ht => by
+            rw [ln_set_eb] at ht
+            rw [ev_set_eb P i pos r t (v, false) hil hpos,
+              ev_set_eb P i pos r (t + 1) (v, false) hil hpos]
+            simp only [show ¬ (r = i ∧ t = pos) by omega, show ¬ (r = i ∧ t + 1 = pos) by omega,
+              ↓reduceIte]
+            exact hrw r (by omega) t ht)
+          (bound_next_eb hp hB (show ((v, false) : ML).1 ≤ B from hv)) hyB
+          (by have : v < ((P.getD i []).getD pos (0, false)).1 := hlt
+              omega) hU (by rw [hdrop]; exact strict_tail_ev hs')
+        rw [hdrop] at hv'
+        obtain ⟨a', t', g1, g2, g3⟩ := hv'
+        exact ⟨a' + 1, t', by simpa using g1, by simpa using g2, by simpa using g3⟩
+
+/-! #### Whole words -/
+
+theorem fold_viol_ev (B f : ℕ) (hf : B < f) : ∀ (l : List ℕ) (P : STab) (R : OTab),
+    Valid_eb P → (ents_eb P ++ l).Nodup → (∀ e ∈ ents_eb P, e ≤ B) → (∀ x ∈ l, x ≤ B) →
+    (Unprimed P → absRows P = R) → (¬ Unprimed P → Viol_ev R) →
+    (∀ j, j ≤ l.length →
+      RowsW_ev ((l.take j).foldl (fun R x => (rskInsert R x).1) R) ∧
+      ColsS_ev ((l.take j).foldl (fun R x => (rskInsert R x).1) R) ∧
+      StrictShape_ev ((l.take j).foldl (fun R x => (rskInsert R x).1) R)) →
+    ¬ Unprimed (l.foldl (insF_eb f) P) →
+    Viol_ev (l.foldl (fun R x => (rskInsert R x).1) R) := by
+  intro l
+  induction l with
+  | nil => intro P R _ _ _ _ _ h2 _ hU; exact h2 hU
+  | cons x l ih =>
+    intro P R hV hN hB hl h1 h2 hG hU
+    simp only [List.foldl_cons] at hU ⊢
+    have hx := hl x (by simp)
+    have hNx : ((x, false) : ML).1 :: ents_eb P |>.Nodup := by
+      have : (ents_eb P ++ x :: l).Nodup := hN
+      rw [List.nodup_append] at this
+      rw [List.nodup_cons]
+      refine ⟨fun hmem => ?_, this.1⟩
+      exact this.2.2 x hmem x (by simp) rfl
+    have hc := run_content_eb B f P (x, false) .row 0 hB hx (by simp only; omega)
+    have hV1 := (run_valid_eb B f P (x, false) .row 0 hV hNx (Or.inl rfl) hB hx
+      (by simp only; omega)).1
+    have hB1 : ∀ e ∈ ents_eb (insF_eb f P x), e ≤ B := by
+      intro e he
+      have := hc.subset he
+      simp only [List.mem_append, List.mem_singleton] at this
+      rcases this with h | h
+      · exact hB e h
+      · rw [h]; exact hx
+    have hN1 : (ents_eb (insF_eb f P x) ++ l).Nodup := by
+      have : (ents_eb P ++ [x] ++ l).Nodup := by simpa using hN
+      exact ((hc.append_right l).nodup_iff).mpr this
+    have hpc := pc_run_ev B f P (x, false) .row 0 hB hx (by simp only; omega)
+    have hUP : Unprimed (insF_eb f P x) → Unprimed P := fun hU1 => (pc_zero_ev P).mp (by
+      have h0 := (pc_zero_ev _).mpr hU1
+      have hb : b_ev (x, false) = 0 := rfl
+      unfold insF_eb at h0
+      omega)
+    have hG0 := hG 0 (by simp)
+    have hG1 := hG 1 (by simp)
+    simp only [List.take_zero, List.foldl_nil, List.take_succ_cons, List.foldl_cons] at hG0 hG1
+    apply ih (insF_eb f P x) (rskInsert R x).1 hV1 hN1 hB1 (fun y hy => hl y (by simp [hy]))
+    · intro hU1
+      have hP := hUP hU1
+      have hs := row_sim_ev B f P x 0 hP (by omega) hB hx (by omega) hU1
+      rw [← h1 hP]
+      exact hs
+    · intro hnU1
+      by_cases hP : Unprimed P
+      · have hR := h1 hP
+        subst hR
+        exact appear_ev B f P x 0 hP (by omega) (col0_of_valid_ev hV) (rowW_of_valid_ev hV) hB hx
+          (by omega) hnU1 hG1.2.2
+      · exact viol_persist_ev R x hG0.1 hG0.2.1 hG0.2.2 hG1.2.2 (h2 hP)
+    · intro j hj
+      have := hG (j + 1) (by simp; omega)
+      simpa using this
+    · exact hU
+
+theorem getD_map_ev (row : List ℕ) (φ : ℕ → ℕ) (s : ℕ) (hs : s < row.length) :
+    (row.map φ).getD s 0 = φ (row.getD s 0) := by
+  rw [List.getD_eq_getElem _ _ (by simpa using hs), List.getD_eq_getElem _ _ hs]; simp
+
+/-- Violations survive the passage from `st(u)` to `u`. -/
+theorem viol_map_ev (R : OTab) (φ : ℕ → ℕ) (hφ : ∀ a b, a ∈ R.flatten → b ∈ R.flatten → a ≤ b → φ a ≤ φ b)
+    (h : Viol_ev R) : Viol_ev (R.map fun row => row.map φ) := by
+  obtain ⟨a, t, h1, h2, h3⟩ := h
+  have hrow : ∀ i, (R.map fun row => row.map φ).getD i [] = (R.getD i []).map φ := by
+    intro i
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases R[i]? <;> simp
+  have hmem : ∀ i s, s < (R.getD i []).length → (R.getD i []).getD s 0 ∈ R.flatten := by
+    intro i s hs
+    have hi : i < R.length := by
+      by_contra hc
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hs
+      simp at hs
+    exact List.mem_flatten.mpr ⟨_, getD_mem R [] i hi, getD_mem _ 0 s hs⟩
+  refine ⟨a, t, by rw [hrow]; simpa using h1, by rw [hrow]; simpa using h2, ?_⟩
+  rw [hrow, hrow, getD_map_ev _ _ _ h1, getD_map_ev _ _ _ h2]
+  exact hφ _ _ (hmem _ _ h1) (hmem _ _ h2) h3
+
+/-- The letter of a label is weakly increasing in the label. -/
+theorem letter_mono_ev (u : List ℕ) (a b : ℕ) (ha : a ∈ standardize u) (hb : b ∈ standardize u)
+    (hab : a ≤ b) :
+    u.getD ((standardize u).idxOf a) 0 ≤ u.getD ((standardize u).idxOf b) 0 := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
+  have hnd := standardize_nodup_eb u
+  rw [List.Nodup.idxOf_getElem hnd, List.Nodup.idxOf_getElem hnd]
+  rw [standardize_length_eb] at hi hj
+  by_contra hc
+  push Not at hc
+  have := st_lt u j i hj hi (Or.inl hc)
+  rw [List.getD_eq_getElem _ _ (by rw [standardize_length_eb]; exact hj),
+    List.getD_eq_getElem _ _ (by rw [standardize_length_eb]; exact hi)] at this
+  omega
+
+/-- **Paper step** (proof of Prop. (prop:typeA): "every shape during the Schensted insertion of
+  `u` is strict"). In the note this follows from `Q_RSK(u) = U^o_μ`, i.e. from Lemma
+  (lem:inC1) and Step 1 of the proof of Lemma (lem:Q) (proved on the phi-ebsoot branch as
+  `Prsk_inv_C1_eb`, in the form `P_RSK(w⁻¹) = U^o_μ`) together with Schensted's symmetry
+  `Q_RSK(w) = P_RSK(w⁻¹)`: the letters of block `i` create the cells of row `i` from left to
+  right. Checked by `#eval` on 923 tableaux `X`. -/
+theorem strict_shapes_step_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (j : ℕ) :
+    StrictShape_ev (Prsk ((standardize (revComp n (readingWord X))).take j)) := by
+  sorry
+
+/-- **Prop. (prop:typeA), "⇐"**: a violation appears at the first diagonal bump, and violations
+  persist; so if `evac_A(X)` is valid in shifted position, `Φ(X)` is unprimed. -/
+theorem violation_step_ev (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (h : ValidShifted (evacA n X)) : Unprimed (PhiRows n X) := by
+  by_contra hnU
+  have hnUm : ¬ Unprimed (mixedPQ (standardize (revComp n (readingWord X)))).1 := by
+    intro hUm
+    apply hnU
+    intro row hrow e he
+    unfold PhiRows Pmix at hrow
+    obtain ⟨row', hrow', rfl⟩ := List.mem_map.mp hrow
+    obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
+    exact hUm row' hrow' e' he'
+  have hperm := standardize_perm_eb (revComp n (readingWord X))
+  have hmemw : ∀ x ∈ standardize (revComp n (readingWord X)),
+      1 ≤ x ∧ x ≤ (standardize (revComp n (readingWord X))).length := by
+    intro x hx
+    have := hperm.mem_iff.mp hx
+    rw [List.mem_range'_1] at this
+    rw [standardize_length_eb]; omega
+  have hmemw' : ∀ x, 1 ≤ x → x ≤ (standardize (revComp n (readingWord X))).length →
+      x ∈ standardize (revComp n (readingWord X)) := by
+    intro x h1 h2
+    apply hperm.mem_iff.mpr
+    rw [List.mem_range'_1]
+    rw [standardize_length_eb] at h2; omega
+  have hv := fold_viol_ev ((standardize (revComp n (readingWord X))).length + 1)
+    (4 * (standardize (revComp n (readingWord X))).length + 4) (by omega)
+    (standardize (revComp n (readingWord X))) [] [] valid_nil_eb
+    (by simpa [ents_eb] using standardize_nodup_eb (revComp n (readingWord X)))
+    (by simp [ents_eb]) (fun x hx => by have := hmemw x hx; omega) (fun _ => rfl)
+    (fun hc => absurd (fun row hrow => by simp at hrow) hc)
+    (by
+      intro j hj
+      rw [← Prsk_fold_ev]
+      have hs := schensted_Prsk_semistandard_cited _ ((standardize (revComp n (readingWord X))).take j)
+        (fun x hx => hmemw x (List.mem_of_mem_take hx))
+      exact ⟨hs.2.2.2.1, fun a t h1 _ => hs.2.2.2.2 a t h1, strict_shapes_step_ev n μ X hX j⟩)
+    (by rw [← mixedPQ_fst_eb]; exact hnUm)
+  rw [← Prsk_fold_ev] at hv
+  have hss := schensted_Prsk_semistandard_cited _ (standardize (revComp n (readingWord X))) hmemw
+  have hin : ∀ a, a ∈ (Prsk (standardize (revComp n (readingWord X)))).flatten →
+      a ∈ standardize (revComp n (readingWord X)) := by
+    intro a ha
+    obtain ⟨row, hrow, har⟩ := List.mem_flatten.mp ha
+    have := hss.2.2.1 row hrow a har
+    exact hmemw' a this.1 this.2
+  have hv' := viol_map_ev _ (fun e => (revComp n (readingWord X)).getD
+      ((standardize (revComp n (readingWord X))).idxOf e) 0)
+    (fun a b ha hb hab => letter_mono_ev _ a b (hin a ha) (hin b hb) hab) hv
+  rw [← schensted_Prsk_standardize_cited] at hv'
+  exact not_valid_of_viol_ev _ hv' h
 
 end TypeAEv
 
