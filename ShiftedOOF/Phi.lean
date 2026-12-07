@@ -10122,6 +10122,136 @@ theorem rep_canL_ev (hn : 0 < n) (Z : STab) (hsZ : shapeOf Z = μ.parts)
     exact decide_eq_decide.mpr (hR.fo_ev u)
 -- END-EV:ev2
 
+-- BEGIN-EV:ev3
+/-! #### `st(E(T)) = rect(st(T*))` -/
+
+/-- The cell map of the canonical form. -/
+def canFn_ev (C : List ((ℕ × ℕ) × ML)) (c : (ℕ × ℕ) × ML) : (ℕ × ℕ) × ML :=
+  (c.1, (c.2.1, c.2.2 && !decide (isFO_ev C c)))
+
+theorem rowCells_canL_ev (Z : STab) (i : ℕ) :
+    rowCells_ev (canL_ev Z) i = (rowCells_ev Z i).map (canFn_ev (cellsOf Z)) := by
+  have hl : ((canL_ev Z).getD i []).length = (Z.getD i []).length := by
+    rw [canL_row_ev, List.length_map, rowCells_len_ev]
+  apply List.ext_getElem (by rw [rowCells_len_ev, hl, List.length_map, rowCells_len_ev])
+  intro t h1 h2
+  have ht : t < (Z.getD i []).length := by
+    rw [rowCells_len_ev, hl] at h1; exact h1
+  rw [rowCells_get_ev _ i t (by rw [hl]; exact ht), List.getElem_map, rowCells_get_ev Z i t ht,
+    canL_row_ev, List.getD_eq_getElem _ _ (by simpa [rowCells_len_ev] using ht), List.getElem_map,
+    rowCells_get_ev Z i t ht]
+  rfl
+
+theorem cellsOf_canL_ev (Z : STab) :
+    cellsOf (canL_ev Z) = (cellsOf Z).map (canFn_ev (cellsOf Z)) := by
+  have hl : (canL_ev Z).length = Z.length := by simp [canL_ev]
+  rw [cellsOf_eq_ev, cellsOf_eq_ev, hl, List.map_flatMap]
+  apply List.flatMap_congr
+  intro i _
+  exact rowCells_canL_ev Z i
+
+/-- The standardization order within one letter. -/
+theorem ltS_same_ev (cs : List (ℕ × ℕ)) (f c : (ℕ × ℕ) × ML) (hk : f.2.1 = c.2.1)
+    (hpos : 1 ≤ c.2.1) :
+    ltS_ev cs f c ↔ (f.2.2 = true ∧ c.2.2 = false) ∨
+      (f.2.2 = c.2.2 ∧ (if c.2.2 then readPos cs f.1 > readPos cs c.1
+        else readPos cs f.1 < readPos cs c.1)) := by
+  unfold ltS_ev mcode code
+  rw [hk]
+  cases f.2.2 <;> cases c.2.2 <;> simp <;> omega
+
+/-- The standardization order between different letters. -/
+theorem ltS_diff_ev (cs : List (ℕ × ℕ)) (f c : (ℕ × ℕ) × ML) (hk : f.2.1 ≠ c.2.1)
+    (hf : 1 ≤ f.2.1) (hc : 1 ≤ c.2.1) : ltS_ev cs f c ↔ f.2.1 < c.2.1 := by
+  unfold ltS_ev mcode code
+  cases f.2.2 <;> cases c.2.2 <;> simp <;> omega
+
+/-- Passing to the canonical form does not change the standardization order. -/
+theorem can_ltS_ev (C : List ((ℕ × ℕ) × ML)) (hpos : PosC_ev C) (hci : CInj_ev C)
+    (f c : (ℕ × ℕ) × ML) (hf : f ∈ C) (hc : c ∈ C) :
+    ltS_ev (C.map (·.1)) (canFn_ev C f) (canFn_ev C c) ↔ ltS_ev (C.map (·.1)) f c := by
+  by_cases hk : f.2.1 = c.2.1
+  · rw [ltS_same_ev _ (canFn_ev C f) (canFn_ev C c) hk (hpos c hc), ltS_same_ev _ f c hk (hpos c hc)]
+    have hrp1 : isFO_ev C c → f ≠ c →
+        readPos (C.map (·.1)) c.1 < readPos (C.map (·.1)) f.1 := by
+      intro h hne
+      have h1 := h f hf hk
+      rcases rp_ne_gen_ev C f c hf hc (fun hh => hne (hci f hf c hc hh)) with h2 | h2 <;> omega
+    have hrp2 : isFO_ev C f → f ≠ c →
+        readPos (C.map (·.1)) f.1 < readPos (C.map (·.1)) c.1 := by
+      intro h hne
+      have h1 := h c hc hk.symm
+      rcases rp_ne_gen_ev C f c hf hc (fun hh => hne (hci f hf c hc hh)) with h2 | h2 <;> omega
+    simp only [canFn_ev]
+    by_cases hFf : isFO_ev C f
+    · by_cases hFc : isFO_ev C c
+      · have hfc : f = c := ((isFO_unique_ev C hci f c hf hc hk.symm hFc).mp hFf)
+        subst hfc
+        simp only [hFf, decide_true, Bool.not_true, Bool.and_false]
+        cases f.2.2 <;> simp
+      · have hne : f ≠ c := fun h => hFc (h ▸ hFf)
+        have := hrp2 hFf hne
+        simp only [hFf, hFc, decide_true, decide_false, Bool.not_true, Bool.not_false,
+          Bool.and_false, Bool.and_true]
+        cases f.2.2 <;> cases c.2.2 <;> simp <;> omega
+    · by_cases hFc : isFO_ev C c
+      · have hne : f ≠ c := fun h => hFf (h ▸ hFc)
+        have := hrp1 hFc hne
+        simp only [hFf, hFc, decide_true, decide_false, Bool.not_true, Bool.not_false,
+          Bool.and_false, Bool.and_true]
+        cases f.2.2 <;> cases c.2.2 <;> simp <;> omega
+      · simp only [hFf, hFc, decide_false, Bool.not_false, Bool.and_true]
+  · rw [ltS_diff_ev _ (canFn_ev C f) (canFn_ev C c) hk (hpos f hf) (hpos c hc),
+      ltS_diff_ev _ f c hk (hpos f hf) (hpos c hc)]
+    rfl
+
+theorem rk_canL_ev (Z : STab) (hpos : PosC_ev (cellsOf Z)) (c : (ℕ × ℕ) × ML)
+    (hc : c ∈ cellsOf Z) :
+    rkS_ev (cellsOf (canL_ev Z)) (canFn_ev (cellsOf Z) c) = rkS_ev (cellsOf Z) c := by
+  rw [cellsOf_canL_ev]
+  unfold rkS_ev
+  rw [List.filter_map, List.length_map]
+  congr 1
+  apply List.filter_congr
+  intro f hf
+  have hcs : ((cellsOf Z).map (canFn_ev (cellsOf Z))).map (·.1) = (cellsOf Z).map (·.1) := by
+    rw [List.map_map]; rfl
+  simp only [Function.comp_apply, hcs]
+  exact decide_eq_decide.mpr (can_ltS_ev _ hpos (cInj_cellsOf_ev Z) f c hf hc)
+
+theorem stdRows_canL_ev (Z : STab) (hpos : PosC_ev (cellsOf Z)) :
+    stdRows (canL_ev Z) = stdRows Z := by
+  have hl : (canL_ev Z).length = Z.length := by simp [canL_ev]
+  rw [stdRows_eq_ev, stdRows_eq_ev, hl]
+  apply List.map_congr_left
+  intro i hi
+  rw [rowCells_canL_ev, List.map_map]
+  apply List.map_congr_left
+  intro c hc
+  have hcZ : c ∈ cellsOf Z := by
+    rw [cellsOf_eq_ev]; exact List.mem_flatMap.mpr ⟨i, hi, hc⟩
+  simp only [Function.comp_apply]
+  rw [rk_canL_ev Z hpos c hcZ]
+
+/-- `st(E(T))` is `rect(st(T*))`, read row by row. -/
+theorem stdRows_evac_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
+    stdRows (shiftedEvac n T) = rowsOf (rectE_ev n T) T.length := by
+  obtain ⟨Z, hsZ, hrZ, -, hw, hperm⟩ := haiman_jdt_admissible_cited n μ T hT
+  obtain ⟨-, hs, hr, -⟩ := hT
+  have hlen : T.length = Z.length := by
+    have h1 : T.length = μ.parts.length := by rw [← hs]; simp [shapeOf]
+    have h2 : Z.length = μ.parts.length := by rw [← hsZ]; simp [shapeOf]
+    omega
+  rw [evac_eq_canL_ev n μ T Z hs hsZ hr hrZ hw hperm, stdRows_canL_ev Z (posC_ev n Z hrZ), hlen]
+  unfold stdRows
+  apply rowsOf_perm_ev _ _ hperm.symm
+  rw [stdMarked_eq_ev]
+  intro e he f hf h
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp he
+  obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hf
+  rw [cInj_cellsOf_ev Z c hc d hd h]
+-- END-EV:ev3
+
 /-- Lemma (lem:evacinv), Step 4: `E(T)` is a canonical element of `MST_P(μ, n)` of reversed
   weight. By `haiman_jdt_admissible_cited`, `rect(st(T*))` is the standardization of a
   semistandard marked tableau `Z`; `E(T)` is its canonical form (`evac_eq_canL_ev`), which lies in
