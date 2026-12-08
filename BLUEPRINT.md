@@ -13,9 +13,15 @@ Status: ✅ proved · 🔗 proved from other statements (inherits their `sorry`s
 **State 2026-12-08.** Every `sorry` in the project is inside a lemma named `*_cited` (33 lemmas: Ivanov 6,
 Phi 14, Further 9, Excited 2, ClosedFormula 1, QAnalogue 1); no ⬜ rows remain. Checked on the merged
 branch by a full `lake build` and a dependency trace (which `sorry` declarations each theorem uses).
-The cited statements were sanity-checked on small cases; theorem numbers in their docstrings come from
-the paper and were not checked against the sources. Exception: `in13_thm91_cited` was compared with the
-source (arXiv:1112.5223, §§2.1, 6.1, 9.1) on 2026-12-08 and is now stated in the form of the source.
+The cited statements were sanity-checked on small cases.
+
+**Audit of the 33 cited lemmas (2026-12-08, separate session; report `audit_33_cited_lemmas.md`, not in
+this repository).** Outcome as reported: 32 statements correct, including the edge cases (`∅`,
+characteristic, signs); one false, `haiman_rect_Pws_cited`, because `IsSYTord` does not force a partition
+shape (`l = [1, 2]`, `Q = [[1], [2, 3]]`). It is fixed in commit `92bae03` by the hypotheses
+`l.Pairwise (· ≥ ·)` and positive parts; `IsSYTord` itself is unchanged. In addition, `in13_thm91_cited`
+was compared with the source (arXiv:1112.5223, §§2.1, 6.1, 9.1) and is now stated in the form of the
+source, and the reference for `g_formula_cited` was confirmed.
 
 **Note edits of 2026-12-08** (`claims_AB.tex`, now 2266 lines). The five statements that had to be made
 precise in Lean are now explicit in the note; none of them was wrong there, the conditions were implicit.
