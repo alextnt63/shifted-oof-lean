@@ -9481,18 +9481,1673 @@ def vinv_ev (n k : ℕ) (S : OTab) : List ℕ :=
     | some c => rpY_ev cs c + 1
     | none => 0
 
-/-- **Paper step** (Lemma (lem:hook), "Reduction to a hook statistic"): the entries `≤ k` of
-  `E(S)` form `rect(Y)`, whose shape is that of `P_mix(v⁻¹)`. The note uses: restriction to an
-  initial segment of labels commutes with jeu de taquin slides; the rectification of a shifted
-  tableau is that of its reading word (Sagan; Worley; Choi–Nam–Oh, Prop. 2.4) and equals the
-  Worley–Sagan insertion tableau (Haiman, Cor. 6.3), whose shape is that of `Q_mix(v⁻¹)`, hence
-  of `P_mix(v⁻¹)` (Haiman, Thm. 6.10). These citations are not yet separated from the note's
-  own reduction. Checked by `#eval` on 2299 pairs `(S, k)`. -/
+/-! #### Shifted jeu de taquin and restriction to an initial segment of labels (`_rs`) -/
+
+theorem lk_mem_rs (L : LTab) (c : ℕ × ℕ) (a : ℕ) (h : lk L c = some a) : (c, a) ∈ L := by
+  unfold lk at h
+  rw [Option.map_eq_some_iff] at h
+  obtain ⟨e, he, rfl⟩ := h
+  have h1 := List.mem_of_find?_eq_some he
+  have h2 := List.find?_some he
+  have h3 : e.1 = c := by simpa using h2
+  rw [← h3]; exact h1
+
+theorem lk_none_rs (L : LTab) (c : ℕ × ℕ) (h : c ∉ L.map (·.1)) : lk L c = none := by
+  unfold lk
+  rw [Option.map_eq_none_iff, List.find?_eq_none]
+  intro e he h2
+  exact h (List.mem_map.2 ⟨e, he, by simpa using h2⟩)
+
+theorem not_mem_of_lk_rs (L : LTab) (c : ℕ × ℕ) (h : lk L c = none) : c ∉ L.map (·.1) := by
+  unfold lk at h
+  rw [Option.map_eq_none_iff, List.find?_eq_none] at h
+  intro hc
+  obtain ⟨e, he, rfl⟩ := List.mem_map.1 hc
+  exact h e he (by simp)
+
+theorem lab_unique_rs (L : LTab) (hnd : (L.map (·.1)).Nodup) (c : ℕ × ℕ) (a b : ℕ)
+    (ha : (c, a) ∈ L) (hb : (c, b) ∈ L) : a = b := by
+  have := List.inj_on_of_nodup_map hnd ha hb rfl
+  exact (Prod.mk.inj this).2
+
+theorem lk_eq_rs (L : LTab) (hnd : (L.map (·.1)).Nodup) (c : ℕ × ℕ) (a : ℕ) (h : (c, a) ∈ L) :
+    lk L c = some a := by
+  cases h1 : lk L c with
+  | none => exact absurd (List.mem_map.2 ⟨_, h, rfl⟩) (not_mem_of_lk_rs L c h1)
+  | some b => rw [lab_unique_rs L hnd c a b h (lk_mem_rs L c b h1)]
+
+theorem lk_filter_rs (L : LTab) (hnd : (L.map (·.1)).Nodup) (m : ℕ) (c : ℕ × ℕ) :
+    lk (L.filter fun e => decide (e.2 ≤ m)) c = (lk L c).filter (fun a => decide (a ≤ m)) := by
+  have hnd' : ((L.filter fun e => decide (e.2 ≤ m)).map (·.1)).Nodup :=
+    hnd.sublist (List.filter_sublist.map _)
+  cases h1 : lk L c with
+  | none =>
+    simp only [Option.filter_none]
+    apply lk_none_rs
+    intro hc
+    obtain ⟨e, he, rfl⟩ := List.mem_map.1 hc
+    exact not_mem_of_lk_rs L _ h1 (List.mem_map.2 ⟨e, (List.mem_filter.1 he).1, rfl⟩)
+  | some a =>
+    have ha := lk_mem_rs L c a h1
+    by_cases hp : a ≤ m
+    · simp only [Option.filter_some, hp, decide_true, ite_true]
+      exact lk_eq_rs _ hnd' c a (List.mem_filter.2 ⟨ha, by simpa using hp⟩)
+    · simp only [Option.filter_some, hp, decide_false, Bool.false_eq_true, ite_false]
+      apply lk_none_rs
+      intro hc
+      obtain ⟨e, he, hec⟩ := List.mem_map.1 hc
+      obtain ⟨heL, hem⟩ := List.mem_filter.1 he
+      have h2 : (c, e.2) ∈ L := by rw [← hec]; exact heL
+      have h3 := lab_unique_rs L hnd c _ _ h2 ha
+      simp only [decide_eq_true_eq] at hem
+      omega
+
+theorem mem_erase_rs (L : LTab) (c : ℕ × ℕ) (e : (ℕ × ℕ) × ℕ) :
+    e ∈ eraseCell L c ↔ e ∈ L ∧ e.1 ≠ c := by
+  unfold eraseCell; simp [List.mem_filter]
+
+theorem mem_erase_cells_rs (L : LTab) (c x : ℕ × ℕ) :
+    x ∈ (eraseCell L c).map (·.1) ↔ x ∈ L.map (·.1) ∧ x ≠ c := by
+  simp only [List.mem_map, mem_erase_rs]
+  constructor
+  · rintro ⟨e, ⟨h1, h2⟩, rfl⟩; exact ⟨⟨e, h1, rfl⟩, h2⟩
+  · rintro ⟨⟨e, h1, rfl⟩, h2⟩; exact ⟨e, ⟨h1, h2⟩, rfl⟩
+
+/-- The next step of a slide with hole `c`: the cell the hole moves to, with its label. -/
+def nxt_rs (L : LTab) (c : ℕ × ℕ) : Option ((ℕ × ℕ) × ℕ) :=
+  match lk L (c.1, c.2 + 1), (if c.1 + 1 ≤ c.2 then lk L (c.1 + 1, c.2) else none) with
+  | none, none => none
+  | some a, none => some ((c.1, c.2 + 1), a)
+  | none, some b => some ((c.1 + 1, c.2), b)
+  | some a, some b => if a < b then some ((c.1, c.2 + 1), a) else some ((c.1 + 1, c.2), b)
+
+theorem slide_succ_rs (f : ℕ) (L : LTab) (c : ℕ × ℕ) :
+    slide (f + 1) L c =
+      match nxt_rs L c with
+      | none => L
+      | some e => slide f ((c, e.2) :: eraseCell L e.1) e.1 := by
+  obtain ⟨i, j⟩ := c
+  rw [slide]
+  unfold nxt_rs
+  dsimp only
+  cases lk L (i, j + 1) <;> cases (if i + 1 ≤ j then lk L (i + 1, j) else none) <;> dsimp only
+  split <;> rfl
+
+theorem nxt_spec_rs (L : LTab) (c : ℕ × ℕ) (e : (ℕ × ℕ) × ℕ) (h : nxt_rs L c = some e) :
+    lk L e.1 = some e.2 ∧
+    ((e.1 = (c.1, c.2 + 1) ∧ ∀ b, c.1 + 1 ≤ c.2 → lk L (c.1 + 1, c.2) = some b → e.2 < b) ∨
+     (e.1 = (c.1 + 1, c.2) ∧ c.1 + 1 ≤ c.2 ∧ ∀ a, lk L (c.1, c.2 + 1) = some a → e.2 ≤ a)) := by
+  unfold nxt_rs at h
+  by_cases hd : c.1 + 1 ≤ c.2
+  · simp only [hd, ite_true] at h
+    cases h1 : lk L (c.1, c.2 + 1) with
+    | none =>
+      cases h2 : lk L (c.1 + 1, c.2) with
+      | none => simp [h1, h2] at h
+      | some b =>
+        simp only [h1, h2, Option.some.injEq] at h
+        subst h
+        exact ⟨h2, Or.inr ⟨rfl, hd, fun a ha => by simp at ha⟩⟩
+    | some a =>
+      cases h2 : lk L (c.1 + 1, c.2) with
+      | none =>
+        simp only [h1, h2, Option.some.injEq] at h
+        subst h
+        exact ⟨h1, Or.inl ⟨rfl, fun b _ hb => by simp at hb⟩⟩
+      | some b =>
+        simp only [h1, h2] at h
+        by_cases hab : a < b
+        · simp only [hab, ite_true, Option.some.injEq] at h
+          subst h
+          exact ⟨h1, Or.inl ⟨rfl, fun b' _ hb => by simp at hb; omega⟩⟩
+        · simp only [hab, ite_false, Option.some.injEq] at h
+          subst h
+          exact ⟨h2, Or.inr ⟨rfl, hd, fun a' ha => by simp at ha; omega⟩⟩
+  · simp only [hd, ite_false] at h
+    cases h1 : lk L (c.1, c.2 + 1) with
+    | none => simp [h1] at h
+    | some a =>
+      simp only [h1, Option.some.injEq] at h
+      subst h
+      exact ⟨h1, Or.inl ⟨rfl, fun b hb _ => absurd hb hd⟩⟩
+
+theorem nxt_none_rs (L : LTab) (c : ℕ × ℕ) (h : nxt_rs L c = none) :
+    lk L (c.1, c.2 + 1) = none ∧ (c.1 + 1 ≤ c.2 → lk L (c.1 + 1, c.2) = none) := by
+  unfold nxt_rs at h
+  by_cases hd : c.1 + 1 ≤ c.2
+  · simp only [hd, ite_true] at h
+    cases h1 : lk L (c.1, c.2 + 1) <;> cases h2 : lk L (c.1 + 1, c.2) <;>
+      simp only [h1, h2] at h
+    · exact ⟨rfl, fun _ => rfl⟩
+    · simp at h
+    · simp at h
+    · split at h <;> simp at h
+  · simp only [hd, ite_false] at h
+    cases h1 : lk L (c.1, c.2 + 1) <;> simp only [h1] at h
+    · exact ⟨rfl, fun h' => absurd h' hd⟩
+    · simp at h
+
+theorem nxt_filter_rs (L : LTab) (hnd : (L.map (·.1)).Nodup) (m : ℕ) (c : ℕ × ℕ) :
+    nxt_rs (L.filter fun e => decide (e.2 ≤ m)) c =
+      (nxt_rs L c).filter (fun e => decide (e.2 ≤ m)) := by
+  unfold nxt_rs
+  rw [lk_filter_rs L hnd, lk_filter_rs L hnd]
+  by_cases hd : c.1 + 1 ≤ c.2
+  · simp only [hd, ite_true]
+    cases h1 : lk L (c.1, c.2 + 1) with
+    | none =>
+      cases h2 : lk L (c.1 + 1, c.2) with
+      | none => simp
+      | some b => by_cases hb : b ≤ m <;> simp [Option.filter_some, hb]
+    | some a =>
+      cases h2 : lk L (c.1 + 1, c.2) with
+      | none => by_cases ha : a ≤ m <;> simp [Option.filter_some, ha]
+      | some b =>
+        by_cases ha : a ≤ m <;> by_cases hb : b ≤ m <;> by_cases hab : a < b <;>
+          simp [Option.filter_some, ha, hb, hab] <;> omega
+  · simp only [hd, ite_false]
+    cases h1 : lk L (c.1, c.2 + 1) with
+    | none => simp
+    | some a => by_cases ha : a ≤ m <;> simp [Option.filter_some, ha]
+
+/-- Labels increase from north-west to south-east. -/
+def Mono_rs (L : LTab) : Prop :=
+  ∀ e ∈ L, ∀ f ∈ L, e.1.1 ≤ f.1.1 → e.1.2 ≤ f.1.2 → e.1 ≠ f.1 → e.2 < f.2
+
+/-- Distinct entries have distinct labels. -/
+def LabInj_rs (L : LTab) : Prop := ∀ e ∈ L, ∀ f ∈ L, e.2 = f.2 → e = f
+
+/-- Once every label weakly south-east of the hole exceeds `m`, the slide no longer touches
+  the labels `≤ m`. -/
+theorem slide_big_rs (m : ℕ) : ∀ (f : ℕ) (L : LTab) (c : ℕ × ℕ),
+    (∀ e ∈ L, c.1 ≤ e.1.1 → c.2 ≤ e.1.2 → m < e.2) →
+    (slide f L c).filter (fun e => decide (e.2 ≤ m)) = L.filter (fun e => decide (e.2 ≤ m)) := by
+  intro f
+  induction f with
+  | zero => intro L c _; rw [slide]
+  | succ f ih =>
+    intro L c hG
+    rw [slide_succ_rs]
+    cases h : nxt_rs L c with
+    | none => rfl
+    | some e =>
+      dsimp only
+      obtain ⟨hlk, hpos⟩ := nxt_spec_rs L c e h
+      have hmem := lk_mem_rs L _ _ hlk
+      have hse : c.1 ≤ e.1.1 ∧ c.2 ≤ e.1.2 := by
+        rcases hpos with ⟨h1, _⟩ | ⟨h1, _⟩ <;> rw [h1] <;> simp
+      have hem : m < e.2 := hG _ hmem hse.1 hse.2
+      rw [ih]
+      · rw [List.filter_cons_of_neg (by simpa using hem)]
+        unfold eraseCell
+        rw [List.filter_filter]
+        apply List.filter_congr
+        intro x hx
+        by_cases hxc : x.1 = e.1
+        · have := hG x hx (by rw [hxc]; exact hse.1) (by rw [hxc]; exact hse.2)
+          have h4 : ¬ x.2 ≤ m := by omega
+          simp [hxc, h4]
+        · simp [hxc]
+      · intro x hx h1 h2
+        rcases List.mem_cons.1 hx with rfl | hx
+        · exact hem
+        · exact hG x ((mem_erase_rs _ _ _).1 hx).1 (by omega) (by omega)
+
+/-- Invariant for the restriction of one slide: distinct cells, the hole is empty, and the
+  labels weakly south-east of the hole increase. -/
+def VInv_rs (L : LTab) (c : ℕ × ℕ) : Prop :=
+  (L.map (·.1)).Nodup ∧ c ∉ L.map (·.1) ∧
+  ∀ e ∈ L, ∀ f ∈ L, c.1 ≤ e.1.1 → c.2 ≤ e.1.2 → e.1.1 ≤ f.1.1 → e.1.2 ≤ f.1.2 → e.1 ≠ f.1 →
+    e.2 < f.2
+
+theorem nxt_ne_rs (L : LTab) (c : ℕ × ℕ) (e : (ℕ × ℕ) × ℕ) (h : nxt_rs L c = some e) :
+    e.1 ≠ c ∧ c.1 ≤ e.1.1 ∧ c.2 ≤ e.1.2 ∧ (c.1 < e.1.1 ∨ c.2 < e.1.2) := by
+  obtain ⟨_, hpos⟩ := nxt_spec_rs L c e h
+  rcases hpos with ⟨h1, _⟩ | ⟨h1, _⟩
+  · rw [h1]
+    refine ⟨fun h2 => ?_, le_refl _, by simp, Or.inr (by simp)⟩
+    have := congrArg Prod.snd h2
+    simp at this
+  · rw [h1]
+    refine ⟨fun h2 => ?_, by simp, le_refl _, Or.inl (by simp)⟩
+    have := congrArg Prod.fst h2
+    simp at this
+
+theorem vinv_step_rs (L : LTab) (c : ℕ × ℕ) (hV : VInv_rs L c) (e : (ℕ × ℕ) × ℕ)
+    (h : nxt_rs L c = some e) : VInv_rs ((c, e.2) :: eraseCell L e.1) e.1 := by
+  obtain ⟨hnd, hc, hmono⟩ := hV
+  obtain ⟨hne, hs1, hs2, hs3⟩ := nxt_ne_rs L c e h
+  refine ⟨?_, ?_, ?_⟩
+  · rw [List.map_cons, List.nodup_cons]
+    exact ⟨fun hx => hc ((mem_erase_cells_rs _ _ _).1 hx).1,
+      hnd.sublist (List.filter_sublist.map _)⟩
+  · rw [List.map_cons, List.mem_cons]
+    rintro (h1 | h1)
+    · exact hne h1
+    · exact ((mem_erase_cells_rs _ _ _).1 h1).2 rfl
+  · intro x hx y hy h1 h2 h3 h4 h5
+    have hxL : x ∈ L := by
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exfalso; dsimp only at h1 h2; omega
+      · exact ((mem_erase_rs _ _ _).1 hx).1
+    have hyL : y ∈ L := by
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exfalso; dsimp only at h3 h4; omega
+      · exact ((mem_erase_rs _ _ _).1 hy).1
+    exact hmono x hxL y hyL (by omega) (by omega) h3 h4 h5
+
+/-- **Restriction commutes with a slide** (the note's own step in Lemma (lem:hook)). -/
+theorem slide_restrict_rs (m : ℕ) : ∀ (f : ℕ) (L : LTab) (c : ℕ × ℕ), VInv_rs L c →
+    (slide f L c).filter (fun e => decide (e.2 ≤ m)) =
+      slide f (L.filter fun e => decide (e.2 ≤ m)) c := by
+  intro f
+  induction f with
+  | zero => intro L c _; rw [slide, slide]
+  | succ f ih =>
+    intro L c hV
+    rw [slide_succ_rs, slide_succ_rs, nxt_filter_rs L hV.1]
+    cases h : nxt_rs L c with
+    | none => rfl
+    | some e =>
+      obtain ⟨hlk, _⟩ := nxt_spec_rs L c e h
+      have hmem := lk_mem_rs L _ _ hlk
+      obtain ⟨hne, hs1, hs2, hs3⟩ := nxt_ne_rs L c e h
+      by_cases hem : e.2 ≤ m
+      · simp only [Option.filter_some, hem, decide_true, ite_true]
+        rw [ih _ _ (vinv_step_rs L c hV e h), List.filter_cons_of_pos (by simpa using hem)]
+        congr 2
+        unfold eraseCell
+        rw [List.filter_filter, List.filter_filter]
+        apply List.filter_congr
+        intro x _
+        rw [Bool.and_comm]
+      · simp only [Option.filter_some, hem, decide_false, Bool.false_eq_true, ite_false]
+        rw [slide_big_rs]
+        · rw [List.filter_cons_of_neg (by simpa using hem)]
+          unfold eraseCell
+          rw [List.filter_filter]
+          apply List.filter_congr
+          intro x hx
+          by_cases hxc : x.1 = e.1
+          · have h2 : (e.1, x.2) ∈ L := by rw [← hxc]; exact hx
+            have h3 := lab_unique_rs L hV.1 _ _ _ h2 hmem
+            have h4 : ¬ x.2 ≤ m := by omega
+            simp [hxc, h4]
+          · simp [hxc]
+        · intro x hx h1 h2
+          rcases List.mem_cons.1 hx with rfl | hx
+          · dsimp only; omega
+          · obtain ⟨hxL, hxc⟩ := (mem_erase_rs _ _ _).1 hx
+            have := hV.2.2 _ hmem x hxL hs1 hs2 h1 h2 (Ne.symm hxc)
+            dsimp only at this
+            omega
+
+/-- Number of entries weakly south-east of the hole: a bound for the length of a slide. -/
+def seLen_rs (L : LTab) (c : ℕ × ℕ) : ℕ :=
+  (L.filter fun e => decide (c.1 ≤ e.1.1 ∧ c.2 ≤ e.1.2)).length
+
+theorem filter_len_lt_rs {α : Type*} (l : List α) (p q : α → Bool) (x : α) (hx : x ∈ l)
+    (hq : q x = true) (hp : p x = false) (himp : ∀ y ∈ l, p y = true → q y = true) :
+    (l.filter p).length < (l.filter q).length := by
+  have h1 : l.filter p = (l.filter q).filter p := by
+    rw [List.filter_filter]
+    apply List.filter_congr
+    intro y hy
+    by_cases hpy : p y = true
+    · simp [hpy, himp y hy hpy]
+    · simp [hpy]
+  rw [h1]
+  apply List.length_filter_lt_length_iff_exists.2
+  exact ⟨x, List.mem_filter.2 ⟨hx, hq⟩, by simp [hp]⟩
+
+theorem seLen_le_rs (L : LTab) (c : ℕ × ℕ) : seLen_rs L c ≤ L.length :=
+  List.length_filter_le _ _
+
+theorem seLen_step_rs (L : LTab) (c : ℕ × ℕ) (e : (ℕ × ℕ) × ℕ) (h : nxt_rs L c = some e) :
+    seLen_rs ((c, e.2) :: eraseCell L e.1) e.1 < seLen_rs L c := by
+  obtain ⟨hlk, _⟩ := nxt_spec_rs L c e h
+  have hmem := lk_mem_rs L _ _ hlk
+  obtain ⟨hne, hs1, hs2, hs3⟩ := nxt_ne_rs L c e h
+  unfold seLen_rs
+  rw [List.filter_cons_of_neg (by simp only [decide_eq_true_eq]; omega)]
+  unfold eraseCell
+  rw [List.filter_filter]
+  apply filter_len_lt_rs L _ _ (e.1, e.2) hmem
+  · simp only [decide_eq_true_eq]; exact ⟨hs1, hs2⟩
+  · simp
+  · intro y _ hy
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hy ⊢
+    omega
+
+theorem slide_fuel_rs : ∀ (f g : ℕ) (L : LTab) (c : ℕ × ℕ), seLen_rs L c < f → seLen_rs L c < g →
+    slide f L c = slide g L c := by
+  intro f
+  induction f with
+  | zero => intro g L c h; omega
+  | succ f ih =>
+    intro g L c hf hg
+    cases g with
+    | zero => omega
+    | succ g =>
+      rw [slide_succ_rs, slide_succ_rs]
+      cases h : nxt_rs L c with
+      | none => rfl
+      | some e =>
+        have := seLen_step_rs L c e h
+        exact ih g _ _ (by omega) (by omega)
+
+/-- Invariant of a slide: the cells of `L` together with the hole `c` form the fixed set `D`,
+  the labels of `L` increase to the south-east and are distinct. -/
+structure SlideInv_rs (D : ℕ × ℕ → Prop) (L : LTab) (c : ℕ × ℕ) : Prop where
+  nd : (L.map (·.1)).Nodup
+  hole : c ∉ L.map (·.1)
+  dom : ∀ x, D x ↔ (x = c ∨ x ∈ L.map (·.1))
+  mono : Mono_rs L
+  inj : LabInj_rs L
+
+theorem slideInv_step_rs (D : ℕ × ℕ → Prop)
+    (hrow : ∀ i j1 j2 j3, D (i, j1) → D (i, j3) → j1 ≤ j2 → j2 ≤ j3 → D (i, j2))
+    (hcol : ∀ j i1 i2 i3, D (i1, j) → D (i3, j) → i1 ≤ i2 → i2 ≤ i3 → D (i2, j))
+    (hdiag : ∀ x, D x → x.1 ≤ x.2)
+    (L : LTab) (c : ℕ × ℕ) (hJ : SlideInv_rs D L c) (e : (ℕ × ℕ) × ℕ)
+    (h : nxt_rs L c = some e) : SlideInv_rs D ((c, e.2) :: eraseCell L e.1) e.1 := by
+  obtain ⟨hlk, hpos⟩ := nxt_spec_rs L c e h
+  have hmem : (e.1, e.2) ∈ L := lk_mem_rs L _ _ hlk
+  have hecell : e.1 ∈ L.map (·.1) := List.mem_map.2 ⟨_, hmem, rfl⟩
+  obtain ⟨hne, hs1, hs2, hs3⟩ := nxt_ne_rs L c e h
+  have hDc : D c := (hJ.dom c).2 (Or.inl rfl)
+  -- every entry weakly south-east of the hole, other than the one that moves, has a larger label
+  have key : ∀ y ∈ L, c.1 ≤ y.1.1 → c.2 ≤ y.1.2 → y.1 ≠ e.1 → e.2 < y.2 := by
+    intro y hy h1 h2 hyc
+    have hDy : D y.1 := (hJ.dom _).2 (Or.inr (List.mem_map.2 ⟨_, hy, rfl⟩))
+    have hyne : y.1 ≠ c := fun h3 => hJ.hole (h3 ▸ List.mem_map.2 ⟨_, hy, rfl⟩)
+    rcases hpos with ⟨hc', hdn⟩ | ⟨hc', hd, hrt⟩
+    · by_cases hy2 : c.2 + 1 ≤ y.1.2
+      · exact hJ.mono _ hmem y hy (by rw [hc']; exact h1) (by rw [hc']; exact hy2)
+          (Ne.symm hyc)
+      · have hyj : y.1.2 = c.2 := by omega
+        have hyi : c.1 + 1 ≤ y.1.1 := by
+          by_contra hcon
+          exact hyne (Prod.ext (by omega) hyj)
+        have hdg := hdiag _ hDy
+        have hD1 : D (c.1 + 1, c.2) :=
+          hcol c.2 c.1 (c.1 + 1) y.1.1 hDc (by rw [← hyj]; exact hDy) (by omega) hyi
+        rcases (hJ.dom _).1 hD1 with h3 | h3
+        · have := congrArg Prod.fst h3
+          simp at this
+        · obtain ⟨z, hz, hz1⟩ := List.mem_map.1 h3
+          have hz' : ((c.1 + 1, c.2), z.2) ∈ L := by rw [← hz1]; exact hz
+          have h4 := hdn z.2 (by omega) (lk_eq_rs L hJ.nd _ _ hz')
+          by_cases h5 : y.1 = (c.1 + 1, c.2)
+          · have h6 : ((c.1 + 1, c.2), y.2) ∈ L := by rw [← h5]; exact hy
+            rw [lab_unique_rs L hJ.nd _ _ _ h6 hz']
+            exact h4
+          · have := hJ.mono z hz y hy (by rw [hz1]; exact hyi) (by rw [hz1]; exact h2)
+              (by rw [hz1]; exact Ne.symm h5)
+            omega
+    · by_cases hy1 : c.1 + 1 ≤ y.1.1
+      · exact hJ.mono _ hmem y hy (by rw [hc']; exact hy1) (by rw [hc']; exact h2)
+          (Ne.symm hyc)
+      · have hyi : y.1.1 = c.1 := by omega
+        have hyj : c.2 + 1 ≤ y.1.2 := by
+          by_contra hcon
+          exact hyne (Prod.ext hyi (by omega))
+        have hD1 : D (c.1, c.2 + 1) :=
+          hrow c.1 c.2 (c.2 + 1) y.1.2 hDc (by rw [← hyi]; exact hDy) (by omega) hyj
+        rcases (hJ.dom _).1 hD1 with h3 | h3
+        · have := congrArg Prod.snd h3
+          simp at this
+        · obtain ⟨z, hz, hz1⟩ := List.mem_map.1 h3
+          have hz' : ((c.1, c.2 + 1), z.2) ∈ L := by rw [← hz1]; exact hz
+          have h4 := hrt z.2 (lk_eq_rs L hJ.nd _ _ hz')
+          have h4' : e.2 ≠ z.2 := by
+            intro h7
+            have h8 := hJ.inj _ hmem _ hz' h7
+            have h9 := congrArg (fun t => t.1.1) h8
+            simp only [hc'] at h9
+            omega
+          by_cases h5 : y.1 = (c.1, c.2 + 1)
+          · have h6 : ((c.1, c.2 + 1), y.2) ∈ L := by rw [← h5]; exact hy
+            rw [lab_unique_rs L hJ.nd _ _ _ h6 hz']
+            omega
+          · have := hJ.mono z hz y hy (by rw [hz1]; exact h1) (by rw [hz1]; exact hyj)
+              (by rw [hz1]; exact Ne.symm h5)
+            omega
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [List.map_cons, List.nodup_cons]
+    exact ⟨fun hx => hJ.hole ((mem_erase_cells_rs _ _ _).1 hx).1,
+      hJ.nd.sublist (List.filter_sublist.map _)⟩
+  · rw [List.map_cons, List.mem_cons]
+    rintro (h1 | h1)
+    · exact hne h1
+    · exact ((mem_erase_cells_rs _ _ _).1 h1).2 rfl
+  · intro x
+    rw [hJ.dom x, List.map_cons, List.mem_cons, mem_erase_cells_rs]
+    constructor
+    · rintro (h1 | h1)
+      · exact Or.inr (Or.inl h1)
+      · by_cases hx : x = e.1
+        · exact Or.inl hx
+        · exact Or.inr (Or.inr ⟨h1, hx⟩)
+    · rintro (h1 | h1 | ⟨h1, _⟩)
+      · exact Or.inr (h1 ▸ hecell)
+      · exact Or.inl h1
+      · exact Or.inr h1
+  · intro x hx y hy h1 h2 h3
+    rcases List.mem_cons.1 hx with rfl | hx
+    · rcases List.mem_cons.1 hy with rfl | hy
+      · exact absurd rfl h3
+      · obtain ⟨hyL, hyc⟩ := (mem_erase_rs _ _ _).1 hy
+        exact key y hyL h1 h2 hyc
+    · obtain ⟨hxL, hxc⟩ := (mem_erase_rs _ _ _).1 hx
+      rcases List.mem_cons.1 hy with rfl | hy
+      · have h1' : x.1.1 ≤ c.1 := h1
+        have h2' : x.1.2 ≤ c.2 := h2
+        exact hJ.mono x hxL (e.1, e.2) hmem (show x.1.1 ≤ e.1.1 by omega) (show x.1.2 ≤ e.1.2 by omega) hxc
+      · exact hJ.mono x hxL y ((mem_erase_rs _ _ _).1 hy).1 h1 h2 h3
+  · intro x hx y hy hxy
+    rcases List.mem_cons.1 hx with rfl | hx
+    · rcases List.mem_cons.1 hy with rfl | hy
+      · rfl
+      · obtain ⟨hyL, hyc⟩ := (mem_erase_rs _ _ _).1 hy
+        have := hJ.inj _ hmem y hyL hxy
+        exact absurd (congrArg Prod.fst this).symm hyc
+    · obtain ⟨hxL, hxc⟩ := (mem_erase_rs _ _ _).1 hx
+      rcases List.mem_cons.1 hy with rfl | hy
+      · have := hJ.inj _ hmem x hxL hxy.symm
+        exact absurd (congrArg Prod.fst this).symm hxc
+      · exact hJ.inj x hxL y ((mem_erase_rs _ _ _).1 hy).1 hxy
+
+/-- With enough fuel a slide ends in an outer corner of `D`, and the invariant holds there. -/
+theorem slide_end_rs (D : ℕ × ℕ → Prop)
+    (hrow : ∀ i j1 j2 j3, D (i, j1) → D (i, j3) → j1 ≤ j2 → j2 ≤ j3 → D (i, j2))
+    (hcol : ∀ j i1 i2 i3, D (i1, j) → D (i3, j) → i1 ≤ i2 → i2 ≤ i3 → D (i2, j))
+    (hdiag : ∀ x, D x → x.1 ≤ x.2) :
+    ∀ (f : ℕ) (L : LTab) (c : ℕ × ℕ), SlideInv_rs D L c → seLen_rs L c < f →
+      ∃ ce, SlideInv_rs D (slide f L c) ce ∧ ¬ D (ce.1, ce.2 + 1) ∧ ¬ D (ce.1 + 1, ce.2) := by
+  intro f
+  induction f with
+  | zero => intro L c _ h; omega
+  | succ f ih =>
+    intro L c hJ hf
+    rw [slide_succ_rs]
+    cases h : nxt_rs L c with
+    | none =>
+      obtain ⟨h1, h2⟩ := nxt_none_rs L c h
+      refine ⟨c, hJ, fun hD => ?_, fun hD => ?_⟩
+      · rcases (hJ.dom _).1 hD with h3 | h3
+        · have := congrArg Prod.snd h3
+          simp at this
+        · exact not_mem_of_lk_rs L _ h1 h3
+      · have hd := hdiag _ hD
+        rcases (hJ.dom _).1 hD with h3 | h3
+        · have := congrArg Prod.fst h3
+          simp at this
+        · exact not_mem_of_lk_rs L _ (h2 hd) h3
+    | some e =>
+      have := seLen_step_rs L c e h
+      exact ih _ _ (slideInv_step_rs D hrow hcol hdiag L c hJ e h) (by omega)
+
+theorem left_iter_rs (P : ℕ × ℕ → Prop) (h : ∀ i j, P (i, j + 1) → i ≤ j → P (i, j)) (i j : ℕ)
+    (hP : P (i, j)) : ∀ d j', j' + d = j → i ≤ j' → P (i, j') := by
+  intro d
+  induction d with
+  | zero => intro j' h1 _; have : j' = j := by omega
+            rw [this]; exact hP
+  | succ d ih =>
+    intro j' h1 h2
+    exact h i j' (ih (j' + 1) (by omega) (by omega)) h2
+
+theorem up_iter_rs (P : ℕ × ℕ → Prop) (h : ∀ i j, P (i + 1, j) → P (i, j)) (i j : ℕ)
+    (hP : P (i, j)) : ∀ d i', i' + d = i → P (i', j) := by
+  intro d
+  induction d with
+  | zero => intro i' h1; have : i' = i := by omega
+            rw [this]; exact hP
+  | succ d ih =>
+    intro i' h1
+    exact h i' j (ih (i' + 1) (by omega))
+
+/-- Invariant of `rectify`: `inner` and `inner ∪ cells(L)` are shifted diagrams, and the labels
+  of `L` increase to the south-east. -/
+structure RectInv_rs (L : LTab) (inner : List (ℕ × ℕ)) : Prop where
+  nd : (L.map (·.1)).Nodup
+  ind : inner.Nodup
+  disj : ∀ x ∈ inner, x ∉ L.map (·.1)
+  diagL : ∀ x ∈ L.map (·.1), x.1 ≤ x.2
+  diagI : ∀ x ∈ inner, x.1 ≤ x.2
+  mono : Mono_rs L
+  inj : LabInj_rs L
+  innerL : ∀ i j, (i, j + 1) ∈ inner → i ≤ j → (i, j) ∈ inner
+  innerU : ∀ i j, (i + 1, j) ∈ inner → (i, j) ∈ inner
+  outerL : ∀ i j, ((i, j + 1) ∈ inner ∨ (i, j + 1) ∈ L.map (·.1)) → i ≤ j →
+    ((i, j) ∈ inner ∨ (i, j) ∈ L.map (·.1))
+  outerU : ∀ i j, ((i + 1, j) ∈ inner ∨ (i + 1, j) ∈ L.map (·.1)) →
+    ((i, j) ∈ inner ∨ (i, j) ∈ L.map (·.1))
+
+theorem rectInv_slideInv_rs (L : LTab) (inner : List (ℕ × ℕ)) (hK : RectInv_rs L inner)
+    (c : ℕ × ℕ) (hc : c ∈ inner) (hr : (c.1, c.2 + 1) ∉ inner) (hd : (c.1 + 1, c.2) ∉ inner) :
+    (∀ i j1 j2 j3, (fun x => x = c ∨ x ∈ L.map (·.1)) (i, j1) →
+      (fun x => x = c ∨ x ∈ L.map (·.1)) (i, j3) → j1 ≤ j2 → j2 ≤ j3 →
+      (fun x => x = c ∨ x ∈ L.map (·.1)) (i, j2)) ∧
+    (∀ j i1 i2 i3, (fun x => x = c ∨ x ∈ L.map (·.1)) (i1, j) →
+      (fun x => x = c ∨ x ∈ L.map (·.1)) (i3, j) → i1 ≤ i2 → i2 ≤ i3 →
+      (fun x => x = c ∨ x ∈ L.map (·.1)) (i2, j)) ∧
+    (∀ x, (fun x => x = c ∨ x ∈ L.map (·.1)) x → x.1 ≤ x.2) ∧
+    SlideInv_rs (fun x => x = c ∨ x ∈ L.map (·.1)) L c := by
+  have hU : ∀ x, (x = c ∨ x ∈ L.map (·.1)) → (x ∈ inner ∨ x ∈ L.map (·.1)) := by
+    rintro x (rfl | h)
+    · exact Or.inl hc
+    · exact Or.inr h
+  have hdg : ∀ x, (x = c ∨ x ∈ L.map (·.1)) → x.1 ≤ x.2 := by
+    rintro x (rfl | h)
+    · exact hK.diagI _ hc
+    · exact hK.diagL _ h
+  have hin : ∀ x, (x = c ∨ x ∈ L.map (·.1)) → x ∈ inner → x = c := by
+    rintro x (rfl | h) h2
+    · rfl
+    · exact absurd h (hK.disj _ h2)
+  refine ⟨?_, ?_, hdg, ⟨hK.nd, hK.disj c hc, fun x => Iff.rfl, hK.mono, hK.inj⟩⟩
+  · intro i j1 j2 j3 h1 h3 h12 h23
+    have hi1 : i ≤ j1 := hdg _ h1
+    have hU2 := left_iter_rs (fun x => x ∈ inner ∨ x ∈ L.map (·.1)) hK.outerL i j3 (hU _ h3)
+      (j3 - j2) j2 (by omega) (by omega)
+    rcases hU2 with h2 | h2
+    · have h1i := left_iter_rs (· ∈ inner) hK.innerL i j2 h2 (j2 - j1) j1 (by omega) hi1
+      have h1c := hin _ h1 h1i
+      by_cases hj : j1 = j2
+      · rw [← hj]; exact h1
+      · exfalso
+        have := left_iter_rs (· ∈ inner) hK.innerL i j2 h2 (j2 - (j1 + 1)) (j1 + 1) (by omega)
+          (by omega)
+        apply hr
+        rw [← h1c]
+        exact this
+    · exact Or.inr h2
+  · intro j i1 i2 i3 h1 h3 h12 h23
+    have hU2 := up_iter_rs (fun x => x ∈ inner ∨ x ∈ L.map (·.1)) hK.outerU i3 j (hU _ h3)
+      (i3 - i2) i2 (by omega)
+    rcases hU2 with h2 | h2
+    · have h1i := up_iter_rs (· ∈ inner) hK.innerU i2 j h2 (i2 - i1) i1 (by omega)
+      have h1c := hin _ h1 h1i
+      by_cases hi : i1 = i2
+      · rw [← hi]; exact h1
+      · exfalso
+        have := up_iter_rs (· ∈ inner) hK.innerU i2 j h2 (i2 - (i1 + 1)) (i1 + 1) (by omega)
+        apply hd
+        rw [← h1c]
+        exact this
+    · exact Or.inr h2
+
+theorem rectInv_step_rs (L : LTab) (inner : List (ℕ × ℕ)) (hK : RectInv_rs L inner)
+    (c : ℕ × ℕ) (hc : c ∈ inner) (hr : (c.1, c.2 + 1) ∉ inner) (hd : (c.1 + 1, c.2) ∉ inner)
+    (f : ℕ) (hf : L.length < f) : RectInv_rs (slide f L c) (inner.erase c) := by
+  obtain ⟨hrow, hcol, hdg, hJ⟩ := rectInv_slideInv_rs L inner hK c hc hr hd
+  obtain ⟨ce, hE, hce1, hce2⟩ := slide_end_rs _ hrow hcol hdg f L c hJ
+    (lt_of_le_of_lt (seLen_le_rs L c) hf)
+  have hmemE : ∀ x, x ∈ (slide f L c).map (·.1) → (x = c ∨ x ∈ L.map (·.1)) :=
+    fun x hx => (hE.dom x).2 (Or.inr hx)
+  have hme : ∀ x, x ∈ inner.erase c ↔ x ∈ inner ∧ x ≠ c := by
+    intro x
+    rw [hK.ind.mem_erase_iff]
+    tauto
+  -- the cells of `inner ∪ cells(L)` other than the final hole
+  have hU' : ∀ x, (x ∈ inner.erase c ∨ x ∈ (slide f L c).map (·.1)) ↔
+      ((x ∈ inner ∨ x ∈ L.map (·.1)) ∧ x ≠ ce) := by
+    intro x
+    constructor
+    · rintro (h | h)
+      · obtain ⟨h1, h2⟩ := (hme x).1 h
+        refine ⟨Or.inl h1, fun h3 => ?_⟩
+        rcases (hE.dom ce).1 ((hE.dom ce).2 (Or.inl rfl)) with _ | _
+        rcases (hJ.dom ce).1 ((hE.dom ce).2 (Or.inl rfl)) with h4 | h4
+        · exact h2 (h3.trans h4)
+        · exact hK.disj x h1 (h3 ▸ h4)
+        rcases (hJ.dom ce).1 ((hE.dom ce).2 (Or.inl rfl)) with h4 | h4
+        · exact h2 (h3.trans h4)
+        · exact hK.disj x h1 (h3 ▸ h4)
+      · refine ⟨?_, fun h3 => hE.hole (h3 ▸ h)⟩
+        rcases hmemE x h with rfl | h1
+        · exact Or.inl hc
+        · exact Or.inr h1
+    · rintro ⟨h | h, h2⟩
+      · by_cases hxc : x = c
+        · right
+          rcases (hE.dom x).1 (Or.inl hxc) with h3 | h3
+          · exact absurd h3 h2
+          · exact h3
+        · exact Or.inl ((hme x).2 ⟨h, hxc⟩)
+      · right
+        rcases (hE.dom x).1 (Or.inr h) with h3 | h3
+        · exact absurd h3 h2
+        · exact h3
+  have hceD : ce = c ∨ ce ∈ L.map (·.1) := (hE.dom ce).2 (Or.inl rfl)
+  have hce_in : ce ∈ inner → ce = c := by
+    intro h
+    rcases hceD with h1 | h1
+    · exact h1
+    · exact absurd h1 (hK.disj _ h)
+  refine ⟨hE.nd, hK.ind.erase c, ?_, ?_, ?_, hE.mono, hE.inj, ?_, ?_, ?_, ?_⟩
+  · intro x hx hx2
+    obtain ⟨h1, h2⟩ := (hme x).1 hx
+    rcases hmemE x hx2 with h3 | h3
+    · exact h2 h3
+    · exact hK.disj x h1 h3
+  · intro x hx
+    exact hdg x (hmemE x hx)
+  · intro x hx
+    exact hK.diagI x ((hme x).1 hx).1
+  · intro i j h hij
+    obtain ⟨h1, h2⟩ := (hme _).1 h
+    refine (hme _).2 ⟨hK.innerL i j h1 hij, fun h3 => hr ?_⟩
+    rw [← h3]; exact h1
+  · intro i j h
+    obtain ⟨h1, h2⟩ := (hme _).1 h
+    refine (hme _).2 ⟨hK.innerU i j h1, fun h3 => hd ?_⟩
+    rw [← h3]; exact h1
+  · intro i j h hij
+    obtain ⟨h1, h2⟩ := (hU' _).1 h
+    refine (hU' _).2 ⟨hK.outerL i j h1 hij, fun h3 => ?_⟩
+    -- the right neighbour of the final hole is not in `D`, so it lies in `inner`
+    rcases h1 with h4 | h4
+    · have h5 := hK.innerL i j h4 hij
+      have h6 := hce_in (h3 ▸ h5)
+      apply hr
+      rw [← h6, ← h3]
+      exact h4
+    · apply hce1
+      rw [← h3]
+      exact Or.inr h4
+  · intro i j h
+    obtain ⟨h1, h2⟩ := (hU' _).1 h
+    refine (hU' _).2 ⟨hK.outerU i j h1, fun h3 => ?_⟩
+    rcases h1 with h4 | h4
+    · have h5 := hK.innerU i j h4
+      have h6 := hce_in (h3 ▸ h5)
+      apply hd
+      rw [← h6, ← h3]
+      exact h4
+    · apply hce2
+      rw [← h3]
+      exact Or.inr h4
+
+theorem rectify_succ_rs (f : ℕ) (L : LTab) (inner : List (ℕ × ℕ)) :
+    rectify (f + 1) L inner =
+      match inner.find? (fun x => !(inner.contains (x.1, x.2 + 1)) &&
+          !(inner.contains (x.1 + 1, x.2))) with
+      | none => L
+      | some c => rectify f (slide (2 * L.length + 2 * inner.length + 2) L c) (inner.erase c) := by
+  rw [rectify]
+  rfl
+
+/-- **Restriction commutes with rectification** (the note's own step in Lemma (lem:hook)):
+  the entries with labels `≤ m` of the rectification form the rectification of the entries with
+  labels `≤ m`, with the same slides. -/
+theorem rectify_restrict_rs (m : ℕ) : ∀ (f : ℕ) (L : LTab) (inner : List (ℕ × ℕ)),
+    RectInv_rs L inner →
+    (rectify f L inner).filter (fun e => decide (e.2 ≤ m)) =
+      rectify f (L.filter fun e => decide (e.2 ≤ m)) inner := by
+  intro f
+  induction f with
+  | zero => intro L inner _; rw [rectify, rectify]
+  | succ f ih =>
+    intro L inner hK
+    rw [rectify_succ_rs, rectify_succ_rs]
+    cases hfind : inner.find? (fun x => !(inner.contains (x.1, x.2 + 1)) &&
+        !(inner.contains (x.1 + 1, x.2))) with
+    | none => rfl
+    | some c =>
+      dsimp only
+      have hc := List.mem_of_find?_eq_some hfind
+      have hp := List.find?_some hfind
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+        decide_eq_false_iff_not] at hp
+      rw [ih _ _ (rectInv_step_rs L inner hK c hc hp.1 hp.2 _ (by omega))]
+      congr 1
+      rw [slide_restrict_rs m _ L c ⟨hK.nd, hK.disj c hc,
+        fun e he f hf _ _ h3 h4 h5 => hK.mono e he f hf h3 h4 h5⟩]
+      have h1 := seLen_le_rs (L.filter fun e => decide (e.2 ≤ m)) c
+      have h2 : (L.filter fun e => decide (e.2 ≤ m)).length ≤ L.length :=
+        List.length_filter_le _ _
+      exact slide_fuel_rs _ _ _ c (by omega) (by omega)
+
+theorem slide_labels_rs : ∀ (f : ℕ) (L : LTab) (c : ℕ × ℕ), ∀ x ∈ slide f L c,
+    x.2 ∈ L.map (·.2) := by
+  intro f
+  induction f with
+  | zero => intro L c x hx; rw [slide] at hx; exact List.mem_map.2 ⟨x, hx, rfl⟩
+  | succ f ih =>
+    intro L c x hx
+    rw [slide_succ_rs] at hx
+    cases h : nxt_rs L c with
+    | none => rw [h] at hx; exact List.mem_map.2 ⟨x, hx, rfl⟩
+    | some e =>
+      rw [h] at hx
+      have hmem := lk_mem_rs L _ _ (nxt_spec_rs L c e h).1
+      have h1 := ih _ _ x hx
+      rw [List.map_cons, List.mem_cons] at h1
+      rcases h1 with h1 | h1
+      · rw [h1]; exact List.mem_map.2 ⟨_, hmem, rfl⟩
+      · obtain ⟨y, hy, hy2⟩ := List.mem_map.1 h1
+        exact List.mem_map.2 ⟨y, ((mem_erase_rs _ _ _).1 hy).1, hy2⟩
+
+theorem rectify_labels_rs : ∀ (f : ℕ) (L : LTab) (inner : List (ℕ × ℕ)),
+    ∀ x ∈ rectify f L inner, x.2 ∈ L.map (·.2) := by
+  intro f
+  induction f with
+  | zero => intro L inner x hx; rw [rectify] at hx; exact List.mem_map.2 ⟨x, hx, rfl⟩
+  | succ f ih =>
+    intro L inner x hx
+    rw [rectify_succ_rs] at hx
+    cases hfind : inner.find? (fun x => !(inner.contains (x.1, x.2 + 1)) &&
+        !(inner.contains (x.1 + 1, x.2))) with
+    | none => rw [hfind] at hx; exact List.mem_map.2 ⟨x, hx, rfl⟩
+    | some c =>
+      rw [hfind] at hx
+      obtain ⟨y, hy, hy2⟩ := List.mem_map.1 (ih _ _ x hx)
+      rw [← hy2]
+      exact slide_labels_rs _ L c y hy
+
+/-- `(L, inner)` is a standard skew shifted tableau of shape `ν/κ`: `κ = inner` and
+  `ν = inner ∪ cells(L)` are shifted diagrams (cells `(i, j)` with `i ≤ j`, closed under passing
+  to the left and upper neighbour), the labels of `L` are `1, …, |L|`, and they increase along
+  rows and columns. -/
+structure IsStdSkew_rs (L : LTab) (inner : List (ℕ × ℕ)) : Prop where
+  nd : (L.map (·.1)).Nodup
+  ind : inner.Nodup
+  disj : ∀ x ∈ inner, x ∉ L.map (·.1)
+  diagL : ∀ x ∈ L.map (·.1), x.1 ≤ x.2
+  diagI : ∀ x ∈ inner, x.1 ≤ x.2
+  innerL : ∀ i j, (i, j + 1) ∈ inner → i ≤ j → (i, j) ∈ inner
+  innerU : ∀ i j, (i + 1, j) ∈ inner → (i, j) ∈ inner
+  outerL : ∀ i j, (i, j + 1) ∈ L.map (·.1) → i ≤ j → ((i, j) ∈ inner ∨ (i, j) ∈ L.map (·.1))
+  outerU : ∀ i j, (i + 1, j) ∈ L.map (·.1) → ((i, j) ∈ inner ∨ (i, j) ∈ L.map (·.1))
+  labels : (L.map (·.2)).Perm (List.range' 1 L.length)
+  rowInc : ∀ i j a b, ((i, j), a) ∈ L → ((i, j + 1), b) ∈ L → a < b
+  colInc : ∀ i j a b, ((i, j), a) ∈ L → ((i + 1, j), b) ∈ L → a < b
+
+theorem stdSkew_col_rs (L : LTab) (inner : List (ℕ × ℕ)) (h : IsStdSkew_rs L inner) :
+    ∀ (d i j b : ℕ), ((i + d, j), b) ∈ L → (i, j) ∉ inner →
+      ∃ a, ((i, j), a) ∈ L ∧ a ≤ b ∧ (0 < d → a < b) := by
+  intro d
+  induction d with
+  | zero => intro i j b hb _; exact ⟨b, hb, le_refl _, fun h => absurd h (lt_irrefl _)⟩
+  | succ d ih =>
+    intro i j b hb hni
+    have h1 : (i + 1, j) ∉ inner := fun h2 => hni (h.innerU i j h2)
+    obtain ⟨a1, ha1, hle, _⟩ := ih (i + 1) j b
+      (by rw [show i + 1 + d = i + (d + 1) by omega]; exact hb) h1
+    rcases h.outerU i j (List.mem_map.2 ⟨_, ha1, rfl⟩) with h2 | h2
+    · exact absurd h2 hni
+    · obtain ⟨e, he, he1⟩ := List.mem_map.1 h2
+      have he' : ((i, j), e.2) ∈ L := by rw [← he1]; exact he
+      have := h.colInc i j e.2 a1 he' ha1
+      exact ⟨e.2, he', by omega, fun _ => by omega⟩
+
+theorem stdSkew_row_rs (L : LTab) (inner : List (ℕ × ℕ)) (h : IsStdSkew_rs L inner) :
+    ∀ (d i j b : ℕ), ((i, j + d), b) ∈ L → i ≤ j → (i, j) ∉ inner →
+      ∃ a, ((i, j), a) ∈ L ∧ a ≤ b ∧ (0 < d → a < b) := by
+  intro d
+  induction d with
+  | zero => intro i j b hb _ _; exact ⟨b, hb, le_refl _, fun h => absurd h (lt_irrefl _)⟩
+  | succ d ih =>
+    intro i j b hb hij hni
+    have h1 : (i, j + 1) ∉ inner := fun h2 => hni (h.innerL i j h2 hij)
+    obtain ⟨a1, ha1, hle, _⟩ := ih i (j + 1) b
+      (by rw [show j + 1 + d = j + (d + 1) by omega]; exact hb) (by omega) h1
+    rcases h.outerL i j (List.mem_map.2 ⟨_, ha1, rfl⟩) hij with h2 | h2
+    · exact absurd h2 hni
+    · obtain ⟨e, he, he1⟩ := List.mem_map.1 h2
+      have he' : ((i, j), e.2) ∈ L := by rw [← he1]; exact he
+      have := h.rowInc i j e.2 a1 he' ha1
+      exact ⟨e.2, he', by omega, fun _ => by omega⟩
+
+theorem stdSkew_mono_rs (L : LTab) (inner : List (ℕ × ℕ)) (h : IsStdSkew_rs L inner) :
+    Mono_rs L := by
+  intro e he f hf h1 h2 hne
+  have hee : ((e.1.1, e.1.2), e.2) ∈ L := he
+  have hff : ((f.1.1, f.1.2), f.2) ∈ L := hf
+  have hed : e.1.1 ≤ e.1.2 := h.diagL _ (List.mem_map.2 ⟨e, he, rfl⟩)
+  have heni : (e.1.1, e.1.2) ∉ inner := fun h3 => h.disj _ h3 (List.mem_map.2 ⟨e, he, rfl⟩)
+  have h3 : (e.1.1, f.1.2) ∉ inner := fun h4 => heni
+    (left_iter_rs (· ∈ inner) h.innerL e.1.1 f.1.2 h4 (f.1.2 - e.1.2) e.1.2 (by omega) hed)
+  obtain ⟨a, ha, hab, hab'⟩ := stdSkew_col_rs L inner h (f.1.1 - e.1.1) e.1.1 f.1.2 f.2
+    (by rw [show e.1.1 + (f.1.1 - e.1.1) = f.1.1 by omega]; exact hff) h3
+  obtain ⟨a2, ha2, hab2, hab2'⟩ := stdSkew_row_rs L inner h (f.1.2 - e.1.2) e.1.1 e.1.2 a
+    (by rw [show e.1.2 + (f.1.2 - e.1.2) = f.1.2 by omega]; exact ha) hed heni
+  have h4 : a2 = e.2 := lab_unique_rs L h.nd _ _ _ ha2 hee
+  have hlt : e.1.1 < f.1.1 ∨ e.1.2 < f.1.2 := by
+    by_contra hc
+    exact hne (Prod.ext (by omega) (by omega))
+  rcases hlt with h5 | h5
+  · have := hab' (by omega); omega
+  · have := hab2' (by omega); omega
+
+theorem stdSkew_rectInv_rs (L : LTab) (inner : List (ℕ × ℕ)) (h : IsStdSkew_rs L inner) :
+    RectInv_rs L inner := by
+  refine ⟨h.nd, h.ind, h.disj, h.diagL, h.diagI, stdSkew_mono_rs L inner h, ?_, h.innerL,
+    h.innerU, ?_, ?_⟩
+  · intro e he f hf hef
+    have hnd : (L.map (·.2)).Nodup := h.labels.nodup_iff.2 (List.nodup_range' ..)
+    exact List.inj_on_of_nodup_map hnd he hf hef
+  · rintro i j (h1 | h1) hij
+    · exact Or.inl (h.innerL i j h1 hij)
+    · exact h.outerL i j h1 hij
+  · rintro i j (h1 | h1)
+    · exact Or.inl (h.innerU i j h1)
+    · exact h.outerU i j h1
+
+theorem range'_filter_le_rs (N m : ℕ) :
+    (List.range' 1 N).filter (fun x => decide (x ≤ m)) = List.range' 1 (min m N) := by
+  induction N with
+  | zero => simp
+  | succ N ih =>
+    rw [List.range'_1_concat, List.filter_append, ih]
+    by_cases h : 1 + N ≤ m
+    · rw [List.filter_cons_of_pos (by simpa using h), List.filter_nil,
+        show min m (N + 1) = N + 1 by omega, show min m N = N by omega, List.range'_1_concat]
+    · rw [List.filter_cons_of_neg (by simpa using h), List.filter_nil, List.append_nil]
+      congr 1; omega
+
+/-- The entries with labels `≤ m` of a standard skew shifted tableau form a standard skew
+  shifted tableau with the same inner shape. -/
+theorem stdSkew_filter_rs (L : LTab) (inner : List (ℕ × ℕ)) (h : IsStdSkew_rs L inner) (m : ℕ) :
+    IsStdSkew_rs (L.filter fun e => decide (e.2 ≤ m)) inner := by
+  have hsub : ∀ e, e ∈ L.filter (fun e => decide (e.2 ≤ m)) ↔ e ∈ L ∧ e.2 ≤ m := by
+    intro e; simp [List.mem_filter]
+  have hcell : ∀ x, x ∈ (L.filter fun e => decide (e.2 ≤ m)).map (·.1) → x ∈ L.map (·.1) := by
+    intro x hx
+    obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+    exact List.mem_map.2 ⟨e, ((hsub e).1 he).1, rfl⟩
+  refine ⟨h.nd.sublist (List.filter_sublist.map _), h.ind,
+    fun x hx hx2 => h.disj x hx (hcell x hx2), fun x hx => h.diagL x (hcell x hx), h.diagI,
+    h.innerL, h.innerU, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i j hx hij
+    obtain ⟨e, he, he1⟩ := List.mem_map.1 hx
+    obtain ⟨heL, hem⟩ := (hsub e).1 he
+    rcases h.outerL i j (List.mem_map.2 ⟨e, heL, he1⟩) hij with h1 | h1
+    · exact Or.inl h1
+    · obtain ⟨g, hg, hg1⟩ := List.mem_map.1 h1
+      have hg' : ((i, j), g.2) ∈ L := by rw [← hg1]; exact hg
+      have he' : ((i, j + 1), e.2) ∈ L := by rw [← he1]; exact heL
+      have := h.rowInc i j g.2 e.2 hg' he'
+      exact Or.inr (List.mem_map.2 ⟨g, (hsub g).2 ⟨hg, by omega⟩, hg1⟩)
+  · intro i j hx
+    obtain ⟨e, he, he1⟩ := List.mem_map.1 hx
+    obtain ⟨heL, hem⟩ := (hsub e).1 he
+    rcases h.outerU i j (List.mem_map.2 ⟨e, heL, he1⟩) with h1 | h1
+    · exact Or.inl h1
+    · obtain ⟨g, hg, hg1⟩ := List.mem_map.1 h1
+      have hg' : ((i, j), g.2) ∈ L := by rw [← hg1]; exact hg
+      have he' : ((i + 1, j), e.2) ∈ L := by rw [← he1]; exact heL
+      have := h.colInc i j g.2 e.2 hg' he'
+      exact Or.inr (List.mem_map.2 ⟨g, (hsub g).2 ⟨hg, by omega⟩, hg1⟩)
+  · have h1 : ((L.filter fun e => decide (e.2 ≤ m)).map (·.2)) =
+        (L.map (·.2)).filter (fun x => decide (x ≤ m)) := by
+      rw [List.filter_map]; rfl
+    have h2 : ((L.map (·.2)).filter (fun x => decide (x ≤ m))).Perm
+        (List.range' 1 (min m L.length)) := by
+      rw [← range'_filter_le_rs]; exact h.labels.filter _
+    have h3 : (L.filter fun e => decide (e.2 ≤ m)).length = min m L.length := by
+      have := h2.length_eq
+      rw [← h1] at this
+      simpa using this
+    rw [h3, h1]; exact h2
+  · intro i j a b ha hb
+    exact h.rowInc i j a b ((hsub _).1 ha).1 ((hsub _).1 hb).1
+  · intro i j a b ha hb
+    exact h.colInc i j a b ((hsub _).1 ha).1 ((hsub _).1 hb).1
+
+/-- **Restriction commutes with rectification**, for a standard skew shifted tableau. -/
+theorem rect_restrict_rs (L : LTab) (inner : List (ℕ × ℕ)) (h : IsStdSkew_rs L inner) (m : ℕ) :
+    (rectify (inner.length + 1) L inner).filter (fun e => decide (e.2 ≤ m)) =
+      rectify (inner.length + 1) (L.filter fun e => decide (e.2 ≤ m)) inner :=
+  rectify_restrict_rs m _ L inner (stdSkew_rectInv_rs L inner h)
+
+/-- The inverse of the reading word of a standard labelled tableau: the reading positions
+  (`+1`) of the cells in the order of their labels `1, 2, …`. -/
+def invRead_rs (L : LTab) : List ℕ :=
+  (List.range L.length).map fun l =>
+    match L.find? (fun e => e.2 == l + 1) with
+    | some e => readPos (L.map (·.1)) e.1 + 1
+    | none => 0
+
+theorem rowsOf_row_count_rs {α : Type*} (M : List ((ℕ × ℕ) × α)) (N i : ℕ) (hi : i < N)
+    (p : α → Bool) :
+    (((rowsOf M N).getD i []).filter p).length =
+      (M.filter fun e => decide (e.1.1 = i) && p e.2).length := by
+  unfold rowsOf
+  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]
+  simp only [Option.map_some, Option.getD_some]
+  rw [← List.countP_eq_length_filter, List.countP_map, (List.mergeSort_perm _ _).countP_eq,
+    List.countP_filter, ← List.countP_eq_length_filter]
+  congr 1
+  funext e
+  simp [Bool.and_comm]
+
+/-- **Cited: Worley, *A theory of shifted Young tableaux*, Ph.D. thesis, MIT, 1984; Sagan,
+  *Shifted tableaux, Schur Q-functions, and a conjecture of R. Stanley*, JCTA 45 (1987)** (see
+  Choi–Nam–Oh, *Shifted tableau switchings and shifted Littlewood–Richardson coefficients*,
+  Prop. 2.4), **with Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*,
+  JCTA 50 (1989), Cor. 6.3, Thm. 6.10 and Cor. 5.5.** Let `L` be a standard skew shifted
+  tableau with inner shape `inner` and reading word `v` (rows from bottom to top, each from left
+  to right). Its shifted jeu de taquin rectification is the Worley–Sagan insertion tableau of
+  `v` (Worley; Sagan; Haiman, Cor. 6.3), independently of the order of the slides (Haiman,
+  Cor. 5.5), and the Worley–Sagan insertion tableau of `v` has the shape of `Q_mix(v⁻¹)`
+  (Haiman, Thm. 6.10), which is the shape of `P_mix(v⁻¹)`. Hence row `i` of the rectification
+  is as long as row `i` of `P_mix(v⁻¹)`. Checked by `#eval` (all rows) on the 236 standard
+  fillings of the skew shifted shapes `ν/κ` with `ν ⊆ (4,3,2,1)`, `|ν/κ| ≤ 6`, and on the
+  tableaux `Y` of Lemma (lem:hook) for the 864 + 4324 pairs `(S, k)` with `|μ| ≤ 7`,
+  `n ∈ {3, 4}`. -/
+theorem sagan_worley_rect_shape_cited (L : LTab) (inner : List (ℕ × ℕ))
+    (h : IsStdSkew_rs L inner) (i : ℕ) :
+    ((rectify (inner.length + 1) L inner).filter fun e => decide (e.1.1 = i)).length =
+      ((Pmix (invRead_rs L)).getD i []).length := by
+  sorry
+
+/-! #### The internals of `shiftedEvac` -/
+
+/-- The reflected tableau `T*` in the definition of `shiftedEvac`. -/
+def starE_rs (n : ℕ) (T : STab) : List ((ℕ × ℕ) × ML) :=
+  (cellsOf T).map fun e =>
+    (((T.getD 0 []).length - 1 - e.1.2, (T.getD 0 []).length - 1 - e.1.1), (n + 1 - e.2.1, !e.2.2))
+
+/-- The inner cells in the definition of `shiftedEvac`. -/
+def innerE_rs (n : ℕ) (T : STab) : List (ℕ × ℕ) :=
+  (List.range (T.getD 0 []).length).flatMap fun a =>
+    (List.range (T.getD 0 []).length).filterMap fun b =>
+      if a ≤ b ∧ ((starE_rs n T).find? fun e => e.1 == (a, b)).isNone then some (a, b) else none
+
+/-- The letter of a label in the definition of `shiftedEvac`. -/
+def letterE_rs (n : ℕ) (T : STab) (l : ℕ) : ℕ :=
+  match ((stdMarked (starE_rs n T)).zip (starE_rs n T)).find? (fun p => p.1.2 == l) with
+  | some p => p.2.2.1
+  | none => 0
+
+/-- The rectification `rect(st(T*))` in the definition of `shiftedEvac`. -/
+def rectE_rs (n : ℕ) (T : STab) : LTab :=
+  rectify ((innerE_rs n T).length + 1) (stdMarked (starE_rs n T)) (innerE_rs n T)
+
+theorem shiftedEvac_eq_rs (n : ℕ) (T : STab) :
+    shiftedEvac n T = rowsOf ((rectE_rs n T).map fun e =>
+      (e.1, (letterE_rs n T e.2, decide (e.2 <
+        (((rectE_rs n T).filter fun f => letterE_rs n T f.2 == letterE_rs n T e.2).foldl
+          (fun acc f => if readPos ((rectE_rs n T).map (·.1)) f.1 <
+            readPos ((rectE_rs n T).map (·.1)) acc.1 then f else acc) e).2)))) T.length := rfl
+
+theorem evac_row0_rs (n k : ℕ) (T : STab) (hT : 0 < T.length) :
+    (((shiftedEvac n T).getD 0 []).filter fun e => decide (e.1 ≤ k)).length =
+      ((rectE_rs n T).filter fun e =>
+        decide (e.1.1 = 0) && decide (letterE_rs n T e.2 ≤ k)).length := by
+  rw [shiftedEvac_eq_rs, rowsOf_row_count_rs _ _ 0 hT, List.filter_map, List.length_map]
+  rfl
+
+theorem zip_map_self_rs {α β : Type*} (f : α → β) (l : List α) :
+    (l.map f).zip l = l.map fun x => (f x, x) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => simp [ih]
+
+theorem find_congr_rs {α : Type*} (l : List α) (p q : α → Bool) (h : ∀ x ∈ l, p x = q x) :
+    l.find? p = l.find? q := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.find?_cons, List.find?_cons, h a (by simp),
+      ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+
+theorem letterE_spec_rs (n : ℕ) (T : STab) (l : ℕ)
+    (hl : l ∈ (stdMarked (starE_rs n T)).map (·.2)) :
+    ∃ s ∈ starE_rs n T, l = 1 + StdEv.rkS_ev (starE_rs n T) s ∧ letterE_rs n T l = s.2.1 := by
+  unfold letterE_rs
+  rw [StdEv.stdMarked_eq_ev] at hl ⊢
+  rw [zip_map_self_rs, List.find?_map]
+  obtain ⟨e, he, hel⟩ := List.mem_map.1 hl
+  obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 he
+  generalize hfind : List.find? _ (starE_rs n T) = o
+  cases o with
+  | none =>
+    rw [List.find?_eq_none] at hfind
+    exact absurd (by simpa using hel) (hfind s0 hs0)
+  | some s =>
+    have hs := List.mem_of_find?_eq_some hfind
+    have hq := List.find?_some hfind
+    simp only [Function.comp, beq_iff_eq] at hq
+    exact ⟨s, hs, hq.symm, rfl⟩
+
+theorem mem_innerE_rs (n : ℕ) (T : STab) (x : ℕ × ℕ) :
+    x ∈ innerE_rs n T ↔
+      x.1 ≤ x.2 ∧ x.2 < (T.getD 0 []).length ∧ x ∉ (starE_rs n T).map (·.1) := by
+  unfold innerE_rs
+  simp only [List.mem_flatMap, List.mem_range, List.mem_filterMap]
+  constructor
+  · rintro ⟨a, ha, b, hb, h⟩
+    split_ifs at h with h1
+    · obtain rfl := Option.some.inj h
+      refine ⟨h1.1, hb, ?_⟩
+      have h2 := h1.2
+      rw [Option.isNone_iff_eq_none, List.find?_eq_none] at h2
+      intro hx
+      obtain ⟨e, he, he1⟩ := List.mem_map.1 hx
+      exact h2 e he (by simp [he1])
+  · rintro ⟨h1, h2, h3⟩
+    refine ⟨x.1, by omega, x.2, h2, ?_⟩
+    rw [if_pos]
+    refine ⟨h1, ?_⟩
+    rw [Option.isNone_iff_eq_none, List.find?_eq_none]
+    intro e he h4
+    exact h3 (List.mem_map.2 ⟨e, he, by simpa using h4⟩)
+
+theorem nodup_innerE_rs (n : ℕ) (T : STab) : (innerE_rs n T).Nodup := by
+  unfold innerE_rs
+  rw [List.nodup_flatMap]
+  refine ⟨fun a _ => ?_, ?_⟩
+  · apply List.Nodup.filterMap _ List.nodup_range
+    intro b b' x hb hb'
+    split_ifs at hb hb' <;> simp at hb hb'
+    rw [← hb] at hb'
+    exact ((Prod.mk.inj hb').2).symm
+  · apply List.Pairwise.imp_of_mem (R := fun a b => a ≠ b)
+    · intro a b _ _ hab x hxa hxb
+      simp only [List.mem_filterMap] at hxa hxb
+      obtain ⟨_, _, h1⟩ := hxa
+      obtain ⟨_, _, h2⟩ := hxb
+      split_ifs at h1 h2 <;> simp at h1 h2
+      rw [← h1] at h2
+      exact hab ((Prod.mk.inj h2).1).symm
+    · exact List.nodup_range
+
+/-! #### The reflected tableau of an unprimed tableau -/
+
+/-- The cells of an unprimed tableau `X`, with entries. -/
+def baseE_rs (X : OTab) : List ((ℕ × ℕ) × ℕ) :=
+  (List.range X.length).flatMap fun i => ((X.getD i []).zipIdx).map fun e => ((i, i + e.2), e.1)
+
+/-- `μ_1`, the side of the staircase. -/
+def mE_rs (X : OTab) : ℕ := (X.getD 0 []).length
+
+/-- The reflected cell `u*`. -/
+def scE_rs (m : ℕ) (c : (ℕ × ℕ) × ℕ) : ℕ × ℕ := (m - 1 - c.1.2, m - 1 - c.1.1)
+
+/-- The reflected cell with its letter `(n + 1 - S(u))'`. -/
+def psiE_rs (n m : ℕ) (c : (ℕ × ℕ) × ℕ) : (ℕ × ℕ) × ML := (scE_rs m c, (n + 1 - c.2, true))
+
+theorem hookCells_eq_rs (n k : ℕ) (X : OTab) :
+    hookCells_ev n k X = (baseE_rs X).filter fun c => decide (n + 1 - c.2 ≤ k) := rfl
+
+theorem mem_base_rs (X : OTab) (c : (ℕ × ℕ) × ℕ) :
+    c ∈ baseE_rs X ↔ ∃ i t, i < X.length ∧ t < (X.getD i []).length ∧
+      c = ((i, i + t), (X.getD i []).getD t 0) := by
+  unfold baseE_rs
+  simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_zipIdx_iff_getElem?]
+  constructor
+  · rintro ⟨i, hi, ⟨x, k⟩, hx, rfl⟩
+    simp only at hx ⊢
+    have hk : k < (X.getD i []).length := by
+      by_contra hc; rw [List.getElem?_eq_none (by omega)] at hx; simp at hx
+    refine ⟨i, k, hi, hk, ?_⟩
+    rw [List.getD_eq_getElem?_getD, hx]; rfl
+  · rintro ⟨i, t, hi, ht, rfl⟩
+    refine ⟨i, hi, ((X.getD i []).getD t 0, t), ?_, rfl⟩
+    have ht' : t < (X[i]?.getD []).length := by simpa [List.getD_eq_getElem?_getD] using ht
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht']
+
+theorem unprimed_getD_rs (X : OTab) (i : ℕ) :
+    (unprimedSTab X).getD i [] = (X.getD i []).map fun x => (x, false) := by
+  simp only [unprimedSTab, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases X[i]? <;> simp
+
+theorem cells_unprimed_rs (X : OTab) :
+    cellsOf (unprimedSTab X) = (baseE_rs X).map fun c => (c.1, (c.2, false)) := by
+  unfold cellsOf baseE_rs
+  have hl : (unprimedSTab X).length = X.length := by simp [unprimedSTab]
+  rw [List.map_flatMap, hl]
+  congr 1
+  funext i
+  rw [unprimed_getD_rs, List.zipIdx_map, List.map_map, List.map_map]
+  apply List.map_congr_left
+  intro e _
+  rfl
+
+theorem star_eq_rs (n : ℕ) (X : OTab) :
+    starE_rs n (unprimedSTab X) = (baseE_rs X).map (psiE_rs n (mE_rs X)) := by
+  unfold starE_rs
+  rw [cells_unprimed_rs, List.map_map, unprimed_getD_rs, List.length_map]
+  rfl
+
+theorem star_map_rs {β : Type*} (n : ℕ) (X : OTab) (F : (ℕ × ℕ) × ML → β) :
+    (starE_rs n (unprimedSTab X)).map F = (baseE_rs X).map fun c => F (psiE_rs n (mE_rs X) c) := by
+  rw [star_eq_rs, List.map_map]
+  rfl
+
+theorem star_filter_rs (n : ℕ) (X : OTab) (p : (ℕ × ℕ) × ML → Bool) :
+    ((starE_rs n (unprimedSTab X)).filter p).length =
+      ((baseE_rs X).filter fun c => p (psiE_rs n (mE_rs X) c)).length := by
+  rw [star_eq_rs, List.filter_map, List.length_map]
+  rfl
+
+theorem mE_eq_rs (X : OTab) : ((unprimedSTab X).getD 0 []).length = mE_rs X := by
+  rw [unprimed_getD_rs, List.length_map]
+  rfl
+
+theorem base_facts_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) :
+    c.1.1 ≤ c.1.2 ∧ c.1.2 < mE_rs X ∧ 1 ≤ c.2 ∧ c.2 ≤ n := by
+  obtain ⟨i, t, hi, ht, rfl⟩ := (mem_base_rs X c).1 hc
+  obtain ⟨hsh, hent, -, -⟩ := hX
+  have hlen : ∀ a, (X.getD a []).length = μ.part a := by
+    intro a; rw [← StdEv.shape_getD_gen_ev, hsh]; rfl
+  have hL : X.length = μ.parts.length := by rw [← hsh]; simp [shapeOf]
+  have hgap := part_gap μ (k := 0) (i := i) (by omega) (by omega)
+  have := hent _ (getD_mem X [] i hi) _ (getD_mem _ 0 t ht)
+  refine ⟨by simp, ?_, this.1, this.2⟩
+  show i + t < mE_rs X
+  unfold mE_rs
+  rw [hlen 0]
+  rw [hlen i] at ht
+  omega
+
+theorem base_inj_rs (X : OTab) (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) (hd : d ∈ baseE_rs X)
+    (h : c.1 = d.1) : c = d := by
+  obtain ⟨i, t, -, -, rfl⟩ := (mem_base_rs X c).1 hc
+  obtain ⟨i', t', -, -, rfl⟩ := (mem_base_rs X d).1 hd
+  simp only [Prod.mk.injEq] at h
+  obtain rfl : i = i' := h.1
+  obtain rfl : t = t' := by omega
+  rfl
+
+theorem nodup_base_rs (X : OTab) : (baseE_rs X).Nodup := by
+  have := StdEv.nodup_cellsOf_ev (unprimedSTab X)
+  rw [cells_unprimed_rs] at this
+  exact List.Nodup.of_map _ this
+
+/-- The cell above a cell of `X` is a cell of `X`, with a smaller entry. -/
+theorem base_up_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) (i j x : ℕ)
+    (h : ((i + 1, j), x) ∈ baseE_rs X) : ∃ y, ((i, j), y) ∈ baseE_rs X ∧ y < x := by
+  obtain ⟨i', t, hi, ht, he⟩ := (mem_base_rs X _).1 h
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := he
+  obtain ⟨hsh, hent, hrow, hcol⟩ := hX
+  have hlen : ∀ a, (X.getD a []).length = μ.part a := by
+    intro a; rw [← StdEv.shape_getD_gen_ev, hsh]; rfl
+  have hL : X.length = μ.parts.length := by rw [← hsh]; simp [shapeOf]
+  have hgap := part_gap μ (k := i) (i := i + 1) (by omega) (by omega)
+  have ht' : t + 1 < (X.getD i []).length := by
+    rw [hlen] at ht ⊢; omega
+  refine ⟨(X.getD i []).getD (t + 1) 0, (mem_base_rs X _).2 ⟨i, t + 1, by omega, ht', ?_⟩,
+    hcol i t ht' ht⟩
+  simp only [Prod.mk.injEq, and_true, true_and]
+  omega
+
+/-- The cell to the left of a cell of `X` is a cell of `X`, with a weakly smaller entry. -/
+theorem base_left_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) (i j x : ℕ)
+    (h : ((i, j + 1), x) ∈ baseE_rs X) (hij : i ≤ j) : ∃ y, ((i, j), y) ∈ baseE_rs X ∧ y ≤ x := by
+  obtain ⟨i', t, hi, ht, he⟩ := (mem_base_rs X _).1 h
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨⟨rfl, h2⟩, rfl⟩ := he
+  obtain ⟨t', rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by omega⟩
+  obtain ⟨hsh, hent, hrow, hcol⟩ := hX
+  refine ⟨(X.getD i []).getD t' 0, (mem_base_rs X _).2 ⟨i, t', hi, by omega, ?_⟩, hrow i t' ht⟩
+  simp only [Prod.mk.injEq, and_true, true_and]
+  omega
+
+theorem sc_inj_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) (hd : d ∈ baseE_rs X)
+    (h : scE_rs (mE_rs X) c = scE_rs (mE_rs X) d) : c = d := by
+  have h1 := base_facts_rs n μ X hX c hc
+  have h2 := base_facts_rs n μ X hX d hd
+  apply base_inj_rs X c d hc hd
+  simp only [scE_rs, Prod.mk.injEq] at h
+  exact Prod.ext (by omega) (by omega)
+
+theorem mem_starcells_rs (n : ℕ) (X : OTab) (x : ℕ × ℕ) :
+    x ∈ (starE_rs n (unprimedSTab X)).map (·.1) ↔ ∃ c ∈ baseE_rs X, scE_rs (mE_rs X) c = x := by
+  rw [star_map_rs, List.mem_map]
+  rfl
+
+theorem star_pos_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    StdEv.PosC_ev (starE_rs n (unprimedSTab X)) := by
+  intro e he
+  rw [star_eq_rs] at he
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 he
+  have := base_facts_rs n μ X hX c hc
+  show 1 ≤ n + 1 - c.2
+  omega
+
+/-- `d` precedes `c` in the standardization of the reflected tableau: larger entry of `X`, or
+  the same entry and later in the reading order of the reflected tableau. -/
+def ordE_rs (n : ℕ) (X : OTab) (c d : (ℕ × ℕ) × ℕ) : Prop :=
+  c.2 < d.2 ∨ (d.2 = c.2 ∧
+    readPos ((starE_rs n (unprimedSTab X)).map (·.1)) (scE_rs (mE_rs X) c) <
+      readPos ((starE_rs n (unprimedSTab X)).map (·.1)) (scE_rs (mE_rs X) d))
+
+instance (n : ℕ) (X : OTab) (c d : (ℕ × ℕ) × ℕ) : Decidable (ordE_rs n X c d) := by
+  unfold ordE_rs; infer_instance
+
+theorem lt_iff_ord_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) (hd : d ∈ baseE_rs X) :
+    StdEv.ltS_ev ((starE_rs n (unprimedSTab X)).map (·.1)) (psiE_rs n (mE_rs X) d)
+      (psiE_rs n (mE_rs X) c) ↔ ordE_rs n X c d := by
+  have h1 := base_facts_rs n μ X hX c hc
+  have h2 := base_facts_rs n μ X hX d hd
+  unfold StdEv.ltS_ev ordE_rs psiE_rs
+  simp only [mcode, code, ↓reduceIte]
+  constructor
+  · rintro (h | ⟨h, h'⟩)
+    · left; omega
+    · right; exact ⟨by omega, h'⟩
+  · rintro (h | ⟨h, h'⟩)
+    · left; omega
+    · right; exact ⟨by omega, h'⟩
+
+theorem rp_iff_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) (hd : d ∈ baseE_rs X) :
+    readPos ((starE_rs n (unprimedSTab X)).map (·.1)) (scE_rs (mE_rs X) d) <
+      readPos ((starE_rs n (unprimedSTab X)).map (·.1)) (scE_rs (mE_rs X) c) ↔
+      (d.1.2 < c.1.2 ∨ (d.1.2 = c.1.2 ∧ c.1.1 < d.1.1)) := by
+  have h1 := base_facts_rs n μ X hX c hc
+  have h2 := base_facts_rs n μ X hX d hd
+  have hdm : scE_rs (mE_rs X) d ∈ (starE_rs n (unprimedSTab X)).map (·.1) :=
+    (mem_starcells_rs n X _).2 ⟨d, hd, rfl⟩
+  have hcm : scE_rs (mE_rs X) c ∈ (starE_rs n (unprimedSTab X)).map (·.1) :=
+    (mem_starcells_rs n X _).2 ⟨c, hc, rfl⟩
+  constructor
+  · intro h
+    by_contra hh
+    by_cases h3 : c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ d.1.1 < c.1.1)
+    · have := readPos_lt_ev _ (scE_rs (mE_rs X) d) (scE_rs (mE_rs X) c) hcm
+        (by simp only [scE_rs]; omega)
+      omega
+    · have h4 : scE_rs (mE_rs X) c = scE_rs (mE_rs X) d := by
+        simp only [scE_rs, Prod.mk.injEq]; omega
+      rw [h4] at h
+      exact lt_irrefl _ h
+  · intro h
+    exact readPos_lt_ev _ (scE_rs (mE_rs X) c) (scE_rs (mE_rs X) d) hdm
+      (by simp only [scE_rs]; omega)
+
+theorem rk_eq_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) :
+    StdEv.rkS_ev (starE_rs n (unprimedSTab X)) (psiE_rs n (mE_rs X) c) =
+      ((baseE_rs X).filter fun d => decide (ordE_rs n X c d)).length := by
+  unfold StdEv.rkS_ev
+  rw [star_filter_rs]
+  congr 1
+  apply List.filter_congr
+  intro d hd
+  exact decide_eq_decide.2 (lt_iff_ord_rs n μ X hX c d hc hd)
+
+theorem ord_total_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) (hd : d ∈ baseE_rs X) (hne : c ≠ d) :
+    ordE_rs n X c d ∨ ordE_rs n X d c := by
+  unfold ordE_rs
+  rcases Nat.lt_trichotomy c.2 d.2 with h | h | h
+  · exact Or.inl (Or.inl h)
+  · have hcd : c.1 ≠ d.1 := fun h' => hne (base_inj_rs X c d hc hd h')
+    have : (d.1.2 < c.1.2 ∨ (d.1.2 = c.1.2 ∧ c.1.1 < d.1.1)) ∨
+        (c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ d.1.1 < c.1.1)) := by
+      by_contra hh
+      exact hcd (Prod.ext (by omega) (by omega))
+    rcases this with h1 | h1
+    · exact Or.inr (Or.inr ⟨h, (rp_iff_rs n μ X hX c d hc hd).2 h1⟩)
+    · exact Or.inl (Or.inr ⟨h.symm, (rp_iff_rs n μ X hX d c hd hc).2 h1⟩)
+  · exact Or.inr (Or.inl h)
+
+theorem rk_lt_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) (hd : d ∈ baseE_rs X) (h : ordE_rs n X c d) :
+    StdEv.rkS_ev (starE_rs n (unprimedSTab X)) (psiE_rs n (mE_rs X) d) <
+      StdEv.rkS_ev (starE_rs n (unprimedSTab X)) (psiE_rs n (mE_rs X) c) := by
+  have hpos := star_pos_rs n μ X hX
+  have hdm : psiE_rs n (mE_rs X) d ∈ starE_rs n (unprimedSTab X) := by
+    rw [star_eq_rs]; exact List.mem_map_of_mem hd
+  have hcm : psiE_rs n (mE_rs X) c ∈ starE_rs n (unprimedSTab X) := by
+    rw [star_eq_rs]; exact List.mem_map_of_mem hc
+  exact StdEv.rk_lt_ev _ hpos _ _ hdm (hpos _ hcm) ((lt_iff_ord_rs n μ X hX c d hc hd).2 h)
+
+/-- The labelled reflected cell of a cell of `X`. -/
+def PsiE_rs (n : ℕ) (X : OTab) (c : (ℕ × ℕ) × ℕ) : (ℕ × ℕ) × ℕ :=
+  (scE_rs (mE_rs X) c, 1 + StdEv.rkS_ev (starE_rs n (unprimedSTab X)) (psiE_rs n (mE_rs X) c))
+
+theorem lab_eq_rs (n : ℕ) (X : OTab) :
+    stdMarked (starE_rs n (unprimedSTab X)) = (baseE_rs X).map (PsiE_rs n X) := by
+  rw [StdEv.stdMarked_eq_ev, star_map_rs]
+  rfl
+
+theorem lab_perm_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    ((stdMarked (starE_rs n (unprimedSTab X))).map (·.2)).Perm
+      (List.range' 1 (stdMarked (starE_rs n (unprimedSTab X))).length) := by
+  rw [lab_eq_rs, List.map_map, List.length_map]
+  have hnd : ((baseE_rs X).map ((·.2) ∘ PsiE_rs n X)).Nodup := by
+    apply List.Nodup.map_on _ (nodup_base_rs X)
+    intro c hc d hd h
+    by_contra hne
+    simp only [Function.comp, PsiE_rs] at h
+    rcases ord_total_rs n μ X hX c d hc hd hne with h1 | h1
+    · have := rk_lt_rs n μ X hX c d hc hd h1; omega
+    · have := rk_lt_rs n μ X hX d c hd hc h1; omega
+  apply List.perm_of_nodup_nodup_toFinset_eq hnd (List.nodup_range' ..)
+  apply Finset.eq_of_subset_of_card_le
+  · intro x hx
+    simp only [List.mem_toFinset, List.mem_map, List.mem_range'_1, Function.comp, PsiE_rs] at hx ⊢
+    obtain ⟨c, hc, rfl⟩ := hx
+    have := StdEv.rk_lt_len_ev (starE_rs n (unprimedSTab X)) (psiE_rs n (mE_rs X) c)
+      (by rw [star_eq_rs]; exact List.mem_map_of_mem hc)
+    have hl : (starE_rs n (unprimedSTab X)).length = (baseE_rs X).length := by
+      rw [star_eq_rs, List.length_map]
+    omega
+  · rw [List.toFinset_card_of_nodup hnd, List.toFinset_card_of_nodup (List.nodup_range' ..)]
+    simp
+
+/-- The label of `u*` is at most `|Y|` iff the letter of `u*` is at most `k`. -/
+theorem label_le_iff_rs (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c : (ℕ × ℕ) × ℕ) (hc : c ∈ baseE_rs X) :
+    (PsiE_rs n X c).2 ≤ (hookCells_ev n k X).length ↔ n + 1 - c.2 ≤ k := by
+  have hf := base_facts_rs n μ X hX c hc
+  show 1 + StdEv.rkS_ev _ _ ≤ _ ↔ _
+  rw [rk_eq_rs n μ X hX c hc, hookCells_eq_rs]
+  constructor
+  · intro h
+    by_contra hk
+    have := length_filter_mono_ev (baseE_rs X) (fun c => decide (n + 1 - c.2 ≤ k))
+      (fun d => decide (ordE_rs n X c d)) (by
+        intro d hd hq
+        simp only [decide_eq_true_eq] at hq ⊢
+        exact Or.inl (by omega))
+    omega
+  · intro h
+    have := filter_len_lt_rs (baseE_rs X) (fun d => decide (ordE_rs n X c d))
+      (fun c => decide (n + 1 - c.2 ≤ k)) c hc (by simpa using h) (by
+        simp only [decide_eq_false_iff_not, ordE_rs]; omega) (by
+        intro d hd hp
+        simp only [decide_eq_true_eq, ordE_rs] at hp ⊢
+        omega)
+    omega
+
+/-- The entries of `st(S*)` with labels `≤ |Y|` are the cells of `Y`. -/
+theorem labm_eq_rs (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    (stdMarked (starE_rs n (unprimedSTab X))).filter
+        (fun e => decide (e.2 ≤ (hookCells_ev n k X).length)) =
+      (hookCells_ev n k X).map (PsiE_rs n X) := by
+  rw [lab_eq_rs, List.filter_map]
+  congr 1
+  show List.filter _ (baseE_rs X) = List.filter (fun c => decide (n + 1 - c.2 ≤ k)) (baseE_rs X)
+  apply List.filter_congr
+  intro c hc
+  simp only [Function.comp]
+  exact decide_eq_decide.2 (label_le_iff_rs n k μ X hX c hc)
+
+theorem letter_le_iff_rs (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (e : (ℕ × ℕ) × ℕ) (he : e ∈ rectE_rs n (unprimedSTab X)) :
+    letterE_rs n (unprimedSTab X) e.2 ≤ k ↔ e.2 ≤ (hookCells_ev n k X).length := by
+  have hl := rectify_labels_rs _ _ _ e he
+  obtain ⟨s, hs, hls, hlet⟩ := letterE_spec_rs n _ e.2 hl
+  rw [star_eq_rs] at hs
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hs
+  rw [hlet, hls]
+  exact (label_le_iff_rs n k μ X hX c hc).symm
+
+theorem rpY_lt_rs (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ) (hc : c ∈ cs)
+    (h : c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ c.1.1 > d.1.1)) : rpY_ev cs c < rpY_ev cs d := by
+  unfold rpY_ev
+  apply length_filter_lt_ev _ _ _ _ c hc
+  · simp
+  · simp only [decide_eq_true_eq]; omega
+  · intro x _ hx
+    simp only [decide_eq_true_eq] at hx ⊢
+    omega
+
+theorem rpY_lt_iff_rs (cs : List ((ℕ × ℕ) × ℕ)) (c d : (ℕ × ℕ) × ℕ)
+    (hd : d ∈ cs) (h : rpY_ev cs c < rpY_ev cs d) :
+    c.1.2 < d.1.2 ∨ (c.1.2 = d.1.2 ∧ c.1.1 > d.1.1) := by
+  by_contra hh
+  rcases Nat.lt_trichotomy c.1.2 d.1.2 with h1 | h1 | h1
+  · exact hh (Or.inl h1)
+  · rcases Nat.lt_trichotomy c.1.1 d.1.1 with h2 | h2 | h2
+    · have := rpY_lt_rs cs d c hd (Or.inr ⟨h1.symm, h2⟩); omega
+    · have : rpY_ev cs c = rpY_ev cs d := by
+        unfold rpY_ev; rw [h1, h2]
+      omega
+    · exact hh (Or.inr ⟨h1, h2⟩)
+  · have := rpY_lt_rs cs d c hd (Or.inl h1); omega
+
+theorem hook_filter_rs (n k : ℕ) (X : OTab) (P : (ℕ × ℕ) × ℕ → Bool) :
+    ((hookCells_ev n k X).filter P).length =
+      ((baseE_rs X).filter fun d => P d && decide (n + 1 - d.2 ≤ k)).length := by
+  rw [hookCells_eq_rs, List.filter_filter]
+
+/-- The label of `u*` in `st(S*)` is the label of `u*` in the standardization of `Y`. -/
+theorem rk_labY_rs (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c : (ℕ × ℕ) × ℕ) (hc : c ∈ hookCells_ev n k X) :
+    StdEv.rkS_ev (starE_rs n (unprimedSTab X)) (psiE_rs n (mE_rs X) c) =
+      labY_ev (hookCells_ev n k X) c := by
+  have hc' := hc
+  rw [hookCells_eq_rs, List.mem_filter] at hc'
+  obtain ⟨hcb, hck⟩ := hc'
+  simp only [decide_eq_true_eq] at hck
+  rw [rk_eq_rs n μ X hX c hcb]
+  unfold labY_ev
+  rw [hook_filter_rs]
+  congr 1
+  apply List.filter_congr
+  intro d hd
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · intro h
+    have hdk : n + 1 - d.2 ≤ k := by
+      unfold ordE_rs at h; omega
+    refine ⟨?_, hdk⟩
+    rcases h with h | ⟨h, h'⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨h, rpY_lt_rs _ c d hc ((rp_iff_rs n μ X hX d c hd hcb).1 h')⟩
+  · rintro ⟨h, hdk⟩
+    have hdc : d ∈ hookCells_ev n k X := by
+      rw [hookCells_eq_rs, List.mem_filter]; exact ⟨hd, by simpa using hdk⟩
+    rcases h with h | ⟨h, h'⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨h, (rp_iff_rs n μ X hX d c hd hcb).2 (rpY_lt_iff_rs _ c d hdc h')⟩
+
+/-- The reading position of `u*` in `Y`. -/
+theorem rp_rpY_rs (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
+    (c : (ℕ × ℕ) × ℕ) (hc : c ∈ hookCells_ev n k X) :
+    readPos ((hookCells_ev n k X).map (scE_rs (mE_rs X))) (scE_rs (mE_rs X) c) =
+      rpY_ev (hookCells_ev n k X) c := by
+  have hcb : c ∈ baseE_rs X := by
+    rw [hookCells_eq_rs] at hc; exact (List.mem_filter.1 hc).1
+  have h1 := base_facts_rs n μ X hX c hcb
+  unfold readPos rpY_ev
+  rw [List.filter_map, List.length_map]
+  congr 1
+  apply List.filter_congr
+  intro d hd
+  have hdb : d ∈ baseE_rs X := by
+    rw [hookCells_eq_rs] at hd; exact (List.mem_filter.1 hd).1
+  have h2 := base_facts_rs n μ X hX d hdb
+  simp only [Function.comp, scE_rs]
+  apply decide_eq_decide.2
+  omega
+
+/-- The inverse reading word of the standardization of `Y` is `v⁻¹`. -/
+theorem invRead_eq_rs (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    invRead_rs ((hookCells_ev n k X).map (PsiE_rs n X)) = vinv_ev n k X := by
+  unfold invRead_rs vinv_ev
+  rw [List.length_map]
+  apply List.map_congr_left
+  intro l _
+  rw [List.find?_map]
+  have hfind : (hookCells_ev n k X).find? ((fun e : (ℕ × ℕ) × ℕ => e.2 == l + 1) ∘ PsiE_rs n X) =
+      (hookCells_ev n k X).find? (fun c => labY_ev (hookCells_ev n k X) c == l) := by
+    apply find_congr_rs
+    intro c hc
+    simp only [Function.comp, PsiE_rs]
+    rw [rk_labY_rs n k μ X hX c hc, Bool.eq_iff_iff]
+    simp only [beq_iff_eq]
+    omega
+  rw [hfind]
+  cases h : (hookCells_ev n k X).find? (fun c => labY_ev (hookCells_ev n k X) c == l) with
+  | none => rfl
+  | some c =>
+    have hc := List.mem_of_find?_eq_some h
+    simp only [Option.map_some]
+    show readPos (((hookCells_ev n k X).map (PsiE_rs n X)).map (·.1)) (scE_rs (mE_rs X) c) + 1 =
+      rpY_ev (hookCells_ev n k X) c + 1
+    rw [List.map_map, ← rp_rpY_rs n k μ X hX c hc]
+    rfl
+
+/-- `st(S*)` is a standard skew shifted tableau of shape `δ_m / (δ_m ∖ μ*)`. -/
+theorem evac_stdSkew_rs (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X) :
+    IsStdSkew_rs (stdMarked (starE_rs n (unprimedSTab X))) (innerE_rs n (unprimedSTab X)) := by
+  have hcells : (stdMarked (starE_rs n (unprimedSTab X))).map (·.1) =
+      (baseE_rs X).map (scE_rs (mE_rs X)) := by
+    rw [lab_eq_rs, List.map_map]; rfl
+  have hmemc : ∀ x, x ∈ (stdMarked (starE_rs n (unprimedSTab X))).map (·.1) ↔
+      ∃ c ∈ baseE_rs X, scE_rs (mE_rs X) c = x := by
+    intro x; rw [hcells, List.mem_map]
+  have hmemi : ∀ x, x ∈ innerE_rs n (unprimedSTab X) ↔
+      x.1 ≤ x.2 ∧ x.2 < mE_rs X ∧ ¬ ∃ c ∈ baseE_rs X, scE_rs (mE_rs X) c = x := by
+    intro x; rw [mem_innerE_rs, mE_eq_rs, mem_starcells_rs]
+  have hmeml : ∀ e, e ∈ stdMarked (starE_rs n (unprimedSTab X)) ↔
+      ∃ c ∈ baseE_rs X, PsiE_rs n X c = e := by
+    intro e; rw [lab_eq_rs, List.mem_map]
+  have hbf := base_facts_rs n μ X hX
+  refine ⟨?_, nodup_innerE_rs _ _, ?_, ?_, ?_, ?_, ?_, ?_, ?_, lab_perm_rs n μ X hX, ?_, ?_⟩
+  · rw [hcells]
+    exact List.Nodup.map_on (fun c hc d hd h => sc_inj_rs n μ X hX c d hc hd h) (nodup_base_rs X)
+  · intro x hx hx2
+    exact ((hmemi x).1 hx).2.2 ((hmemc x).1 hx2)
+  · intro x hx
+    obtain ⟨c, hc, rfl⟩ := (hmemc x).1 hx
+    have := hbf c hc
+    simp only [scE_rs]
+    omega
+  · intro x hx
+    exact ((hmemi x).1 hx).1
+  · intro i j h hij
+    obtain ⟨h1, h2, h3⟩ := (hmemi _).1 h
+    refine (hmemi _).2 ⟨hij, by simp only at h2 ⊢; omega, ?_⟩
+    rintro ⟨c, hc, hsc⟩
+    apply h3
+    have hf := hbf c hc
+    obtain ⟨⟨r, col⟩, x⟩ := c
+    simp only [scE_rs, Prod.mk.injEq] at hsc
+    simp only at hf h2
+    obtain ⟨r', rfl⟩ : ∃ r', r = r' + 1 := ⟨r - 1, by omega⟩
+    obtain ⟨y, hy, -⟩ := base_up_rs n μ X hX r' col x hc
+    exact ⟨_, hy, by simp only [scE_rs, Prod.mk.injEq]; omega⟩
+  · intro i j h
+    obtain ⟨h1, h2, h3⟩ := (hmemi _).1 h
+    refine (hmemi _).2 ⟨by simp only at h1 ⊢; omega, h2, ?_⟩
+    rintro ⟨c, hc, hsc⟩
+    apply h3
+    have hf := hbf c hc
+    obtain ⟨⟨r, col⟩, x⟩ := c
+    simp only [scE_rs, Prod.mk.injEq] at hsc
+    simp only at hf h1 h2
+    obtain ⟨col', rfl⟩ : ∃ col', col = col' + 1 := ⟨col - 1, by omega⟩
+    obtain ⟨y, hy, -⟩ := base_left_rs n μ X hX r col' x hc (by omega)
+    exact ⟨_, hy, by simp only [scE_rs, Prod.mk.injEq]; omega⟩
+  · intro i j hx hij
+    obtain ⟨c, hc, hsc⟩ := (hmemc _).1 hx
+    have hf := hbf c hc
+    by_cases h : ∃ c ∈ baseE_rs X, scE_rs (mE_rs X) c = (i, j)
+    · exact Or.inr ((hmemc _).2 h)
+    · refine Or.inl ((hmemi _).2 ⟨hij, ?_, h⟩)
+      simp only [scE_rs, Prod.mk.injEq] at hsc
+      simp only
+      omega
+  · intro i j hx
+    obtain ⟨c, hc, hsc⟩ := (hmemc _).1 hx
+    have hf := hbf c hc
+    simp only [scE_rs, Prod.mk.injEq] at hsc
+    by_cases h : ∃ c ∈ baseE_rs X, scE_rs (mE_rs X) c = (i, j)
+    · exact Or.inr ((hmemc _).2 h)
+    · refine Or.inl ((hmemi _).2 ⟨?_, ?_, h⟩)
+      · simp only; omega
+      · simp only; omega
+  · intro i j a b ha hb
+    obtain ⟨c, hc, hce⟩ := (hmeml _).1 ha
+    obtain ⟨d, hd, hde⟩ := (hmeml _).1 hb
+    have hfc := hbf c hc
+    have hfd := hbf d hd
+    have hlt : ordE_rs n X d c := by
+      obtain ⟨⟨r, col⟩, x⟩ := c
+      obtain ⟨⟨r2, col2⟩, y⟩ := d
+      simp only [PsiE_rs, Prod.mk.injEq, scE_rs] at hce hde
+      simp only at hfc hfd
+      have h1 : col = col2 := by omega
+      have h2 : r = r2 + 1 := by omega
+      subst h1 h2
+      obtain ⟨y', hy', hlt⟩ := base_up_rs n μ X hX r2 col x hc
+      have h3 := base_inj_rs X _ _ hy' hd rfl
+      have hyy : y' = y := (Prod.mk.inj h3).2
+      exact Or.inl (by rw [← hyy]; exact hlt)
+    have := rk_lt_rs n μ X hX d c hd hc hlt
+    have ha' : a = (PsiE_rs n X c).2 := by rw [hce]
+    have hb' : b = (PsiE_rs n X d).2 := by rw [hde]
+    rw [ha', hb']
+    show 1 + _ < 1 + _
+    omega
+  · intro i j a b ha hb
+    obtain ⟨c, hc, hce⟩ := (hmeml _).1 ha
+    obtain ⟨d, hd, hde⟩ := (hmeml _).1 hb
+    have hfc := hbf c hc
+    have hfd := hbf d hd
+    have hlt : ordE_rs n X d c := by
+      have hrp := rp_iff_rs n μ X hX c d hc hd
+      obtain ⟨⟨r, col⟩, x⟩ := c
+      obtain ⟨⟨r2, col2⟩, y⟩ := d
+      simp only [PsiE_rs, Prod.mk.injEq, scE_rs] at hce hde
+      simp only at hfc hfd hrp
+      have h1 : col = col2 + 1 := by omega
+      have h2 : r = r2 := by omega
+      subst h1 h2
+      obtain ⟨y', hy', hle⟩ := base_left_rs n μ X hX r col2 x hc (by omega)
+      have h3 := base_inj_rs X _ _ hy' hd rfl
+      have hyy : y' = y := (Prod.mk.inj h3).2
+      rw [hyy] at hle
+      by_cases hxy : y < x
+      · exact Or.inl hxy
+      · exact Or.inr ⟨by simp only; omega, hrp.2 (Or.inl (by omega))⟩
+    have := rk_lt_rs n μ X hX d c hd hc hlt
+    have ha' : a = (PsiE_rs n X c).2 := by rw [hce]
+    have hb' : b = (PsiE_rs n X d).2 := by rw [hde]
+    rw [ha', hb']
+    show 1 + _ < 1 + _
+    omega
+
+/-- **Lemma (lem:hook), "Reduction to a hook statistic".** The entries `≤ k` of `E(S)` form
+  `rect(Y)`, whose first row is as long as that of `P_mix(v⁻¹)`. The note's own part is proved
+  here: restriction to an initial segment of labels commutes with jeu de taquin slides
+  (`rect_restrict_rs`), the cells of `st(S*)` with labels `≤ |Y|` form the standardization of
+  `Y` (`labm_eq_rs`), which is a standard skew shifted tableau (`evac_stdSkew_rs`,
+  `stdSkew_filter_rs`) with inverse reading word `v⁻¹` (`invRead_eq_rs`). The literature part
+  is `sagan_worley_rect_shape_cited`. The split was checked by `#eval` on 864 + 4324 pairs
+  `(S, k)`. -/
 theorem rect_step_ev (n k : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.parts X)
     (hk : 1 ≤ k ∧ k ≤ n) :
     (((shiftedEvac n (unprimedSTab X)).getD 0 []).filter fun e => decide (e.1 ≤ k)).length =
       ((Pmix (vinv_ev n k X)).getD 0 []).length := by
-  sorry
+  by_cases hX0 : X = []
+  · subst hX0; rfl
+  have hT : 0 < (unprimedSTab X).length := by
+    have := List.length_pos_iff.2 hX0
+    simpa [unprimedSTab] using this
+  have hstd := evac_stdSkew_rs n μ X hX
+  rw [evac_row0_rs n k _ hT]
+  have h1 : (rectE_rs n (unprimedSTab X)).filter (fun e =>
+        decide (e.1.1 = 0) && decide (letterE_rs n (unprimedSTab X) e.2 ≤ k)) =
+      ((rectE_rs n (unprimedSTab X)).filter
+        (fun e => decide (e.2 ≤ (hookCells_ev n k X).length))).filter
+          (fun e => decide (e.1.1 = 0)) := by
+    rw [List.filter_filter]
+    apply List.filter_congr
+    intro e he
+    rw [decide_eq_decide.2 (letter_le_iff_rs n k μ X hX e he)]
+  rw [h1]
+  unfold rectE_rs
+  rw [rect_restrict_rs _ _ hstd, labm_eq_rs n k μ X hX, ← invRead_eq_rs n k μ X hX]
+  exact sagan_worley_rect_shape_cited _ _
+    (by rw [← labm_eq_rs n k μ X hX]; exact stdSkew_filter_rs _ _ hstd _) 0
 
 /-! #### Ranks in the two orders -/
 
