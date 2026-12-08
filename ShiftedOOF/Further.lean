@@ -894,10 +894,7 @@ def IsSYTord (l : List ℕ) (Q : OTab) : Prop :=
   (∀ i t, t + 1 < (Q.getD i []).length → (Q.getD i []).getD t 0 < (Q.getD i []).getD (t + 1) 0) ∧
   (∀ i t, t < (Q.getD (i + 1) []).length → (Q.getD i []).getD t 0 < (Q.getD (i + 1) []).getD t 0)
 
-/-- **Lemma (lem:U).** -/
-theorem lem_U (μ : SP) (Q : OTab) (hQ : IsSYTord μ.parts Q)
-    (hr : rectOrd Q = superstandard μ.parts) : Q = superstandard μ.parts := by
-  sorry
+/-! Lemma (lem:U) is proved at the end of the file (Worley–Sagan insertion). -/
 
 /-! Proposition (prop:phiimage) is proved at the end of the file (it uses `cd_le_iff_fu`). -/
 
@@ -1606,89 +1603,6 @@ theorem Qmix_revComp_fu (n : ℕ) (μ : SP) (X : OTab) (hX : IsUnprimedTab n μ.
 
 theorem rectOrd_length_fu (Q : OTab) : (rectOrd Q).length = Q.length := by
   simp [rectOrd, rowsOf]
-
-/-- `Q_RSK(u) = U^o_μ` if `P_RSK(u)` has shape `μ` and `Q_mix(u) = U_μ` (Lemma (lem:U) with
-  Haiman's theorem). -/
-theorem Qrsk_eq_super_fu (μ : SP) (u : List ℕ) (hsh : shapeOf (Prsk u) = μ.parts)
-    (hQ : Qmix u = superstandard μ.parts) : Qrsk u = superstandard μ.parts := by
-  have hsyt := schensted_Qrsk_syt_cited u
-  rw [hsh] at hsyt
-  apply lem_U μ (Qrsk u) hsyt
-  have hperm : (standardize u).Perm (List.range' 1 (standardize u).length) := by
-    rw [standardize_length_eb]; exact standardize_perm_eb u
-  have c6 := haiman_Qmix_rect_cited (standardize u) hperm
-  have hst : Qmix (standardize u) = Qmix u := by
-    unfold Qmix; rw [standardize_of_perm_eb _ hperm]
-  rw [schensted_Qrsk_standardize_cited, hst, hQ] at c6
-  have hlen : (rectOrd (Qrsk u)).length = (superstandard μ.parts).length := by
-    rw [rectOrd_length_fu]
-    have h1 : (Qrsk u).length = (shapeOf (Qrsk u)).length := by simp [shapeOf]
-    have h2 : (superstandard μ.parts).length = (shapeOf (superstandard μ.parts)).length := by
-      simp [shapeOf]
-    rw [h1, h2, hsyt.1, shape_superstandard_eb]
-  rw [← c6] at hlen ⊢
-  exact (List.Sublist.eq_of_length List.filter_sublist hlen.symm).symm
-
-/-- **Proposition (prop:phiimage).** Derived from `prop_typeA`, `prop_complement`, `lem_Q`
-  (via `lem_inC1`), `lem_U` and the cited facts above. -/
-theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la μ.parts T) :
-    (Unprimed T → ((∃ F ∈ EB la μ, Phi F = T) ↔
-      ValidShifted (evacA la.len (absRows T)) ∧
-        ∃ F ∈ EB la μ, arrayRows F = evacA la.len (absRows T))) ∧
-    (∀ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ la.len) → Pmix u = T → Qmix u = superstandard μ.parts →
-      ((∃ F ∈ EB la μ, Phi F = T) ↔
-        shapeOf (Prsk u) = μ.parts ∧ ∃ F ∈ EB la μ, arrayRows F = evacA la.len (Prsk u))) := by
-  have hB : ∀ F ∈ EB la μ, IsBArray la μ F := fun F hF => by simpa [EB] using hF
-  constructor
-  · intro hU
-    have hY := isUnprimedTab_absRows_fu la μ T hT hU
-    have cY := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hY)
-    constructor
-    · rintro ⟨F, hF, hΦ⟩
-      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
-      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
-      have tA := prop_typeA la.len μ (arrayRows F) hX
-      have hU' : Unprimed (PhiRows la.len (arrayRows F)) := by
-        have : PhiRows la.len (arrayRows F) = T := hΦ
-        rw [this]; exact hU
-      have habs : absRows T = evacA la.len (arrayRows F) := by
-        rw [← (tA.2 hU').1]
-        have : PhiRows la.len (arrayRows F) = T := hΦ
-        rw [this]
-      rw [habs, cX.1]
-      exact ⟨validShifted_of_unprimedTab_fu _ μ _ hX, F, hF, rfl⟩
-    · rintro ⟨-, F, hF, hXe⟩
-      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
-      have tA := prop_typeA la.len μ (arrayRows F) hX
-      have hev : evacA la.len (arrayRows F) = absRows T := by rw [hXe]; exact cY.1
-      have hU' : Unprimed (PhiRows la.len (arrayRows F)) :=
-        tA.1.2 (by rw [hev]; exact validShifted_of_unprimedTab_fu _ μ _ hY)
-      refine ⟨F, hF, ?_⟩
-      show PhiRows la.len (arrayRows F) = T
-      rw [← unprimed_eq_fu _ hU', ← unprimed_eq_fu T hU, (tA.2 hU').1, hev]
-  · intro u hu hP hQ
-    constructor
-    · rintro ⟨F, hF, hΦ⟩
-      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
-      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
-      have huw : u = revComp la.len (readingWord (arrayRows F)) :=
-        (prop_complement la μ h T hT).1 u _ hu (revComp_mem_fu _ _ hX.2.1) hP hQ hΦ
-          (Qmix_revComp_fu _ μ _ hX)
-      have hPr : Prsk u = evacA la.len (arrayRows F) := by rw [huw]; rfl
-      rw [hPr, cX.2, cX.1]
-      exact ⟨hX.1, F, hF, rfl⟩
-    · rintro ⟨hsh, F, hF, hXe⟩
-      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
-      have cU := schutzenberger_evacA_invol_cited la.len _ (schensted_Prsk_ssyt_cited la.len u hu)
-      have hPw : Prsk (revComp la.len (readingWord (arrayRows F))) = Prsk u := by
-        show evacA la.len (arrayRows F) = Prsk u
-        rw [hXe]; exact cU.1
-      have hQu := Qrsk_eq_super_fu μ u hsh hQ
-      have hQw := Qrsk_eq_super_fu μ _ (by rw [hPw]; exact hsh) (Qmix_revComp_fu _ μ _ hX)
-      have huw := knuth_rsk_inj_cited u _ hPw.symm (by rw [hQu, hQw])
-      refine ⟨F, hF, ?_⟩
-      show Pmix (revComp la.len (readingWord (arrayRows F))) = T
-      rw [← huw]; exact hP
 
 /-! ### Proposition (prop:REB) -/
 
@@ -3382,6 +3296,719 @@ theorem first_row_fu (μ : SP) (m : ℕ) (tl : List ℕ) (hμ : μ.parts = m :: 
   intro x
   rw [← List.mem_toFinset, ← heq, List.mem_toFinset]
 
+
+/-! ### Step 2 of Lemma (lem:U): properties of the insertion -/
+
+theorem getD_set_self_fu (P : OTab) (i : ℕ) (row : List ℕ) (hi : i < P.length) :
+    (P.set i row).getD i [] = row := by
+  simp [List.getD_eq_getElem?_getD, hi]
+
+theorem getD_set_ne_fu (P : OTab) (i r : ℕ) (row : List ℕ) (h : r ≠ i) :
+    (P.set i row).getD r [] = P.getD r [] := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm h)]
+
+theorem set_len_fu (P : OTab) (i : ℕ) (row : List ℕ) (h : row.length = (P.getD i []).length)
+    (r : ℕ) : ((P.set i row).getD r []).length = (P.getD r []).length := by
+  by_cases hr : r = i
+  · subst hr
+    by_cases hi : r < P.length
+    · rw [getD_set_self_fu P r row hi, h]
+    · rw [List.set_eq_of_length_le (by omega)]
+  · rw [getD_set_ne_fu P i r row hr]
+
+theorem appendAt_len_fu (P : OTab) (i x r : ℕ) :
+    (P.getD r []).length ≤ ((appendAt P i x).getD r []).length := by
+  unfold appendAt
+  split_ifs with h
+  · by_cases hr : r = i
+    · subst hr
+      rw [getD_set_self_fu P r _ h]; simp
+    · rw [getD_set_ne_fu P i r _ hr]
+  · by_cases hr : r < P.length
+    · simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hr]
+    · have : P.getD r [] = [] := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+      rw [this]; simp
+
+theorem appendAt_zero_fu (P : OTab) (x : ℕ) :
+    ((appendAt P 0 x).getD 0 []).length = (P.getD 0 []).length + 1 := by
+  unfold appendAt
+  split_ifs with h
+  · rw [getD_set_self_fu P 0 _ h]; simp
+  · have : P = [] := List.length_eq_zero_iff.1 (by omega)
+    subst this; simp
+
+theorem wsAux_len_fu : ∀ (f : ℕ) (P : OTab) (x : ℕ) (mode : Bool) (i r : ℕ),
+    (P.getD r []).length ≤ ((wsAux_fu f P x mode i).getD r []).length := by
+  intro f
+  induction f with
+  | zero => intro P x mode i r; simp [wsAux_fu]
+  | succ f ih =>
+    intro P x mode i r
+    cases mode with
+    | false =>
+      rw [wsAux_fu]
+      split
+      · exact appendAt_len_fu P i x r
+      · split_ifs
+        · exact le_trans (le_of_eq (set_len_fu P i _ (by simp) r).symm) (ih _ _ _ _ r)
+        · exact le_trans (le_of_eq (set_len_fu P i _ (by simp) r).symm) (ih _ _ _ _ r)
+    | true =>
+      rw [wsAux_fu]
+      split
+      · exact le_trans (le_of_eq (set_len_fu P _ _ (by simp) r).symm) (ih _ _ _ _ r)
+      · exact appendAt_len_fu P _ x r
+
+theorem foldl_len_fu : ∀ (l : List ℕ) (P : OTab) (r : ℕ),
+    (P.getD r []).length ≤ ((l.foldl wsInsert_fu P).getD r []).length := by
+  intro l
+  induction l with
+  | nil => intro P r; simp
+  | cons a l ih =>
+    intro P r
+    rw [List.foldl_cons]
+    exact le_trans (wsAux_len_fu _ P a false 0 r) (ih _ r)
+
+/-- Column insertion along the first row: the bumped entries move one step to the right and the
+  last one is put at the end of the first row. -/
+theorem chain_col_fu : ∀ (k f : ℕ) (P : OTab) (y c : ℕ),
+    c + k = (P.getD 0 []).length → k < f → 1 ≤ c →
+    (∀ t, c ≤ t → t + 1 < (P.getD 0 []).length →
+      (P.getD 0 []).getD t 0 < (P.getD 0 []).getD (t + 1) 0) →
+    (c < (P.getD 0 []).length → y < (P.getD 0 []).getD c 0) →
+    (∀ r, 1 ≤ r → r ≤ (P.getD 0 []).length →
+      (P.getD r []).length ≤ (P.getD 0 []).length - r) →
+    ((wsAux_fu f P y true c).getD 0 []).length = (P.getD 0 []).length + 1 := by
+  intro k
+  induction k with
+  | zero =>
+    intro f P y c hc hf hc1 _ _ hstr
+    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+    rw [wsAux_fu]
+    have hpred : ∀ r ∈ List.range (c + 1), ¬ (c - r < (P.getD r []).length) := by
+      intro r hr
+      rw [List.mem_range] at hr
+      rcases Nat.eq_zero_or_pos r with rfl | hr0
+      · simp only [Nat.sub_zero]; omega
+      · have := hstr r hr0 (by omega)
+        omega
+    have hfind : (List.range (c + 1)).find? (fun r => decide (c - r < (P.getD r []).length ∧
+        y < (P.getD r []).getD (c - r) 0)) = none := by
+      rw [List.find?_eq_none]
+      intro r hr
+      have := hpred r hr
+      simp only [decide_eq_true_eq, not_and]
+      intro h; exact absurd h this
+    have hfil : (List.range (c + 1)).filter
+        (fun r => decide (c - r < (P.getD r []).length)) = [] := by
+      rw [List.filter_eq_nil_iff]
+      intro r hr
+      have := hpred r hr
+      simpa using this
+    rw [hfind, hfil]
+    exact appendAt_zero_fu P y
+  | succ k ih =>
+    intro f P y c hc hf hc1 hinc hy hstr
+    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+    have hcL : c < (P.getD 0 []).length := by omega
+    have hP0 : 0 < P.length := by
+      by_contra h0
+      have : P.getD 0 [] = [] := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+      rw [this] at hcL; simp at hcL
+    rw [wsAux_fu]
+    have hfind : (List.range (c + 1)).find? (fun r => decide (c - r < (P.getD r []).length ∧
+        y < (P.getD r []).getD (c - r) 0)) = some 0 := by
+      rw [List.range_succ_eq_map, List.find?_cons_of_pos]
+      simp only [Nat.sub_zero, decide_eq_true_eq]
+      exact ⟨hcL, hy hcL⟩
+    rw [hfind]
+    simp only [Nat.sub_zero]
+    have hrow0 : (P.set 0 ((P.getD 0 []).set c y)).getD 0 [] = (P.getD 0 []).set c y :=
+      getD_set_self_fu P 0 _ hP0
+    have hrest : ∀ r, 1 ≤ r → (P.set 0 ((P.getD 0 []).set c y)).getD r [] = P.getD r [] :=
+      fun r hr => getD_set_ne_fu P 0 r _ (by omega)
+    have hget : ∀ t, t ≠ c → ((P.getD 0 []).set c y).getD t 0 = (P.getD 0 []).getD t 0 := by
+      intro t ht
+      simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm ht)]
+    have := ih f' (P.set 0 ((P.getD 0 []).set c y)) ((P.getD 0 []).getD c 0) (c + 1)
+      (by rw [hrow0, List.length_set]; omega) (by omega) (by omega)
+      (by
+        intro t ht1 ht2
+        rw [hrow0, List.length_set] at ht2
+        rw [hrow0, hget t (by omega), hget (t + 1) (by omega)]
+        exact hinc t (by omega) ht2)
+      (by
+        intro h
+        rw [hrow0, List.length_set] at h
+        rw [hrow0, hget (c + 1) (by omega)]
+        exact hinc c le_rfl h)
+      (by
+        intro r hr1 hr2
+        rw [hrow0, List.length_set] at hr2 ⊢
+        rw [hrest r hr1]
+        exact hstr r hr1 hr2)
+    rw [this, hrow0, List.length_set]
+
+/-- Inserting a letter smaller than all entries of the first row lengthens the first row. -/
+theorem ws_min_fu (P : OTab) (x : ℕ) (hx : ∀ y ∈ P.getD 0 [], x < y)
+    (hinc : ∀ t, t + 1 < (P.getD 0 []).length →
+      (P.getD 0 []).getD t 0 < (P.getD 0 []).getD (t + 1) 0)
+    (hstr : ∀ r, 1 ≤ r → r ≤ (P.getD 0 []).length →
+      (P.getD r []).length ≤ (P.getD 0 []).length - r) :
+    ((wsInsert_fu P x).getD 0 []).length = (P.getD 0 []).length + 1 := by
+  by_cases hL : (P.getD 0 []).length = 0
+  · have hnil : P.getD 0 [] = [] := List.length_eq_zero_iff.1 hL
+    rw [ws_append_fu P x (by rw [hnil]; simp)]
+    exact appendAt_zero_fu P x
+  · obtain ⟨a, tl, hrow⟩ : ∃ a tl, P.getD 0 [] = a :: tl :=
+      List.exists_cons_of_length_pos (by omega)
+    have hP0 : 0 < P.length := by
+      by_contra h0
+      have : P.getD 0 [] = [] := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+      rw [this] at hL; simp at hL
+    have hxa : x < a := hx a (by rw [hrow]; exact List.mem_cons_self)
+    unfold wsInsert_fu
+    rw [show P.length + (P.getD 0 []).length + 3 = (P.length + (P.getD 0 []).length + 2) + 1 from rfl,
+      wsAux_fu]
+    have hfi : (P.getD 0 []).findIdx? (fun y => decide (x < y)) = some 0 := by
+      rw [hrow, List.findIdx?_cons]; simp [hxa]
+    rw [hfi]
+    simp only [if_true]
+    have hrow0 : (P.set 0 ((P.getD 0 []).set 0 x)).getD 0 [] = (P.getD 0 []).set 0 x :=
+      getD_set_self_fu P 0 _ hP0
+    have hrest : ∀ r, 1 ≤ r → (P.set 0 ((P.getD 0 []).set 0 x)).getD r [] = P.getD r [] :=
+      fun r hr => getD_set_ne_fu P 0 r _ (by omega)
+    have hget : ∀ t, t ≠ 0 → ((P.getD 0 []).set 0 x).getD t 0 = (P.getD 0 []).getD t 0 := by
+      intro t ht
+      simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm ht)]
+    have := chain_col_fu ((P.getD 0 []).length - 1) (P.length + (P.getD 0 []).length + 2)
+      (P.set 0 ((P.getD 0 []).set 0 x)) ((P.getD 0 []).getD 0 0) (0 + 1)
+      (by rw [hrow0, List.length_set]; omega) (by omega) (by omega)
+      (by
+        intro t ht1 ht2
+        rw [hrow0, List.length_set] at ht2
+        rw [hrow0, hget t (by omega), hget (t + 1) (by omega)]
+        exact hinc t ht2)
+      (by
+        intro h
+        rw [hrow0, List.length_set] at h
+        rw [hrow0, hget (0 + 1) (by omega)]
+        exact hinc 0 h)
+      (by
+        intro r hr1 hr2
+        rw [hrow0, List.length_set] at hr2 ⊢
+        rw [hrest r hr1]
+        exact hstr r hr1 hr2)
+    rw [this, hrow0, List.length_set]
+
+/-! ### Shifting all letters by a constant -/
+
+/-- Add `m` to every entry. -/
+def shiftT_fu (m : ℕ) (P : OTab) : OTab := P.map fun row => row.map (· + m)
+
+theorem shift_getD_fu (m : ℕ) (P : OTab) (i : ℕ) :
+    (shiftT_fu m P).getD i [] = (P.getD i []).map (· + m) := by
+  simp only [shiftT_fu, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases P[i]? <;> simp
+
+theorem findIdx_lt_fu (q : ℕ → Bool) : ∀ (l : List ℕ) (p : ℕ), l.findIdx? q = some p →
+    p < l.length := by
+  intro l
+  induction l with
+  | nil => intro p h; simp at h
+  | cons a l ih =>
+    intro p h
+    rw [List.findIdx?_cons] at h
+    split_ifs at h
+    · simp at h; subst h; simp
+    · rw [Option.map_eq_some_iff] at h
+      obtain ⟨q', hq', rfl⟩ := h
+      have := ih q' hq'
+      simp; omega
+
+theorem findIdx_shift_fu (m x : ℕ) (row : List ℕ) :
+    (row.map (· + m)).findIdx? (fun y => decide (x + m < y)) =
+      row.findIdx? (fun y => decide (x < y)) := by
+  induction row with
+  | nil => simp
+  | cons a l ih =>
+    rw [List.map_cons, List.findIdx?_cons, List.findIdx?_cons, ih]
+    simp
+
+theorem set_shift_fu (m : ℕ) (P : OTab) (i : ℕ) (row : List ℕ) :
+    shiftT_fu m (P.set i row) = (shiftT_fu m P).set i (row.map (· + m)) := by
+  unfold shiftT_fu; rw [List.map_set]
+
+theorem appendAt_shift_fu (m : ℕ) (P : OTab) (i x : ℕ) :
+    appendAt (shiftT_fu m P) i (x + m) = shiftT_fu m (appendAt P i x) := by
+  unfold appendAt
+  have hl : (shiftT_fu m P).length = P.length := by simp [shiftT_fu]
+  rw [hl]
+  split_ifs with h
+  · rw [set_shift_fu, shift_getD_fu]; simp
+  · simp [shiftT_fu]
+
+theorem getD_shift_fu (m : ℕ) (row : List ℕ) (t : ℕ) (ht : t < row.length) :
+    (row.map (· + m)).getD t 0 = row.getD t 0 + m := by
+  simp [List.getD_eq_getElem?_getD, ht]
+
+theorem wsAux_shift_fu (m : ℕ) : ∀ (f : ℕ) (P : OTab) (x : ℕ) (mode : Bool) (i : ℕ),
+    wsAux_fu f (shiftT_fu m P) (x + m) mode i = shiftT_fu m (wsAux_fu f P x mode i) := by
+  intro f
+  induction f with
+  | zero => intro P x mode i; rw [wsAux_fu, wsAux_fu]
+  | succ f ih =>
+    intro P x mode i
+    cases mode with
+    | false =>
+      rw [wsAux_fu, wsAux_fu, shift_getD_fu, findIdx_shift_fu]
+      cases hfi : (P.getD i []).findIdx? (fun y => decide (x < y)) with
+      | none =>
+        dsimp only
+        exact appendAt_shift_fu m P i x
+      | some p =>
+        have hp := findIdx_lt_fu _ _ _ hfi
+        have hset : (shiftT_fu m P).set i (((P.getD i []).map (· + m)).set p (x + m)) =
+            shiftT_fu m (P.set i ((P.getD i []).set p x)) := by
+          rw [set_shift_fu, List.map_set]
+        dsimp only
+        rw [getD_shift_fu m _ p hp, hset]
+        split_ifs
+        · exact ih _ _ _ _
+        · exact ih _ _ _ _
+    | true =>
+      rw [wsAux_fu, wsAux_fu]
+      have hpred : (fun r => decide (i - r < ((shiftT_fu m P).getD r []).length ∧
+          x + m < ((shiftT_fu m P).getD r []).getD (i - r) 0)) =
+          (fun r => decide (i - r < (P.getD r []).length ∧ x < (P.getD r []).getD (i - r) 0)) := by
+        funext r
+        rw [shift_getD_fu, List.length_map]
+        by_cases h : i - r < (P.getD r []).length
+        · rw [getD_shift_fu m _ _ h]; simp [h]
+        · simp only [h, false_and]
+      have hfilt : (fun r => decide (i - r < ((shiftT_fu m P).getD r []).length)) =
+          (fun r => decide (i - r < (P.getD r []).length)) := by
+        funext r
+        rw [shift_getD_fu, List.length_map]
+      rw [hpred, hfilt]
+      cases hfi : (List.range (i + 1)).find? (fun r => decide (i - r < (P.getD r []).length ∧
+          x < (P.getD r []).getD (i - r) 0)) with
+      | none =>
+        dsimp only
+        exact appendAt_shift_fu m P _ x
+      | some r =>
+        have hr := List.find?_some hfi
+        simp only [decide_eq_true_eq] at hr
+        have hset : (shiftT_fu m P).set r (((P.getD r []).map (· + m)).set (i - r) (x + m)) =
+            shiftT_fu m (P.set r ((P.getD r []).set (i - r) x)) := by
+          rw [set_shift_fu, List.map_set]
+        dsimp only
+        rw [shift_getD_fu, getD_shift_fu m _ _ hr.1, hset]
+        exact ih _ _ _ _
+
+theorem wsInsert_shift_fu (m : ℕ) (P : OTab) (x : ℕ) :
+    wsInsert_fu (shiftT_fu m P) (x + m) = shiftT_fu m (wsInsert_fu P x) := by
+  unfold wsInsert_fu
+  have hl : (shiftT_fu m P).length = P.length := by simp [shiftT_fu]
+  rw [hl, shift_getD_fu, List.length_map]
+  exact wsAux_shift_fu m _ P x false 0
+
+theorem foldl_shift_fu (m : ℕ) : ∀ (v : List ℕ) (P : OTab),
+    (v.map (· + m)).foldl wsInsert_fu (shiftT_fu m P) = shiftT_fu m (v.foldl wsInsert_fu P) := by
+  intro v
+  induction v with
+  | nil => intro P; rfl
+  | cons a v ih =>
+    intro P
+    rw [List.map_cons, List.foldl_cons, List.foldl_cons, wsInsert_shift_fu, ih]
+
+theorem Pws_shift_fu (m : ℕ) (v : List ℕ) : Pws_fu (v.map (· + m)) = shiftT_fu m (Pws_fu v) :=
+  foldl_shift_fu m v []
+
+theorem readingWord_shift_fu (m : ℕ) (P : OTab) :
+    readingWord (shiftT_fu m P) = (readingWord P).map (· + m) := by
+  simp [readingWord, shiftT_fu, List.map_flatten, List.map_reverse]
+
+theorem shift_inj_fu (m : ℕ) (P P' : OTab) (h : shiftT_fu m P = shiftT_fu m P') : P = P' := by
+  have hinj : Function.Injective (fun row : List ℕ => row.map (· + m)) :=
+    List.map_injective_iff.2 (add_left_injective m)
+  exact List.map_injective_iff.2 hinj h
+
+/-- **Lemma (lem:U)** for the Worley–Sagan insertion tableau of the reading word: Steps 1 and 2 of
+  the note, by induction on `ℓ(μ)`. -/
+theorem lemU_ws_fu : ∀ (ℓ : ℕ) (μ : SP), μ.len = ℓ → ∀ Q : OTab, IsSYTord μ.parts Q →
+    Pws_fu (readingWord Q) = superstandard μ.parts → Q = superstandard μ.parts := by
+  intro ℓ
+  induction ℓ with
+  | zero =>
+    intro μ hl Q hQ _
+    have hp : μ.parts = [] := List.length_eq_zero_iff.1 hl
+    have hQ0 : Q = [] := by
+      have := hQ.1
+      rw [hp] at this
+      exact List.map_eq_nil_iff.1 this
+    rw [hQ0, hp]
+    rfl
+  | succ ℓ ih =>
+    intro μ hl Q hQ hP
+    obtain ⟨m, tl, hμ⟩ : ∃ m tl, μ.parts = m :: tl :=
+      List.exists_cons_of_length_pos (by have : μ.len = μ.parts.length := rfl; omega)
+    obtain ⟨R, rest, rfl⟩ : ∃ R rest, Q = R :: rest := by
+      have := hQ.1
+      rw [hμ] at this
+      cases Q with
+      | nil => simp [shapeOf] at this
+      | cons R rest => exact ⟨R, rest, rfl⟩
+    have hR := first_row_fu μ m tl hμ R rest hQ hP
+    subst hR
+    obtain ⟨hshape, hperm, hrow, hcol⟩ := hQ
+    have hm0 : 0 < m := μ.pos m (by rw [hμ]; exact List.mem_cons_self)
+    have hstr := μ.strict
+    rw [hμ, List.pairwise_cons] at hstr
+    have hshr : shapeOf rest = tl := by
+      rw [hμ] at hshape
+      simp only [shapeOf, List.map_cons, List.cons.injEq] at hshape
+      exact hshape.2
+    let μ' : SP := ⟨tl, hstr.2, fun p hp => μ.pos p (by rw [hμ]; exact List.mem_cons_of_mem _ hp)⟩
+    have hl' : μ'.len = ℓ := by
+      have h1 : μ.len = μ.parts.length := rfl
+      rw [hμ, List.length_cons] at h1
+      show tl.length = ℓ
+      omega
+    rw [readingWord_cons_fu] at hperm hP
+    have hpermA : (readingWord rest).Perm (List.range' (1 + m) tl.sum) := by
+      rw [hμ, List.sum_cons, ← List.range'_append_1] at hperm
+      have h2 : (readingWord rest ++ List.range' 1 m).Perm
+          (List.range' (1 + m) tl.sum ++ List.range' 1 m) := hperm.trans List.perm_append_comm
+      exact (List.perm_append_right_iff _).1 h2
+    have hAge : ∀ x ∈ readingWord rest, m + 1 ≤ x := by
+      intro x hx
+      have := hpermA.mem_iff.1 hx
+      rw [List.mem_range'_1] at this
+      omega
+    have hent : ∀ row ∈ rest, ∀ x ∈ row, m + 1 ≤ x := fun row hrow x hx =>
+      hAge x ((mem_readingWord_fu rest x).2 ⟨row, hrow, hx⟩)
+    set Q' : OTab := rest.map (fun row => row.map (· - m)) with hQ'def
+    have hrestQ : rest = shiftT_fu m Q' := by
+      rw [hQ'def]
+      unfold shiftT_fu
+      rw [List.map_map]
+      conv_lhs => rw [← List.map_id rest]
+      apply List.map_congr_left
+      intro row hrow
+      simp only [Function.comp_apply, List.map_map, id]
+      conv_lhs => rw [← List.map_id row]
+      apply List.map_congr_left
+      intro x hx
+      have := hent row hrow x hx
+      simp only [Function.comp_apply, id]
+      omega
+    have hrwQ' : readingWord Q' = (readingWord rest).map (· - m) := by
+      simp [hQ'def, readingWord, List.map_flatten, List.map_reverse]
+    have hQ'row : ∀ i, Q'.getD i [] = (rest.getD i []).map (· - m) := by
+      intro i
+      simp only [hQ'def, List.getD_eq_getElem?_getD, List.getElem?_map]
+      cases rest[i]? <;> simp
+    have hgetD : ∀ (row : List ℕ) t, (row.map (· - m)).getD t 0 = row.getD t 0 - m := by
+      intro row t
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+      cases row[t]? <;> simp
+    have hrealr : ∀ i t, t < (rest.getD i []).length → m + 1 ≤ (rest.getD i []).getD t 0 := by
+      intro i t ht
+      have hi : i < rest.length := by
+        by_contra hc
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at ht
+        simp at ht
+      exact hent _ (PhiElem.getD_mem rest [] i hi) _ (PhiElem.getD_mem _ 0 t ht)
+    have hQ' : IsSYTord μ'.parts Q' := by
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · show shapeOf Q' = tl
+        rw [← hshr]
+        simp [hQ'def, shapeOf, Function.comp_def]
+      · show (readingWord Q').Perm (List.range' 1 tl.sum)
+        rw [hrwQ']
+        have h1 := hpermA.map (· - m)
+        have h2 : (List.range' (1 + m) tl.sum).map (· - m) = List.range' 1 tl.sum := by
+          rw [List.range'_eq_map_range, List.range'_eq_map_range, List.map_map]
+          apply List.map_congr_left
+          intro i _
+          simp only [Function.comp_apply]
+          omega
+        rw [h2] at h1
+        exact h1
+      · intro i t ht
+        rw [hQ'row, List.length_map] at ht
+        rw [hQ'row, hgetD, hgetD]
+        have h1 := hrow (i + 1) t (by rw [List.getD_cons_succ]; exact ht)
+        rw [List.getD_cons_succ] at h1
+        have h2 := hrealr i t (by omega)
+        omega
+      · intro i t ht
+        rw [hQ'row, List.length_map] at ht
+        rw [hQ'row, hQ'row, hgetD, hgetD]
+        have h1 := hcol (i + 1) t (by rw [List.getD_cons_succ]; exact ht)
+        rw [List.getD_cons_succ, List.getD_cons_succ] at h1
+        have h2 := hrealr (i + 1) t ht
+        omega
+    have hpermQ' : (readingWord Q').Perm (List.range' 1 (readingWord Q').length) := by
+      have := hQ'.2.1
+      rw [this.length_eq, List.length_range']
+      exact this
+    obtain ⟨ν, hν⟩ := sagan_worley_Pws_std_cited (readingWord Q') hpermQ'
+    set P' := Pws_fu (readingWord Q') with hP'def
+    obtain ⟨hνs, hνp, hνr, hνc⟩ := hν
+    have hPA : Pws_fu (readingWord rest) = shiftT_fu m P' := by
+      rw [hrestQ, readingWord_shift_fu, Pws_shift_fu]
+    have hfold : (List.range' 1 m).foldl wsInsert_fu (shiftT_fu m P') = superstandard μ.parts := by
+      rw [← hP]
+      unfold Pws_fu
+      rw [List.foldl_append]
+      congr 1
+      exact hPA.symm
+    have hlenP : ∀ a, (P'.getD a []).length = ν.part a := len_getD_fu P' ν.parts hνs
+    have hshrow : ∀ a, (shiftT_fu m P').getD a [] = (P'.getD a []).map (· + m) :=
+      shift_getD_fu m P'
+    have hP'pos : ∀ a t, t < (P'.getD a []).length → 1 ≤ (P'.getD a []).getD t 0 := by
+      intro a t ht
+      have ha : a < P'.length := by
+        by_contra hc
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at ht
+        simp at ht
+      have hmem : (P'.getD a []).getD t 0 ∈ P'.flatten :=
+        List.mem_flatten.2 ⟨_, PhiElem.getD_mem P' [] a ha, PhiElem.getD_mem _ 0 t ht⟩
+      have := hνp.mem_iff.1 hmem
+      rw [List.mem_range'_1] at this
+      omega
+    -- the first row of `P'` is shorter than `m`
+    have hν1 : ν.part 0 < m := by
+      have hr : List.range' 1 m = 1 :: List.range' 2 (m - 1) := by
+        obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+        rw [List.range'_succ]
+        rfl
+      have h1 := ws_min_fu (shiftT_fu m P') 1
+        (by
+          intro y hy
+          rw [hshrow] at hy
+          obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
+          obtain ⟨t, ht, rfl⟩ := List.getElem_of_mem hz
+          have := hP'pos 0 t ht
+          rw [List.getD_eq_getElem _ _ ht] at this
+          omega)
+        (by
+          intro t ht
+          rw [hshrow, List.length_map] at ht
+          rw [hshrow, getD_shift_fu m _ t (by omega), getD_shift_fu m _ (t + 1) ht]
+          have := hνr 0 t ht
+          omega)
+        (by
+          intro r hr1 hr2
+          rw [hshrow 0, List.length_map, hlenP] at hr2 ⊢
+          rw [hshrow r, List.length_map, hlenP]
+          by_cases hrl : r < ν.parts.length
+          · have := PhiElem.part_gap ν (k := 0) (i := r) (Nat.zero_le _) hrl
+            omega
+          · have : ν.part r = 0 := by
+              simp only [SP.part, List.getD_eq_getElem?_getD]
+              rw [List.getElem?_eq_none (by omega)]; rfl
+            omega)
+      have h2 := foldl_len_fu (List.range' 2 (m - 1)) (wsInsert_fu (shiftT_fu m P') 1) 0
+      rw [hr, List.foldl_cons] at hfold
+      rw [hfold, hμ, ss_cons_fu, h1, hshrow, List.length_map, hlenP] at h2
+      simp only [List.getD_cons_zero, List.length_range'] at h2
+      omega
+    have hνgt : ∀ p ∈ ν.parts, m > p := by
+      intro p hp
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
+      have h1 := part_anti_fu ν (Nat.zero_le i)
+      have h2 : ν.part i = ν.parts[i] := by
+        simp [SP.part, List.getD_eq_getElem?_getD, hi]
+      omega
+    let μs : SP := ⟨m :: ν.parts, List.pairwise_cons.2 ⟨hνgt, ν.strict⟩, fun p hp => by
+      rcases List.mem_cons.1 hp with rfl | h
+      · exact hm0
+      · exact ν.pos p h⟩
+    have hTs : IsStdShifted_ev μs.parts (List.range' 1 m :: shiftT_fu m P') := by
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · show shapeOf (List.range' 1 m :: shiftT_fu m P') = m :: ν.parts
+        rw [← hνs]
+        simp [shapeOf, shiftT_fu, Function.comp_def]
+      · show (List.range' 1 m :: shiftT_fu m P').flatten.Perm (List.range' 1 (m :: ν.parts).sum)
+        rw [List.flatten_cons, List.sum_cons, ← List.range'_append_1]
+        apply List.Perm.append_left
+        have h1 : (shiftT_fu m P').flatten = P'.flatten.map (· + m) := by
+          simp [shiftT_fu, List.map_flatten]
+        rw [h1]
+        have h2 := hνp.map (· + m)
+        have h3 : (List.range' 1 ν.parts.sum).map (· + m) = List.range' (1 + m) ν.parts.sum := by
+          rw [List.range'_eq_map_range, List.range'_eq_map_range, List.map_map]
+          apply List.map_congr_left
+          intro i _
+          simp only [Function.comp_apply]
+          omega
+        rw [h3] at h2
+        exact h2
+      · intro i t ht
+        cases i with
+        | zero =>
+          simp only [List.getD_cons_zero, List.length_range'] at ht ⊢
+          rw [List.getD_eq_getElem _ _ (by simp; omega), List.getD_eq_getElem _ _ (by simp; omega),
+            List.getElem_range', List.getElem_range']
+          omega
+        | succ i =>
+          rw [List.getD_cons_succ, hshrow, List.length_map] at ht
+          rw [List.getD_cons_succ, hshrow, getD_shift_fu m _ t (by omega),
+            getD_shift_fu m _ (t + 1) ht]
+          have := hνr i t ht
+          omega
+      · intro i t ht
+        cases i with
+        | zero =>
+          rw [List.getD_cons_succ, hshrow, List.length_map] at ht
+          rw [List.getD_cons_succ, List.getD_cons_zero, hshrow, getD_shift_fu m _ t ht]
+          have h1 := hP'pos 0 t ht
+          have h2 : (List.range' 1 m).getD (t + 1) 0 ≤ m := by
+            by_cases h : t + 1 < m
+            · rw [List.getD_eq_getElem _ _ (by simpa using h), List.getElem_range']
+              omega
+            · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp; omega)]
+              simp
+          omega
+        | succ i =>
+          rw [List.getD_cons_succ, hshrow, List.length_map] at ht
+          rw [List.getD_cons_succ, List.getD_cons_succ, hshrow, hshrow, getD_shift_fu m _ t ht]
+          have h1 := hνc i t ht
+          by_cases h : t + 1 < (P'.getD i []).length
+          · rw [getD_shift_fu m _ (t + 1) h]
+            omega
+          · have h0 : ((P'.getD i []).map (· + m)).getD (t + 1) 0 = 0 := by
+              rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [List.length_map]; omega)]
+              rfl
+            rw [h0]
+            have := hP'pos (i + 1) t ht
+            omega
+    have hCB := haiman_Pws_reading_cited μs _ hTs
+    have hCB' : Pws_fu (readingWord P') = P' :=
+      haiman_Pws_reading_cited ν P' ⟨hνs, hνp, hνr, hνc⟩
+    have hTeq : List.range' 1 m :: shiftT_fu m P' = superstandard μ.parts := by
+      rw [← hCB, readingWord_cons_fu, readingWord_shift_fu]
+      unfold Pws_fu
+      rw [List.foldl_append]
+      have h1 : (List.map (· + m) (readingWord P')).foldl wsInsert_fu [] = shiftT_fu m P' := by
+        have h2 := Pws_shift_fu m (readingWord P')
+        rw [hCB'] at h2
+        exact h2
+      rw [h1]
+      exact hfold
+    rw [hμ, ss_cons_fu] at hTeq
+    have hPss : P' = superstandard tl :=
+      shift_inj_fu m _ _ (List.cons.inj hTeq).2
+    have hQ'eq : Q' = superstandard tl := ih μ' hl' Q' hQ' hPss
+    rw [hμ, ss_cons_fu, hrestQ, hQ'eq]
+    rfl
+
+/-- **Lemma (lem:U).** From Steps 1–2 of the note for Worley–Sagan insertion (`lemU_ws_fu`) and
+  Haiman's Cor. 6.3 (`haiman_rect_Pws_cited`). -/
+theorem lem_U (μ : SP) (Q : OTab) (hQ : IsSYTord μ.parts Q)
+    (hr : rectOrd Q = superstandard μ.parts) : Q = superstandard μ.parts := by
+  apply lemU_ws_fu μ.len μ rfl Q hQ
+  rw [← haiman_rect_Pws_cited μ.parts Q hQ, hr]
+  apply List.filter_eq_self.2
+  intro row hrow
+  have hlen : row.length ∈ shapeOf (superstandard μ.parts) := List.mem_map.2 ⟨row, hrow, rfl⟩
+  rw [shape_superstandard_eb] at hlen
+  have := μ.pos _ hlen
+  simp only [ne_eq, decide_eq_true_eq]
+  intro h0
+  rw [h0] at this
+  simp at this
+
+/-! ### Proposition (prop:phiimage), conclusion -/
+
+/-- `Q_RSK(u) = U^o_μ` if `P_RSK(u)` has shape `μ` and `Q_mix(u) = U_μ` (Lemma (lem:U) with
+  Haiman's theorem). -/
+theorem Qrsk_eq_super_fu (μ : SP) (u : List ℕ) (hsh : shapeOf (Prsk u) = μ.parts)
+    (hQ : Qmix u = superstandard μ.parts) : Qrsk u = superstandard μ.parts := by
+  have hsyt := schensted_Qrsk_syt_cited u
+  rw [hsh] at hsyt
+  apply lem_U μ (Qrsk u) hsyt
+  have hperm : (standardize u).Perm (List.range' 1 (standardize u).length) := by
+    rw [standardize_length_eb]; exact standardize_perm_eb u
+  have c6 := haiman_Qmix_rect_cited (standardize u) hperm
+  have hst : Qmix (standardize u) = Qmix u := by
+    unfold Qmix; rw [standardize_of_perm_eb _ hperm]
+  rw [schensted_Qrsk_standardize_cited, hst, hQ] at c6
+  have hlen : (rectOrd (Qrsk u)).length = (superstandard μ.parts).length := by
+    rw [rectOrd_length_fu]
+    have h1 : (Qrsk u).length = (shapeOf (Qrsk u)).length := by simp [shapeOf]
+    have h2 : (superstandard μ.parts).length = (shapeOf (superstandard μ.parts)).length := by
+      simp [shapeOf]
+    rw [h1, h2, hsyt.1, shape_superstandard_eb]
+  rw [← c6] at hlen ⊢
+  exact (List.Sublist.eq_of_length List.filter_sublist hlen.symm).symm
+
+/-- **Proposition (prop:phiimage).** Derived from `prop_typeA`, `prop_complement`, `lem_Q`
+  (via `lem_inC1`), `lem_U` and the cited facts above. -/
+theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la μ.parts T) :
+    (Unprimed T → ((∃ F ∈ EB la μ, Phi F = T) ↔
+      ValidShifted (evacA la.len (absRows T)) ∧
+        ∃ F ∈ EB la μ, arrayRows F = evacA la.len (absRows T))) ∧
+    (∀ u : List ℕ, (∀ x ∈ u, 1 ≤ x ∧ x ≤ la.len) → Pmix u = T → Qmix u = superstandard μ.parts →
+      ((∃ F ∈ EB la μ, Phi F = T) ↔
+        shapeOf (Prsk u) = μ.parts ∧ ∃ F ∈ EB la μ, arrayRows F = evacA la.len (Prsk u))) := by
+  have hB : ∀ F ∈ EB la μ, IsBArray la μ F := fun F hF => by simpa [EB] using hF
+  constructor
+  · intro hU
+    have hY := isUnprimedTab_absRows_fu la μ T hT hU
+    have cY := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hY)
+    constructor
+    · rintro ⟨F, hF, hΦ⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
+      have tA := prop_typeA la.len μ (arrayRows F) hX
+      have hU' : Unprimed (PhiRows la.len (arrayRows F)) := by
+        have : PhiRows la.len (arrayRows F) = T := hΦ
+        rw [this]; exact hU
+      have habs : absRows T = evacA la.len (arrayRows F) := by
+        rw [← (tA.2 hU').1]
+        have : PhiRows la.len (arrayRows F) = T := hΦ
+        rw [this]
+      rw [habs, cX.1]
+      exact ⟨validShifted_of_unprimedTab_fu _ μ _ hX, F, hF, rfl⟩
+    · rintro ⟨-, F, hF, hXe⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have tA := prop_typeA la.len μ (arrayRows F) hX
+      have hev : evacA la.len (arrayRows F) = absRows T := by rw [hXe]; exact cY.1
+      have hU' : Unprimed (PhiRows la.len (arrayRows F)) :=
+        tA.1.2 (by rw [hev]; exact validShifted_of_unprimedTab_fu _ μ _ hY)
+      refine ⟨F, hF, ?_⟩
+      show PhiRows la.len (arrayRows F) = T
+      rw [← unprimed_eq_fu _ hU', ← unprimed_eq_fu T hU, (tA.2 hU').1, hev]
+  · intro u hu hP hQ
+    constructor
+    · rintro ⟨F, hF, hΦ⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
+      have huw : u = revComp la.len (readingWord (arrayRows F)) :=
+        (prop_complement la μ h T hT).1 u _ hu (revComp_mem_fu _ _ hX.2.1) hP hQ hΦ
+          (Qmix_revComp_fu _ μ _ hX)
+      have hPr : Prsk u = evacA la.len (arrayRows F) := by rw [huw]; rfl
+      rw [hPr, cX.2, cX.1]
+      exact ⟨hX.1, F, hF, rfl⟩
+    · rintro ⟨hsh, F, hF, hXe⟩
+      have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
+      have cU := schutzenberger_evacA_invol_cited la.len _ (schensted_Prsk_ssyt_cited la.len u hu)
+      have hPw : Prsk (revComp la.len (readingWord (arrayRows F))) = Prsk u := by
+        show evacA la.len (arrayRows F) = Prsk u
+        rw [hXe]; exact cU.1
+      have hQu := Qrsk_eq_super_fu μ u hsh hQ
+      have hQw := Qrsk_eq_super_fu μ _ (by rw [hPw]; exact hsh) (Qmix_revComp_fu _ μ _ hX)
+      have huw := knuth_rsk_inj_cited u _ hPw.symm (by rw [hQu, hQw])
+      refine ⟨F, hF, ?_⟩
+      show Pmix (revComp la.len (readingWord (arrayRows F))) = T
+      rw [← huw]; exact hP
+
 end ShiftedOOF
 
 #print axioms ShiftedOOF.prop_bounds_a
@@ -3393,3 +4020,5 @@ end ShiftedOOF
 #print axioms ShiftedOOF.prop_bounds_b
 #print axioms ShiftedOOF.prop_REB
 #print axioms ShiftedOOF.thm_caneq
+#print axioms ShiftedOOF.lemU_ws_fu
+#print axioms ShiftedOOF.lem_U
