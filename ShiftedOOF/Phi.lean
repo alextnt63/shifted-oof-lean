@@ -10252,6 +10252,312 @@ theorem stdRows_evac_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T
   rw [cInj_cellsOf_ev Z c hc d hd h]
 -- END-EV:ev3
 
+-- BEGIN-EV:ev4
+/-! #### Step 2 of Lemma (lem:evacinv): reflection commutes with standardization -/
+
+variable {n : ℕ} {μ : SP}
+
+theorem mstq_of_mstp_ev (F : Filling n μ.parts.length (fun i => μ.parts.get i)) (h : IsMSTP F) :
+    IsMSTQ_ev F := ⟨h.row_mono, h.col_mono, h.primed_row, h.unprimed_col⟩
+
+/-- Along a row, the marked value weakly increases. -/
+theorem rowQ_ev (F : Filling n μ.parts.length (fun i => μ.parts.get i)) (hQ : IsMSTQ_ev F)
+    (i : Fin μ.parts.length) : ∀ d t (ht : t < μ.parts.get i) (ht' : t + d < μ.parts.get i),
+      F.cd ⟨i, ⟨t, ht⟩⟩ ≤ F.cd ⟨i, ⟨t + d, ht'⟩⟩ := by
+  intro d
+  induction d with
+  | zero => intro t ht ht'; exact le_refl _
+  | succ d ih =>
+    intro t ht ht'
+    exact le_trans (ih t ht (by omega)) (hQ.row_mono i (t + d) ht')
+
+theorem readPos_lt_conv_ev (cs : List (ℕ × ℕ)) (c c' : ℕ × ℕ) (_hc : c ∈ cs) (hc' : c' ∈ cs)
+    (h : readPos cs c < readPos cs c') : c'.1 < c.1 ∨ (c.1 = c'.1 ∧ c.2 < c'.2) := by
+  by_contra hh
+  rcases Nat.lt_trichotomy c.1 c'.1 with h1 | h1 | h1
+  · have := CanonEv.readPos_lt_ev cs c c' hc' (Or.inl h1); omega
+  · rcases Nat.lt_trichotomy c.2 c'.2 with h2 | h2 | h2
+    · exact hh (Or.inr ⟨h1, h2⟩)
+    · have : c = c' := Prod.ext h1 h2
+      rw [this] at h; omega
+    · have := CanonEv.readPos_lt_ev cs c c' hc' (Or.inr ⟨h1.symm, h2⟩); omega
+  · exact hh (Or.inl h1)
+
+theorem cd_inj_ev (F : Filling n μ.parts.length (fun i => μ.parts.get i))
+    (v w : Cell μ.parts.length (fun i => μ.parts.get i)) (h : F.cd v = F.cd w) :
+    F.absv v = F.absv w ∧ F.pr v = F.pr w :=
+  code_inj_ev _ _ _ _ (by simp [Filling.absv]) (by simp [Filling.absv]) h
+
+/-- Equal unprimed letters: the one read first lies in a column further left. -/
+theorem geo_unprimed_ev (F : Filling n μ.parts.length (fun i => μ.parts.get i)) (hM : IsMSTP F)
+    (i i' : Fin μ.parts.length) (t t' : ℕ) (ht : t < μ.parts.get i) (ht' : t' < μ.parts.get i')
+    (hcd : F.cd ⟨i, ⟨t, ht⟩⟩ = F.cd ⟨i', ⟨t', ht'⟩⟩) (hp : F.pr ⟨i, ⟨t, ht⟩⟩ = false)
+    (hord : i'.val < i.val ∨ (i.val = i'.val ∧ i.val + t < i'.val + t')) :
+    i.val + t < i'.val + t' := by
+  rcases hord with hlt | h
+  · by_contra hge
+    obtain ⟨hab, hpp⟩ := cd_inj_ev F _ _ hcd
+    rw [hp] at hpp
+    rcases Nat.eq_or_lt_of_le (Nat.le_of_not_lt hge) with heq | hgt
+    · exact hM.unprimed_col i' i t' t ht' ht (by rw [Fin.lt_def]; exact hlt) heq hpp.symm hp hab.symm
+    · have hg := strict_gap μ.parts μ.strict (k := i'.val) (i := i.val) (by omega) i.isLt
+      rw [getD_eq_get' _ _ i.isLt, getD_eq_get' _ _ i'.isLt] at hg
+      have hx : i.val + t - i'.val < μ.parts.get i' := by
+        have : t < μ.parts.get i := ht
+        simp only [Fin.eta] at hg; omega
+      have r := rowQ_ev F (mstq_of_mstp_ev F hM) i' (i.val + t - i'.val - t') t' ht' (by
+        rw [show t' + (i.val + t - i'.val - t') = i.val + t - i'.val by omega]; exact hx)
+      simp only [show t' + (i.val + t - i'.val - t') = i.val + t - i'.val by omega] at r
+      have c := colQ_ev F (mstq_of_mstp_ev F hM) i.val t i.isLt ht (i.val - i'.val) i'.val
+        (i.val + t - i'.val) i'.isLt hx (by omega) (by omega)
+      simp only [Fin.eta] at c
+      have hxcd : F.cd ⟨i', ⟨i.val + t - i'.val, hx⟩⟩ = F.cd ⟨i, ⟨t, ht⟩⟩ := by omega
+      obtain ⟨hab2, hpp2⟩ := cd_inj_ev F _ _ hxcd
+      rw [hp] at hpp2
+      exact hM.unprimed_col i' i (i.val + t - i'.val) t hx ht (by rw [Fin.lt_def]; exact hlt)
+        (by omega) hpp2 hp hab2
+  · exact h.2
+
+/-- Equal primed letters: the one read first lies in a lower row and weakly to the left. -/
+theorem geo_primed_ev (F : Filling n μ.parts.length (fun i => μ.parts.get i)) (hM : IsMSTP F)
+    (i i' : Fin μ.parts.length) (t t' : ℕ) (ht : t < μ.parts.get i) (ht' : t' < μ.parts.get i')
+    (hcd : F.cd ⟨i, ⟨t, ht⟩⟩ = F.cd ⟨i', ⟨t', ht'⟩⟩) (hp : F.pr ⟨i, ⟨t, ht⟩⟩ = true)
+    (hord : i.val < i'.val ∨ (i'.val = i.val ∧ i'.val + t' < i.val + t)) :
+    i.val < i'.val ∧ i'.val + t' ≤ i.val + t := by
+  obtain ⟨hab, hpp⟩ := cd_inj_ev F _ _ hcd
+  rw [hp] at hpp
+  have hrow : i.val < i'.val := by
+    rcases hord with h | h
+    · exact h
+    · exfalso
+      have hii : i' = i := Fin.ext h.1
+      subst hii
+      exact hM.primed_row i' t' t ht' ht (by omega) hpp.symm hp hab.symm
+  refine ⟨hrow, ?_⟩
+  by_contra hgt
+  have hg := strict_gap μ.parts μ.strict (k := i.val) (i := i'.val) (by omega) i'.isLt
+  rw [getD_eq_get' _ _ i'.isLt, getD_eq_get' _ _ i.isLt] at hg
+  have hx : i'.val + t' - i.val < μ.parts.get i := by
+    have : t' < μ.parts.get i' := ht'
+    simp only [Fin.eta] at hg; omega
+  have r := rowQ_ev F (mstq_of_mstp_ev F hM) i (i'.val + t' - i.val - t) t ht (by
+    rw [show t + (i'.val + t' - i.val - t) = i'.val + t' - i.val by omega]; exact hx)
+  simp only [show t + (i'.val + t' - i.val - t) = i'.val + t' - i.val by omega] at r
+  have c := colQ_ev F (mstq_of_mstp_ev F hM) i'.val t' i'.isLt ht' (i'.val - i.val) i.val
+    (i'.val + t' - i.val) i.isLt hx (by omega) (by omega)
+  simp only [Fin.eta] at c
+  have hxcd : F.cd ⟨i, ⟨i'.val + t' - i.val, hx⟩⟩ = F.cd ⟨i, ⟨t, ht⟩⟩ := by omega
+  obtain ⟨hab2, hpp2⟩ := cd_inj_ev F _ _ hxcd
+  rw [hp] at hpp2
+  exact hM.primed_row i t (i'.val + t' - i.val) ht hx (by omega) hp hpp2 hab2.symm
+
+/-- Reflection of a cell in the anti-diagonal of `δ_m`. -/
+def reflC_ev (m : ℕ) (c : ℕ × ℕ) : ℕ × ℕ := (m - 1 - c.2, m - 1 - c.1)
+
+/-- The cell map `T ↦ T*`. -/
+def starFn_ev (n m : ℕ) (e : (ℕ × ℕ) × ML) : (ℕ × ℕ) × ML :=
+  (reflC_ev m e.1, (n + 1 - e.2.1, !e.2.2))
+
+theorem starE_map_ev (n : ℕ) (T : STab) :
+    starE_ev n T = (cellsOf T).map (starFn_ev n (T.getD 0 []).length) := rfl
+
+theorem star_coords_ev (n : ℕ) (T : STab) :
+    (starE_ev n T).map (·.1) = (cellsOf T).map fun e => reflC_ev (T.getD 0 []).length e.1 := by
+  rw [starE_map_ev, List.map_map]; rfl
+
+/-- **Step 2** (one direction): if `u` is before `v` in the standardization order of `T`, then
+  `v*` is before `u*` in that of `T*`. -/
+theorem step2_fwd_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T)
+    (e f : (ℕ × ℕ) × ML) (he : e ∈ cellsOf T) (hf : f ∈ cellsOf T)
+    (h : ltS_ev ((cellsOf T).map (·.1)) e f) :
+    ltS_ev ((starE_ev n T).map (·.1)) (starFn_ev n (T.getD 0 []).length f)
+      (starFn_ev n (T.getD 0 []).length e) := by
+  obtain ⟨hn, hs, hr, hM⟩ := hT
+  have hM' : IsMSTP (toFilling n hn μ.parts T) := by simpa [SP.MSTPL, MSTP] using hM
+  have hR := CanonEv.rep_of_mstp_ev hn T hs hr
+  have be := cell_bound_ev μ T hs e he
+  have bf := cell_bound_ev μ T hs f hf
+  have hes : reflC_ev (T.getD 0 []).length e.1 ∈ (starE_ev n T).map (·.1) := by
+    rw [star_coords_ev]; exact List.mem_map.mpr ⟨e, he, rfl⟩
+  have hfs : reflC_ev (T.getD 0 []).length f.1 ∈ (starE_ev n T).map (·.1) := by
+    rw [star_coords_ev]; exact List.mem_map.mpr ⟨f, hf, rfl⟩
+  have hec : e.1 ∈ (cellsOf T).map (·.1) := List.mem_map.mpr ⟨e, he, rfl⟩
+  have hfc : f.1 ∈ (cellsOf T).map (·.1) := List.mem_map.mpr ⟨f, hf, rfl⟩
+  obtain ⟨v, rfl⟩ := (hR.mem_ev e).mp he
+  obtain ⟨w, rfl⟩ := (hR.mem_ev f).mp hf
+  obtain ⟨i, ⟨t, ht⟩⟩ := v
+  obtain ⟨i', ⟨t', ht'⟩⟩ := w
+  have hav : (toFilling n hn μ.parts T).absv ⟨i, ⟨t, ht⟩⟩ ≤ n := by
+    have := ((toFilling n hn μ.parts T) ⟨i, ⟨t, ht⟩⟩).1.isLt; simp only [Filling.absv]; omega
+  have haw : (toFilling n hn μ.parts T).absv ⟨i', ⟨t', ht'⟩⟩ ≤ n := by
+    have := ((toFilling n hn μ.parts T) ⟨i', ⟨t', ht'⟩⟩).1.isLt; simp only [Filling.absv]; omega
+  have hav1 : 1 ≤ (toFilling n hn μ.parts T).absv ⟨i, ⟨t, ht⟩⟩ := by simp [Filling.absv]
+  have haw1 : 1 ≤ (toFilling n hn μ.parts T).absv ⟨i', ⟨t', ht'⟩⟩ := by simp [Filling.absv]
+  simp only at be bf hes hfs hec hfc
+  unfold ltS_ev at h ⊢
+  simp only [starFn_ev, mcode] at h ⊢
+  rcases h with hlt | ⟨heq, hord⟩
+  · left
+    rcases Nat.lt_trichotomy ((toFilling n hn μ.parts T).absv ⟨i, ⟨t, ht⟩⟩)
+      ((toFilling n hn μ.parts T).absv ⟨i', ⟨t', ht'⟩⟩) with h1 | h1 | h1
+    · exact code_lt_of_lt_ev _ _ _ _ (by omega)
+    · rw [h1] at hlt ⊢
+      revert hlt
+      cases (toFilling n hn μ.parts T).pr ⟨i, ⟨t, ht⟩⟩ <;>
+        cases (toFilling n hn μ.parts T).pr ⟨i', ⟨t', ht'⟩⟩ <;> simp [code] <;> omega
+    · have := le_of_code_le_ev _ _ _ _ hav1 hlt.le
+      omega
+  · obtain ⟨hab, hpp⟩ := code_inj_ev _ _ _ _ hav1 haw1 heq
+    right
+    refine ⟨by rw [hab, hpp], ?_⟩
+    have hcd : (toFilling n hn μ.parts T).cd ⟨i, ⟨t, ht⟩⟩ =
+        (toFilling n hn μ.parts T).cd ⟨i', ⟨t', ht'⟩⟩ := heq
+    cases hpw : (toFilling n hn μ.parts T).pr ⟨i', ⟨t', ht'⟩⟩ with
+    | false =>
+      rw [hpw] at hord hpp
+      simp only [Bool.false_eq_true, ↓reduceIte] at hord
+      simp only [hpp, Bool.not_false, ↓reduceIte]
+      have ho := readPos_lt_conv_ev _ _ _ hec hfc hord
+      simp only at ho
+      have hg := geo_unprimed_ev _ hM' i i' t t' ht ht' hcd hpp ho
+      exact CanonEv.readPos_lt_ev _ _ _ hes (Or.inl (by simp only [reflC_ev]; omega))
+    | true =>
+      rw [hpw] at hord hpp
+      simp only [↓reduceIte] at hord
+      simp only [hpp, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      have ho := readPos_lt_conv_ev _ _ _ hfc hec hord
+      simp only at ho
+      obtain ⟨g1, g2⟩ := geo_primed_ev _ hM' i i' t t' ht ht' hcd hpp ho
+      apply CanonEv.readPos_lt_ev _ _ _ hfs
+      simp only [reflC_ev]
+      omega
+
+/-- The cell map `st(T) ↦ (st T)*` on the cells of `T` (with `M = |μ|`): the letter is
+  `M + 1 - st(T)(u) = M - rank(u)`, primed. -/
+def uFn_ev (M m : ℕ) (C : List ((ℕ × ℕ) × ML)) (e : (ℕ × ℕ) × ML) : (ℕ × ℕ) × ML :=
+  (reflC_ev m e.1, (M - rkS_ev C e, true))
+
+theorem unprimed_row_ev (S : OTab) (i : ℕ) :
+    (unprimedSTab S).getD i [] = (S.getD i []).map fun x => (x, false) := by
+  simp only [unprimedSTab, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases S[i]? <;> simp
+
+theorem cellsOf_unprimed_ev (T : STab) :
+    cellsOf (unprimedSTab (stdRows T)) =
+      (cellsOf T).map fun e => (e.1, (1 + rkS_ev (cellsOf T) e, false)) := by
+  have hl : (unprimedSTab (stdRows T)).length = T.length := by
+    simp [unprimedSTab, stdRows_eq_ev]
+  have key : ∀ g : (ℕ × ℕ) × ML → (ℕ × ℕ) × ML, (cellsOf T).map g =
+      (List.range T.length).flatMap (fun i => (rowCells_ev T i).map g) := by
+    intro g; rw [cellsOf_eq_ev, List.map_flatMap]
+  rw [key, cellsOf_eq_ev (unprimedSTab (stdRows T)), hl]
+  apply List.flatMap_congr
+  intro i _
+  have hrl : ((unprimedSTab (stdRows T)).getD i []).length = (T.getD i []).length := by
+    rw [unprimed_row_ev, List.length_map, stdRows_len_ev]
+  apply List.ext_getElem (by rw [rowCells_len_ev, hrl, List.length_map, rowCells_len_ev])
+  intro t h1 h2
+  have ht : t < (T.getD i []).length := by rw [rowCells_len_ev, hrl] at h1; exact h1
+  rw [rowCells_get_ev _ i t (by rw [hrl]; exact ht), List.getElem_map, rowCells_get_ev T i t ht,
+    unprimed_row_ev,
+    List.getD_eq_getElem _ _ (by rw [List.length_map, stdRows_len_ev]; exact ht),
+    List.getElem_map, ← List.getD_eq_getElem _ 0 (by rw [stdRows_len_ev]; exact ht),
+    stdRows_getD_ev T i t ht]
+
+theorem stdM_ev (T : STab) : ((stdRows T).map List.length).sum = (cellsOf T).length := by
+  rw [cells_len_ev, ← stdRows_shape_ev]; rfl
+
+theorem starE_unprimed_ev (T : STab) :
+    starE_ev ((stdRows T).map List.length).sum (unprimedSTab (stdRows T)) =
+      (cellsOf T).map (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T)) := by
+  have hm : ((unprimedSTab (stdRows T)).getD 0 []).length = (T.getD 0 []).length := by
+    rw [unprimed_row_ev, List.length_map, stdRows_len_ev]
+  rw [starE_map_ev, cellsOf_unprimed_ev, List.map_map, hm, stdM_ev]
+  apply List.map_congr_left
+  intro e _
+  simp only [Function.comp_apply, starFn_ev, uFn_ev, Bool.not_false]
+  congr 2
+  omega
+
+theorem uFn_coords_ev (M m : ℕ) (C : List ((ℕ × ℕ) × ML)) :
+    (C.map (uFn_ev M m C)).map (·.1) = C.map fun e => reflC_ev m e.1 := by
+  rw [List.map_map]; rfl
+
+/-- **Lemma (lem:evacinv), Step 2**: `u` is before `v` in `st(T)` iff `v*` is before `u*` in
+  `st(T*)`; in terms of `(st T)*`, whose letters are `M - rank`. -/
+theorem step2_iff_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T)
+    (e f : (ℕ × ℕ) × ML) (he : e ∈ cellsOf T) (hf : f ∈ cellsOf T) :
+    ltS_ev ((starE_ev n T).map (·.1))
+        (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) f)
+        (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) e) ↔
+      ltS_ev ((starE_ev n T).map (·.1)) (starFn_ev n (T.getD 0 []).length f)
+        (starFn_ev n (T.getD 0 []).length e) := by
+  have hr := hT.2.2.1
+  have hpos := posC_ev n T hr
+  have hci := cInj_cellsOf_ev T
+  have hposS : ∀ x ∈ cellsOf T, 1 ≤ (starFn_ev n (T.getD 0 []).length x).2.1 := by
+    intro x hx
+    obtain ⟨i, t, hi, ht, rfl⟩ := (CanonEv.mem_cellsOf_ev T x).mp hx
+    have := hr _ (getD_mem T [] i hi) _ (getD_mem _ (0, false) t ht)
+    simp only [starFn_ev]; omega
+  by_cases hfe : f = e
+  · subst hfe
+    exact ⟨fun h => absurd h (ltS_irrefl_ev _ _), fun h => absurd h (ltS_irrefl_ev _ _)⟩
+  · have hre := rk_lt_len_ev _ e he
+    have hrf := rk_lt_len_ev _ f hf
+    have hne : rkS_ev (cellsOf T) f ≠ rkS_ev (cellsOf T) e :=
+      fun h => hfe (rk_inj_gen_ev _ hpos hci f e hf he h)
+    have h1 : ltS_ev ((starE_ev n T).map (·.1))
+        (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) f)
+        (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) e) ↔
+        rkS_ev (cellsOf T) e < rkS_ev (cellsOf T) f := by
+      rw [ltS_diff_ev _ _ _ (by simp only [uFn_ev]; omega) (by simp only [uFn_ev]; omega)
+        (by simp only [uFn_ev]; omega)]
+      simp only [uFn_ev]; omega
+    have h2 : rkS_ev (cellsOf T) e < rkS_ev (cellsOf T) f ↔
+        ltS_ev ((cellsOf T).map (·.1)) e f := by
+      constructor
+      · intro hlt
+        by_contra hn
+        rcases ltS_total_gen_ev _ hpos hci e f he hf (fun h => hfe h.symm) with h | h
+        · exact hn h
+        · have := rk_lt_ev _ hpos f e hf (hpos e he) h; omega
+      · exact fun h => rk_lt_ev _ hpos e f he (hpos f hf) h
+    rw [h1, h2]
+    constructor
+    · exact step2_fwd_ev n μ T hT e f he hf
+    · intro hs
+      by_contra hn
+      rcases ltS_total_gen_ev _ hpos hci e f he hf (fun h => hfe h.symm) with h | h
+      · exact hn h
+      · have h3 := step2_fwd_ev n μ T hT f e hf he h
+        exact ltS_irrefl_ev _ _ (ltS_trans_ev _ _ _ _ (hposS f hf) (hposS e he) (hposS f hf) hs h3)
+
+/-- **Step 2**: `st((st T)*) = st(T*)`, as labelled lists of cells. -/
+theorem stdMarked_star_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
+    stdMarked (starE_ev ((stdRows T).map List.length).sum (unprimedSTab (stdRows T))) =
+      stdMarked (starE_ev n T) := by
+  rw [starE_unprimed_ev, starE_map_ev, stdMarked_eq_ev, stdMarked_eq_ev, List.map_map, List.map_map]
+  apply List.map_congr_left
+  intro e he
+  simp only [Function.comp_apply]
+  refine Prod.ext rfl ?_
+  simp only
+  congr 1
+  unfold rkS_ev
+  rw [List.filter_map, List.length_map, List.filter_map, List.length_map]
+  congr 1
+  apply List.filter_congr
+  intro f hf
+  have hc1 := uFn_coords_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T)
+  have hc2 : ((cellsOf T).map (starFn_ev n (T.getD 0 []).length)).map (·.1) =
+      (starE_ev n T).map (·.1) := by rw [starE_map_ev]
+  have hc3 := star_coords_ev n T
+  simp only [Function.comp_apply, hc1, hc2]
+  rw [← hc3]
+  exact decide_eq_decide.mpr (step2_iff_ev n μ T hT e f he hf)
+-- END-EV:ev4
+
 /-- Lemma (lem:evacinv), Step 4: `E(T)` is a canonical element of `MST_P(μ, n)` of reversed
   weight. By `haiman_jdt_admissible_cited`, `rect(st(T*))` is the standardization of a
   semistandard marked tableau `Z`; `E(T)` is its canonical form (`evac_eq_canL_ev`), which lies in
