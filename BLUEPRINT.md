@@ -1,6 +1,6 @@
 # Blueprint: `claims_AB.tex` → Lean
 
-Synced with the note as of 2026-12-02 (2232 lines). Build: `lake build` in this folder (Lean 4.36.0,
+Synced with the note as of 2026-12-08 (2267 lines). Build: `lake build` in this folder (Lean 4.36.0,
 Mathlib v4.36.0). The build lists every remaining `sorry` as `declaration uses 'sorry'`.
 
 **Rule for filling in proofs:** do not change a statement or a shared definition without updating
@@ -16,15 +16,15 @@ proved on 2026-12-08, after the audit of the then 33 lemmas); no ⬜ rows remain
 branch by a full `lake build` and a dependency trace (which `sorry` declarations each theorem uses).
 The cited statements were sanity-checked on small cases.
 
-**Audit of the 33 cited lemmas (2026-12-08, separate session; report `audit_33_cited_lemmas.md`, not in
-this repository).** Outcome as reported: 32 statements correct, including the edge cases (`∅`,
+**Audit of the 33 cited lemmas (2026-12-08, separate session; report `audit_33_cited_lemmas.md` in the
+note's folder, not in this repository).** Outcome as reported: 32 statements correct, including the edge cases (`∅`,
 characteristic, signs); one false, `haiman_rect_Pws_cited`, because `IsSYTord` does not force a partition
 shape (`l = [1, 2]`, `Q = [[1], [2, 3]]`). It is fixed in commit `92bae03` by the hypotheses
 `l.Pairwise (· ≥ ·)` and positive parts; `IsSYTord` itself is unchanged. In addition, `in13_thm91_cited`
 was compared with the source (arXiv:1112.5223, §§2.1, 6.1, 9.1) and is now stated in the form of the
 source, and the reference for `g_formula_cited` was confirmed.
 
-**Note edits of 2026-12-08** (`claims_AB.tex`, now 2266 lines). The five statements that had to be made
+**Note edits of 2026-12-08** (`claims_AB.tex`). The five statements that had to be made
 precise in Lean are now explicit in the note; none of them was wrong there, the conditions were implicit.
 - `eq_tab`: the ground field `𝕜` has characteristic `0` (Setup); the definition of `P_{μ;a}` divides by
   `(n-ℓ)!`, and (eq:tab) cancels `2^{ℓ(μ)}`.
