@@ -2857,8 +2857,11 @@ theorem sagan_worley_Pws_std_cited (v : List ℕ) (hv : v.Perm (List.range' 1 v.
 /-- **Cited** — M. Haiman, *On mixed insertion, symmetry, and shifted Young tableaux*, JCTA 50
   (1989), Cor. 6.3 with Rem. 5.6 (and Cor. 5.5): the shifted rectification of a standard tableau
   `Q`, translated into the shifted plane, is the Worley–Sagan insertion tableau of its row
-  reading word. (`rectOrd` keeps one, possibly empty, row for each row of `Q`.) -/
-theorem haiman_rect_Pws_cited (l : List ℕ) (Q : OTab) (hQ : IsSYTord l Q) :
+  reading word. (`rectOrd` keeps one, possibly empty, row for each row of `Q`.) The shape `l` must
+  be a partition: `IsSYTord` alone does not force this, and the statement fails for
+  `l = [1, 2]`, `Q = [[1], [2, 3]]`. -/
+theorem haiman_rect_Pws_cited (l : List ℕ) (hl : l.Pairwise (· ≥ ·)) (hpos : ∀ x ∈ l, 0 < x)
+    (Q : OTab) (hQ : IsSYTord l Q) :
     (rectOrd Q).filter (· ≠ []) = Pws_fu (readingWord Q) := by
   sorry
 
@@ -3913,7 +3916,7 @@ theorem lemU_ws_fu : ∀ (ℓ : ℕ) (μ : SP), μ.len = ℓ → ∀ Q : OTab, I
 theorem lem_U (μ : SP) (Q : OTab) (hQ : IsSYTord μ.parts Q)
     (hr : rectOrd Q = superstandard μ.parts) : Q = superstandard μ.parts := by
   apply lemU_ws_fu μ.len μ rfl Q hQ
-  rw [← haiman_rect_Pws_cited μ.parts Q hQ, hr]
+  rw [← haiman_rect_Pws_cited μ.parts (μ.strict.imp fun h => le_of_lt h) μ.pos Q hQ, hr]
   apply List.filter_eq_self.2
   intro row hrow
   have hlen : row.length ∈ shapeOf (superstandard μ.parts) := List.mem_map.2 ⟨row, hrow, rfl⟩
