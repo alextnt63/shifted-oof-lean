@@ -964,8 +964,11 @@ theorem ivanov_I4_cited (la μ : SP) (h : μ.Subset la) :
   sorry
 
 /-- 📚 **Cited.** The formula for `g^λ` of Schur and Thrall: I. G. Macdonald, *Symmetric
-  Functions and Hall Polynomials*, 2nd ed., Oxford Univ. Press, 1995, Ch. III, §8, Ex. 12
-  (R. M. Thrall, *A combinatorial problem*, Michigan Math. J. 1 (1952), 81–88). -/
+  Functions and Hall Polynomials*, 2nd ed., Oxford Univ. Press, 1995, Ch. III, §8, Ex. 12,
+  formula (2) on p. 267 (R. M. Thrall, *A combinatorial problem*, Michigan Math. J. 1 (1952),
+  81–88). The example number and the page were confirmed on 2026-12-08 through two independent
+  citations of the same formula (Pragacz, arXiv:math/9907092: "[M, III.8 Example 12]";
+  Adin–Roichman, arXiv:1011.0366, Prop. 2.2: "[Macdonald, p. 267 (2)]"), not from the book. -/
 theorem g_formula_cited (la : SP) :
     (SP.g la SP.empty : ℚ) =
       la.size.factorial / (∏ k ∈ range la.len, ((la.part k).factorial : ℚ)) *

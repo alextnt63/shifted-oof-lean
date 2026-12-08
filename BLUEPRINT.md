@@ -64,7 +64,7 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | (I2) | `ivanov_vanish_cited`, `ivanov_diag_cited` | Ivanov | 📚 | |
 | (I3) Pieri | `ivanov_pieri_cited` | Ivanov | 📚 | |
 | (I4) | `ivanov_I4_cited` | Ivanov | 📚 | |
-| formula for `g^λ` | `g_formula_cited` | Ivanov | 📚 | reference (Macdonald III.8 Ex. 12; Thrall 1952) to be checked |
+| formula for `g^λ` | `g_formula_cited` | Ivanov | 📚 | Macdonald III.8 Ex. 12, formula (2), p. 267; Thrall 1952. Example number and page confirmed 2026-12-08 through two independent citations (Pragacz, arXiv:math/9907092; Adin–Roichman, arXiv:1011.0366, Prop. 2.2), not from the book itself |
 | Lemma (row lemma) | `row_lemma` | RowLemma | ✅ | |
 | Remark (flag) | `flag_remark` | RowLemma | ✅ | |
 | Theorem A, conditional | `theorem_A` | TheoremA | ✅ | `row_lemma` |
