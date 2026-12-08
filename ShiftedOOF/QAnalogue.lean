@@ -2128,21 +2128,436 @@ theorem lem_point (la : SP) :
 
 /-! ### Lemma (GBvalue) -/
 
+/-! ### [IN13, Def. 2.1] and the injective-map form `GPt` -/
+
+section GPsymDef
+variable {K : Type*} [Field K] {n : ℕ}
+
+/-- **[IN13, Def. 2.1]**, as written there:
+  `GP_κ(x_1, …, x_n | b) = 1/(n-r)! ∑_{w ∈ S_n} w(∏_{i ≤ r} [x_i|b]^{κ_i}
+  ∏_{i ≤ r, i < j ≤ n} (x_i ⊕ x_j)/(x_i ⊖ x_j))`, `r = ℓ(κ)`. -/
+noncomputable def GPsym (β : K) (x : Fin n → K) (b : ℕ → K) (κ : List ℕ) : K :=
+  ((n - κ.length).factorial : K)⁻¹ *
+    ∑ w : Equiv.Perm (Fin n),
+      (∏ i : Fin n, if h : i.val < κ.length then facK β (x (w i)) b (κ.get ⟨i, h⟩) else 1) *
+        ∏ i : Fin n, ∏ j : Fin n,
+          if i.val < κ.length ∧ i < j then piK β (x (w i)) (x (w j)) else 1
+
+end GPsymDef
+
+/-- Restriction of a permutation of `Fin n` to the first `r` points, as an injective map. -/
+def permRestrict {r n : ℕ} (h : r ≤ n) (w : Equiv.Perm (Fin n)) : Fin r ↪ Fin n :=
+  ⟨fun i => w (Fin.castLE h i), w.injective.comp (Fin.castLE_injective h)⟩
+
+theorem permRestrict_apply_q {r n : ℕ} (h : r ≤ n) (w : Equiv.Perm (Fin n)) (i : Fin r) :
+    permRestrict h w i = w (Fin.castLE h i) := rfl
+
 open Classical in
-/-- **Cited (not formalized).** Ikeda–Naruse [IN13, Thm 9.1, type B] with [IN13, (6.1)]:
-  the set-valued tableau formula for `GB^{(n)}_μ(x|b) = GP_μ(x|0,b_1,b_2,…)`, with
-  `w_I(u;k) = x_k ⊕ b_{c(u)}`, `w_I(u;k') = x_k ⊖ b_{c(u)}` (`b_c = b (c+1)` here, `b 1 = 0`),
-  at any point of any field where the denominators do not vanish. `GP_μ` is taken in the form
-  `GPt` (sum over injective maps), as explained in the paper before Lemma (collapse). -/
-theorem in13_thm91_cited {K : Type*} [Field K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K)
-    (hb : b 1 = 0) (hx : Function.Injective x) (hβx : ∀ i, 1 + β * x i ≠ 0)
-    (hβb : ∀ k, 1 + β * b k ≠ 0) (μ : SP) (hμ : μ.len ≤ n) :
+/-- Every injective map `Fin r → Fin n` is the restriction of exactly `(n - r)!` permutations. -/
+theorem card_permRestrict_fiber_q {r n : ℕ} (h : r ≤ n) (a : Fin r ↪ Fin n) :
+    Fintype.card {w : Equiv.Perm (Fin n) // permRestrict h w = a} = (n - r).factorial := by
+  -- every injective map extends to a permutation
+  have hext : ∀ a : Fin r ↪ Fin n, ∃ w : Equiv.Perm (Fin n), permRestrict h w = a := by
+    intro a
+    let e : {y : Fin n // y ∈ Set.range (Fin.castLE h)} ≃ {y : Fin n // y ∈ Set.range a} :=
+      (Equiv.ofInjective _ (Fin.castLE_injective h)).symm.trans (Equiv.ofInjective _ a.injective)
+    refine ⟨e.extendSubtype, ?_⟩
+    ext i
+    rw [permRestrict_apply_q, Equiv.extendSubtype_apply_of_mem e _ ⟨i, rfl⟩]
+    simp [e]
+  -- all fibres have the same size
+  have hsame : ∀ a : Fin r ↪ Fin n,
+      Fintype.card {w : Equiv.Perm (Fin n) // permRestrict h w = a} =
+        Fintype.card {w : Equiv.Perm (Fin n) // permRestrict h w = permRestrict h 1} := by
+    intro a
+    obtain ⟨w₀, hw₀⟩ := hext a
+    refine (Fintype.card_congr (Equiv.subtypeEquiv (Equiv.mulLeft w₀) fun s => ?_)).symm
+    subst hw₀
+    constructor
+    · intro hs
+      ext i
+      have := DFunLike.congr_fun hs i
+      simp only [permRestrict_apply_q, Equiv.coe_mulLeft, Equiv.Perm.mul_apply,
+        Equiv.Perm.one_apply] at this ⊢
+      rw [this]
+    · intro hs
+      ext i
+      have := DFunLike.congr_fun hs i
+      simp only [permRestrict_apply_q, Equiv.coe_mulLeft, Equiv.Perm.mul_apply,
+        Equiv.Perm.one_apply] at this ⊢
+      exact congrArg Fin.val (w₀.injective this)
+  have hsum : ∑ a : Fin r ↪ Fin n,
+      Fintype.card {w : Equiv.Perm (Fin n) // permRestrict h w = a} = n.factorial := by
+    rw [← Fintype.card_sigma, Fintype.card_congr (Equiv.sigmaFiberEquiv (permRestrict h)),
+      Fintype.card_perm, Fintype.card_fin]
+  rw [Finset.sum_congr rfl (fun a _ => hsame a), Finset.sum_const, Finset.card_univ,
+    Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin, smul_eq_mul,
+    ← Nat.factorial_mul_descFactorial h, mul_comm] at hsum
+  rw [hsame a]
+  refine Nat.eq_of_mul_eq_mul_right (Nat.pos_of_ne_zero fun h0 => ?_) hsum
+  rw [Nat.descFactorial_eq_zero_iff_lt] at h0
+  omega
+
+open Classical in
+/-- A sum over `S_n` of a function of the restriction to `Fin r` counts every injective map
+  `(n - r)!` times. -/
+theorem sum_permRestrict_q {M : Type*} [AddCommMonoid M] {r n : ℕ} (h : r ≤ n)
+    (F : (Fin r ↪ Fin n) → M) :
+    ∑ w : Equiv.Perm (Fin n), F (permRestrict h w) = (n - r).factorial • ∑ a, F a := by
+  rw [← Fintype.sum_fiberwise (permRestrict h) (fun w => F (permRestrict h w)), Finset.smul_sum]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  have hF : ∀ w : {w : Equiv.Perm (Fin n) // permRestrict h w = a},
+      F (permRestrict h w.1) = F a := fun w => by rw [w.2]
+  simp only [hF, Finset.sum_const, Finset.card_univ, card_permRestrict_fiber_q h a]
+
+/-- **[IN13, Def. 2.1] in the injective-map form.** The sum over `w ∈ S_n` takes every injective
+  map `a = w|_{[r]}` exactly `(n - r)!` times, because the term of `w` depends only on `a`
+  (the unused variables enter through `∏_{j ∉ a} π(x_{a_i}, x_j)`). Needs `(n - r)! ≠ 0`. -/
+theorem GPsym_eq_GPt_q {K : Type*} [Field K] [CharZero K] {n : ℕ} (β : K) (x : Fin n → K)
+    (b : ℕ → K) (κ : List ℕ) (hκ : κ.length ≤ n) : GPsym β x b κ = GPt β x b κ := by
+  classical
+  obtain ⟨G, hG⟩ : ∃ G : (Fin κ.length ↪ Fin n) → K, ∀ a, G a =
+      (∏ i, facK β (x (a i)) b (κ.get i)) *
+        (∏ i, ∏ i', if i < i' then piK β (x (a i)) (x (a i')) else 1) *
+        ∏ i, ∏ j, if j ∈ Set.range a then 1 else piK β (x (a i)) (x j) := ⟨_, fun _ => rfl⟩
+  have hterm : ∀ w : Equiv.Perm (Fin n),
+      (∏ i : Fin n, if h : i.val < κ.length then facK β (x (w i)) b (κ.get ⟨i, h⟩) else 1) *
+        (∏ i : Fin n, ∏ j : Fin n,
+          if i.val < κ.length ∧ i < j then piK β (x (w i)) (x (w j)) else 1) =
+      G (permRestrict hκ w) := by
+    intro w
+    set a := permRestrict hκ w with ha
+    have hmem : ∀ j : Fin n, w j ∈ Set.range a ↔ j.val < κ.length := by
+      intro j
+      constructor
+      · rintro ⟨i, hi⟩
+        have := w.injective hi
+        rw [← this]
+        exact i.isLt
+      · intro hj
+        exact ⟨⟨j.val, hj⟩, rfl⟩
+    rw [hG, mul_assoc]
+    congr 1
+    · exact (Fintype.prod_of_injective (Fin.castLE hκ) (Fin.castLE_injective hκ)
+        (fun i : Fin κ.length => facK β (x (a i)) b (κ.get i))
+        (fun i : Fin n =>
+          if h : i.val < κ.length then facK β (x (w i)) b (κ.get ⟨i, h⟩) else 1)
+        (fun i hi => dite_eq_right fun hlt => hi ⟨⟨i.val, hlt⟩, rfl⟩)
+        (fun i => by
+          rw [dite_eq_left (show (Fin.castLE hκ i).val < κ.length from i.isLt)]
+          rfl)).symm
+    · rw [← Finset.prod_mul_distrib]
+      refine (Fintype.prod_of_injective (Fin.castLE hκ) (Fin.castLE_injective hκ)
+        (fun i₀ : Fin κ.length =>
+          (∏ i', if i₀ < i' then piK β (x (a i₀)) (x (a i')) else 1) *
+            ∏ j, if j ∈ Set.range a then 1 else piK β (x (a i₀)) (x j))
+        (fun i : Fin n => ∏ j : Fin n,
+          if i.val < κ.length ∧ i < j then piK β (x (w i)) (x (w j)) else 1)
+        (fun i hi => Finset.prod_eq_one fun j _ =>
+          ite_eq_right fun hc => hi ⟨⟨i.val, hc.1⟩, rfl⟩) fun i₀ => ?_).symm
+      have hpt : ∀ j : Fin n,
+          (if (Fin.castLE hκ i₀).val < κ.length ∧ Fin.castLE hκ i₀ < j then
+              piK β (x (w (Fin.castLE hκ i₀))) (x (w j)) else 1) =
+            (if hj : j.val < κ.length then
+                (if i₀ < (⟨j.val, hj⟩ : Fin κ.length) then
+                  piK β (x (a i₀)) (x (a ⟨j.val, hj⟩)) else 1)
+              else 1) *
+            (if w j ∈ Set.range a then 1 else piK β (x (a i₀)) (x (w j))) := by
+        intro j
+        by_cases hj : j.val < κ.length
+        · rw [dite_eq_left hj, ite_eq_left ((hmem j).mpr hj), mul_one]
+          by_cases hc : i₀ < (⟨j.val, hj⟩ : Fin κ.length)
+          · rw [ite_eq_left hc, ite_eq_left ⟨i₀.isLt, hc⟩]
+            rfl
+          · rw [ite_eq_right hc, ite_eq_right fun h => hc h.2]
+        · rw [dite_eq_right hj, ite_eq_right (fun h => hj ((hmem j).mp h)), one_mul,
+            ite_eq_left ⟨i₀.isLt, Fin.lt_def.mpr (lt_of_lt_of_le i₀.isLt (not_lt.mp hj))⟩]
+          rfl
+      rw [Finset.prod_congr rfl (fun j _ => hpt j), Finset.prod_mul_distrib]
+      congr 1
+      · exact Fintype.prod_of_injective (Fin.castLE hκ) (Fin.castLE_injective hκ)
+          (fun i' : Fin κ.length => if i₀ < i' then piK β (x (a i₀)) (x (a i')) else 1)
+          (fun j : Fin n => if hj : j.val < κ.length then
+              (if i₀ < (⟨j.val, hj⟩ : Fin κ.length) then
+                piK β (x (a i₀)) (x (a ⟨j.val, hj⟩)) else 1)
+            else 1)
+          (fun j hj => dite_eq_right fun hlt => hj ⟨⟨j.val, hlt⟩, rfl⟩)
+          (fun i' => by
+            rw [dite_eq_left (show (Fin.castLE hκ i').val < κ.length from i'.isLt)]
+            rfl)
+      · exact (Equiv.prod_comp w
+          (fun j' => if j' ∈ Set.range a then 1 else piK β (x (a i₀)) (x j'))).symm
+  calc GPsym β x b κ
+      = ((n - κ.length).factorial : K)⁻¹ * ∑ w : Equiv.Perm (Fin n), G (permRestrict hκ w) := by
+        unfold GPsym
+        congr 1
+        exact Finset.sum_congr rfl fun w _ => hterm w
+    _ = ((n - κ.length).factorial : K)⁻¹ * ((n - κ.length).factorial • ∑ a, G a) := by
+        rw [sum_permRestrict_q hκ G]
+    _ = ∑ a, G a := by
+        rw [nsmul_eq_mul, ← mul_assoc,
+          inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _)), one_mul]
+    _ = GPt β x b κ := by
+        unfold GPt
+        exact Finset.sum_congr rfl fun a _ => hG a
+
+/-! ### Specialization of an identity of rational functions to a point -/
+
+section SpecRing
+variable {R R' : Type*} [CommRing R] [CommRing R']
+
+/-- `x ⊖ y = (x - y)/(1 + β y)` in a commutative ring in which `1 + β y` is invertible. -/
+noncomputable def ominusR (β x y : R) : R := (x - y) * Ring.inverse (1 + β * y)
+
+/-- `π(x, y) = (x ⊕ y)/(x ⊖ y) = (x ⊕ y)(1 + β y)/(x - y)` in a commutative ring in which
+  `x - y` is invertible. -/
+noncomputable def piR (β x y : R) : R :=
+  (x + y + β * x * y) * (1 + β * y) * Ring.inverse (x - y)
+
+/-- The right side of [IN13, Def. 2.1] in a commutative ring (`GPsym` without a field). -/
+noncomputable def GPsymR {n : ℕ} (β : R) (x : Fin n → R) (b : ℕ → R) (κ : List ℕ) : R :=
+  Ring.inverse (((n - κ.length).factorial : ℕ) : R) *
+    ∑ w : Equiv.Perm (Fin n),
+      (∏ i : Fin n, if h : i.val < κ.length then
+          ∏ m ∈ range (κ.get ⟨i, h⟩), (x (w i) + b (m + 1) + β * x (w i) * b (m + 1)) else 1) *
+        ∏ i : Fin n, ∏ j : Fin n,
+          if i.val < κ.length ∧ i < j then piR β (x (w i)) (x (w j)) else 1
+
+open Classical in
+/-- The right side of [IN13, (9.2)] in a commutative ring. -/
+noncomputable def svSumR {n ℓ : ℕ} (μf : Fin ℓ → ℕ) (β : R) (x : Fin n → R) (b : ℕ → R) : R :=
+  ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := μf)),
+    ∏ u, β ^ ((S u).card - 1) * ∏ y ∈ S u,
+      (if y.2 then ominusR β (x y.1) (b (content u + 1))
+        else x y.1 + b (content u + 1) + β * x y.1 * b (content u + 1))
+
+theorem map_ominusR_q (f : R →+* R') {β x y : R} (h : IsUnit (1 + β * y)) :
+    f (ominusR β x y) = ominusR (f β) (f x) (f y) := by
+  unfold ominusR
+  rw [map_mul, h.map_ringInverse f]
+  simp only [map_sub, map_add, map_mul, map_one]
+
+theorem map_piR_q (f : R →+* R') {β x y : R} (h : IsUnit (x - y)) :
+    f (piR β x y) = piR (f β) (f x) (f y) := by
+  unfold piR
+  rw [map_mul, h.map_ringInverse f]
+  simp only [map_sub, map_add, map_mul, map_one]
+
+theorem map_GPsymR_q (f : R →+* R') {n : ℕ} (β : R) (x : Fin n → R) (b : ℕ → R) (κ : List ℕ)
+    (hfac : IsUnit (((n - κ.length).factorial : ℕ) : R))
+    (hx : ∀ i j, i ≠ j → IsUnit (x i - x j)) :
+    f (GPsymR β x b κ) = GPsymR (f β) (fun i => f (x i)) (fun k => f (b k)) κ := by
+  unfold GPsymR
+  rw [map_mul, hfac.map_ringInverse f, map_natCast, map_sum]
+  congr 1
+  refine Finset.sum_congr rfl fun w _ => ?_
+  rw [map_mul, map_prod, map_prod]
+  congr 1
+  · refine Finset.prod_congr rfl fun i _ => ?_
+    split_ifs with h
+    · simp only [map_prod, map_add, map_mul]
+    · exact map_one f
+  · refine Finset.prod_congr rfl fun i _ => ?_
+    rw [map_prod]
+    refine Finset.prod_congr rfl fun j _ => ?_
+    split_ifs with h
+    · exact map_piR_q f (hx _ _ fun e => (ne_of_lt h.2) (w.injective e))
+    · exact map_one f
+
+open Classical in
+theorem map_svSumR_q (f : R →+* R') {n ℓ : ℕ} (μf : Fin ℓ → ℕ) (β : R) (x : Fin n → R)
+    (b : ℕ → R) (hb : ∀ c, IsUnit (1 + β * b (c + 1))) :
+    f (svSumR μf β x b) = svSumR μf (f β) (fun i => f (x i)) (fun k => f (b k)) := by
+  unfold svSumR
+  rw [map_sum]
+  refine Finset.sum_congr rfl fun S _ => ?_
+  rw [map_prod]
+  refine Finset.prod_congr rfl fun u _ => ?_
+  rw [map_mul, map_pow, map_prod]
+  congr 1
+  refine Finset.prod_congr rfl fun y _ => ?_
+  split_ifs with h
+  · exact map_ominusR_q f (hb _)
+  · simp only [map_add, map_mul]
+
+end SpecRing
+
+section SpecField
+variable {K : Type*} [Field K]
+
+theorem ominusR_eq_q (β x y : K) : ominusR β x y = ominusK β x y := by
+  unfold ominusR ominusK
+  rw [Ring.inverse_eq_inv', div_eq_mul_inv]
+
+theorem piR_eq_q (β x y : K) : piR β x y = piK β x y := by
+  unfold piR piK oplusK ominusK
+  rw [Ring.inverse_eq_inv', div_div_eq_mul_div, div_eq_mul_inv]
+
+theorem GPsymR_eq_q {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K) (κ : List ℕ) :
+    GPsymR β x b κ = GPsym β x b κ := by
+  unfold GPsymR GPsym facK oplusK
+  simp only [piR_eq_q, Ring.inverse_eq_inv']
+
+open Classical in
+theorem svSumR_eq_q {n ℓ : ℕ} (μf : Fin ℓ → ℕ) (β : K) (x : Fin n → K) (b : ℕ → K) :
+    svSumR μf β x b =
+      ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := μf)),
+        ∏ u, β ^ ((S u).card - 1) * ∏ y ∈ S u,
+          (if y.2 then ominusK β (x y.1) (b (content u + 1))
+            else oplusK β (x y.1) (b (content u + 1))) := by
+  unfold svSumR oplusK
+  simp only [ominusR_eq_q]
+
+/-- Evaluation `ℚ[x_1, …, x_n, b_2, b_3, …, β] → K` at a point of a field of characteristic `0`. -/
+noncomputable def kEval [CharZero K] {n : ℕ} (β : K) (x : Fin n → K) (b : ℕ → K) :
+    MvPolynomial (KVar n) ℚ →+* K :=
+  MvPolynomial.eval₂Hom (algebraMap ℚ K) (Sum.elim x (Sum.elim b fun _ => β))
+
+end SpecField
+
+open Classical in
+/-- 📚 **Cited: Ikeda–Naruse [IN13, Thm 9.1, type B, (9.2)]**, in the form of the source
+  (T. Ikeda, H. Naruse, *K-theoretic analogues of factorial Schur P- and Q-functions*,
+  Adv. Math. 243 (2013), 22–66; arXiv:1112.5223; statement checked against §§2.1, 6.1, 9.1):
+  `GB^{(n)}_μ(x|b) = ∑_{T ∈ 𝒯''(μ)} β^{|T|-|μ|} ∏_{(i,j), a ∈ T(i,j)} w_I(i,j;a)`,
+  an identity in `ℚ(β, x_1, …, x_n, b_1, b_2, …)`, where
+  * `GB^{(n)}_μ(x|b) := GP_μ(x_1, …, x_n | 0, b_1, b_2, …)` [IN13, (6.1)], and `GP_μ` is the
+    symmetrized expression `GPsym` of [IN13, Def. 2.1];
+  * `𝒯''(μ)` (`IsSetValued`) are the set-valued shifted tableaux with unprimed diagonal;
+  * `w_I(i,j;a) = x_a ⊕ b_{j-i}`, `w_I(i,j;a') = x_a ⊖ b_{j-i}`, `b_0 = 0`.
+  Here `kb (c + 1)` is `b_c` (and `kb 1 = 0`), so `kb` is the sequence `(0, b_1, b_2, …)`. -/
+theorem in13_thm91_cited (n : ℕ) (μ : SP) (hμ : μ.len ≤ n) :
+    GPsym (kβ (n := n)) kx (kb (n := n)) μ.parts =
+      ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := fun i => μ.parts.get i)),
+        ∏ u, (kβ (n := n)) ^ ((S u).card - 1) * ∏ y ∈ S u,
+          (if y.2 then ominusK (kβ (n := n)) (kx y.1) (kb (n := n) (content u + 1))
+            else oplusK (kβ (n := n)) (kx y.1) (kb (n := n) (content u + 1))) := by
+  sorry
+
+open Classical in
+/-- **[IN13, Thm 9.1, type B] at a point, in the injective-map form.** Derived from the cited
+  identity of rational functions `in13_thm91_cited`:
+  * both sides are images of elements of the localization of `ℚ[x, b, β]` at the kernel of the
+    evaluation at the point; the only denominators are `(n - r)!`, `x_i - x_j` and
+    `1 + β b_c`, which do not vanish at the point; the localization embeds in the field of
+    rational functions, so the identity holds there and can be evaluated;
+  * `GPsym = GPt` by `GPsym_eq_GPt_q`. -/
+theorem in13_thm91_point_q {K : Type*} [Field K] [CharZero K] {n : ℕ} (β : K) (x : Fin n → K)
+    (b : ℕ → K) (hb : b 1 = 0) (hx : Function.Injective x) (hβb : ∀ k, 1 + β * b k ≠ 0)
+    (μ : SP) (hμ : μ.len ≤ n) :
     GPt β x b μ.parts =
       ∑ S ∈ univ.filter (IsSetValued (n := n) (μf := fun i => μ.parts.get i)),
         ∏ u, β ^ ((S u).card - 1) * ∏ y ∈ S u,
           (if y.2 then ominusK β (x y.1) (b (content u + 1))
             else oplusK β (x y.1) (b (content u + 1))) := by
-  sorry
+  -- only `b 1, b 2, …` matter; replace `b` by the sequence that `kb` evaluates to
+  obtain ⟨b', hb'⟩ : ∃ b' : ℕ → K, ∀ k, b' k = if k ≤ 1 then 0 else b k := ⟨_, fun _ => rfl⟩
+  have hbb : ∀ m, b (m + 1) = b' (m + 1) := by
+    intro m
+    rw [hb']
+    rcases m with _ | m
+    · simpa using hb
+    · rw [ite_eq_right (by omega)]
+  have hβb' : ∀ k, 1 + β * b' k ≠ 0 := by
+    intro k
+    rw [hb']
+    split_ifs
+    · simp
+    · exact hβb k
+  -- the localization of `ℚ[x, b, β]` at the kernel of the evaluation
+  set ev := kEval β x b with hev
+  have hP : (RingHom.ker ev).IsPrime := RingHom.ker_isPrime ev
+  have hM : ∀ y : (RingHom.ker ev).primeCompl, IsUnit (ev y) := fun y =>
+    isUnit_iff_ne_zero.mpr fun h0 => y.2 (RingHom.mem_ker.mpr h0)
+  have hF : ∀ y : (RingHom.ker ev).primeCompl,
+      IsUnit (algebraMap (MvPolynomial (KVar n) ℚ) (KField n) y) := fun y =>
+    isUnit_iff_ne_zero.mpr fun h0 => y.2 (by
+      have h1 : (y : MvPolynomial (KVar n) ℚ) = 0 :=
+        IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n) (by rw [h0, map_zero])
+      rw [h1]
+      exact Ideal.zero_mem _)
+  set ψ : Localization.AtPrime (RingHom.ker ev) →+* K := IsLocalization.lift hM with hψ
+  set φ : Localization.AtPrime (RingHom.ker ev) →+* KField n := IsLocalization.lift hF with hφ
+  have hφinj : Function.Injective φ := by
+    rw [hφ, IsLocalization.lift_injective_iff]
+    intro p q
+    constructor
+    · intro h
+      have hinjL : Function.Injective (algebraMap (MvPolynomial (KVar n) ℚ)
+          (Localization.AtPrime (RingHom.ker ev))) :=
+        IsLocalization.injective _ (Ideal.primeCompl_le_nonZeroDivisors (RingHom.ker ev))
+      rw [hinjL h]
+    · intro h
+      rw [IsFractionRing.injective (MvPolynomial (KVar n) ℚ) (KField n) h]
+  -- the coordinates in the localization
+  set βL : Localization.AtPrime (RingHom.ker ev) :=
+    algebraMap _ _ (MvPolynomial.X (Sum.inr (Sum.inr ())) : MvPolynomial (KVar n) ℚ) with hβL
+  set xL : Fin n → Localization.AtPrime (RingHom.ker ev) := fun i =>
+    algebraMap _ _ (MvPolynomial.X (Sum.inl i) : MvPolynomial (KVar n) ℚ) with hxL
+  set bL : ℕ → Localization.AtPrime (RingHom.ker ev) := fun k =>
+    algebraMap _ _ (if k ≤ 1 then 0
+      else MvPolynomial.X (Sum.inr (Sum.inl k)) : MvPolynomial (KVar n) ℚ) with hbL
+  have hφβ : φ βL = kβ := by rw [hφ, hβL, IsLocalization.lift_eq]; rfl
+  have hφx : ∀ i, φ (xL i) = kx i := fun i => by rw [hφ, hxL, IsLocalization.lift_eq]; rfl
+  have hφb : ∀ k, φ (bL k) = kb k := fun k => by
+    rw [hφ, hbL, IsLocalization.lift_eq]
+    unfold kb
+    split_ifs
+    · exact map_zero _
+    · rfl
+  have hψβ : ψ βL = β := by
+    rw [hψ, hβL, IsLocalization.lift_eq, hev]
+    simp [kEval]
+  have hψx : ∀ i, ψ (xL i) = x i := fun i => by
+    rw [hψ, hxL, IsLocalization.lift_eq, hev]
+    simp [kEval]
+  have hψb : ∀ k, ψ (bL k) = b' k := fun k => by
+    rw [hψ, hbL, IsLocalization.lift_eq, hev, hb']
+    split_ifs
+    · exact map_zero _
+    · simp [kEval]
+  -- the denominators are units in the localization
+  have hunit : ∀ p : MvPolynomial (KVar n) ℚ, ev p ≠ 0 →
+      IsUnit (algebraMap _ (Localization.AtPrime (RingHom.ker ev)) p) := fun p hp =>
+    IsLocalization.map_units (Localization.AtPrime (RingHom.ker ev))
+      (⟨p, fun hmem => hp (RingHom.mem_ker.mp hmem)⟩ : (RingHom.ker ev).primeCompl)
+  have hux : ∀ i j, i ≠ j → IsUnit (xL i - xL j) := fun i j hij => by
+    have h := hunit (MvPolynomial.X (Sum.inl i) - MvPolynomial.X (Sum.inl j)) (by
+      rw [hev]
+      simp only [kEval, map_sub, MvPolynomial.eval₂Hom_X', Sum.elim_inl]
+      exact sub_ne_zero.mpr fun e => hij (hx e))
+    rwa [map_sub] at h
+  have hub : ∀ c, IsUnit (1 + βL * bL (c + 1)) := fun c => by
+    have h := hunit (1 + MvPolynomial.X (Sum.inr (Sum.inr ())) *
+        (if c + 1 ≤ 1 then 0 else MvPolynomial.X (Sum.inr (Sum.inl (c + 1))))) (by
+      have h1 := hβb' (c + 1)
+      rw [← hψb, ← hψβ] at h1
+      rw [hψ, hβL, hbL, IsLocalization.lift_eq, IsLocalization.lift_eq] at h1
+      rwa [map_add, map_mul, map_one])
+    rwa [map_add, map_mul, map_one] at h
+  have hufac : IsUnit ((((n - μ.parts.length).factorial : ℕ) :
+      Localization.AtPrime (RingHom.ker ev))) := by
+    have h := hunit (((n - μ.parts.length).factorial : ℕ) : MvPolynomial (KVar n) ℚ) (by
+      rw [map_natCast]
+      exact Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _))
+    rwa [map_natCast] at h
+  -- the identity in the localization, and its value at the point
+  have hL : GPsymR βL xL bL μ.parts = svSumR (fun i => μ.parts.get i) βL xL bL := by
+    apply hφinj
+    rw [map_GPsymR_q φ βL xL bL μ.parts hufac hux, map_svSumR_q φ _ βL xL bL hub]
+    simp only [hφβ, hφx, hφb]
+    rw [GPsymR_eq_q, svSumR_eq_q]
+    exact in13_thm91_cited n μ hμ
+  have hK := congrArg ψ hL
+  rw [map_GPsymR_q ψ βL xL bL μ.parts hufac hux, map_svSumR_q ψ _ βL xL bL hub] at hK
+  simp only [hψβ, hψx, hψb] at hK
+  rw [GPsymR_eq_q, svSumR_eq_q, GPsym_eq_GPt_q β x _ μ.parts hμ] at hK
+  have e1 : GPt β x b μ.parts = GPt β x b' μ.parts := by
+    unfold GPt facK
+    simp only [hbb]
+  rw [e1]
+  simp only [hbb]
+  exact hK
 
 open Classical in
 /-- Lemma (collapse), the identity, on a shifted shape `μ` (the paper's setting). -/
@@ -2214,12 +2629,9 @@ theorem lem_GBvalue_q (la μ : SP) (h : μ.Subset la) :
       rw [hb, div_eq_iff (inv_ne_zero hc)]
       field_simp
       ring
-  have hIN := in13_thm91_cited (-1 : RatFunc ℚ)
+  have hIN := in13_thm91_point_q (-1 : RatFunc ℚ)
     (fun k : Fin la.len => (1 : RatFunc ℚ) - qq ^ Lof la (k, false)) bq (by simp [bq])
     (by rw [hrev]; exact (xq_inj_q la).comp Fin.revPerm.injective)
-    (fun i => by
-      have : (1 : RatFunc ℚ) + -1 * (1 - qq ^ Lof la (i, false)) = qq ^ Lof la (i, false) := by ring
-      rw [this]; exact pow_ne_zero _ qq_ne_zero_q)
     (fun k => by
       rcases k with _ | k
       · simp [bq]
@@ -2238,7 +2650,9 @@ theorem lem_GBvalue_q (la μ : SP) (h : μ.Subset la) :
   rw [← prod_zpow_q]
   refine prod_congr rfl fun y _ => by ring
 
-/-- **Lemma (GBvalue).** Proof uses Ikeda–Naruse [IN13, Thm 9.1] (cited) and `lem_collapse`. -/
+/-- **Lemma (GBvalue).** Proof uses Ikeda–Naruse [IN13, Thm 9.1] (cited in the form of the
+  source, `in13_thm91_cited`; evaluated at the point by `in13_thm91_point_q`) and
+  `lem_collapse`. -/
 theorem lem_GBvalue (la μ : SP) (h : μ.Subset la) :
     ∑ T ∈ SP.MSTPL la.len μ.parts, qq ^ pq la T * ∏ u, (1 - qq ^ wq la u (T u)) = Fpt la μ.parts :=
   lem_GBvalue_q la μ h
@@ -2779,6 +3193,10 @@ noncomputable instance instIsDomainMvPS_q : IsDomain (MvPowerSeries ℕ ℚ) :=
 /-- The field of fractions of `ℚ[[t_0, t_1, …]]`. -/
 abbrev TField := FractionRing (MvPowerSeries ℕ ℚ)
 
+/-- `Frac ℚ[[t]]` has characteristic `0` (needed for [IN13, Def. 2.1], which divides by
+  `(n - r)!`). -/
+instance instCharZeroTField_q : CharZero TField := algebraRat.charZero TField
+
 /-- The embedding `ℚ[[t]] → Frac ℚ[[t]]`. -/
 noncomputable def iotaT : MvPowerSeries ℕ ℚ →+* TField := algebraMap _ _
 
@@ -3197,12 +3615,9 @@ theorem GBvalue_Z (la μ : SP) (h : μ.Subset la) :
       rw [hb, div_eq_iff (inv_ne_zero hc)]
       field_simp
       ring
-  have hIN := in13_thm91_cited (-1 : TField)
+  have hIN := in13_thm91_point_q (-1 : TField)
     (fun k : Fin la.len => (1 : TField) - Zf (Lof la (k, false))) bZ (by simp [bZ])
     (by rw [hrev]; exact (xZ_inj la).comp Fin.revPerm.injective)
-    (fun i => by
-      have : (1 : TField) + -1 * (1 - Zf (Lof la (i, false))) = Zf (Lof la (i, false)) := by ring
-      rw [this]; exact Zf_ne_zero _)
     (fun k => by
       rcases k with _ | k
       · simp [bZ]

@@ -14,7 +14,21 @@ Status: ✅ proved · 🔗 proved from other statements (inherits their `sorry`s
 Phi 14, Further 9, Excited 2, ClosedFormula 1, QAnalogue 1); no ⬜ rows remain. Checked on the merged
 branch by a full `lake build` and a dependency trace (which `sorry` declarations each theorem uses).
 The cited statements were sanity-checked on small cases; theorem numbers in their docstrings come from
-the paper and were not checked against the sources.
+the paper and were not checked against the sources. Exception: `in13_thm91_cited` was compared with the
+source (arXiv:1112.5223, §§2.1, 6.1, 9.1) on 2026-12-08 and is now stated in the form of the source.
+
+**Note edits of 2026-12-08** (`claims_AB.tex`, now 2266 lines). The five statements that had to be made
+precise in Lean are now explicit in the note; none of them was wrong there, the conditions were implicit.
+- `eq_tab`: the ground field `𝕜` has characteristic `0` (Setup); the definition of `P_{μ;a}` divides by
+  `(n-ℓ)!`, and (eq:tab) cancels `2^{ℓ(μ)}`.
+- `InSOOT`, empty shape: `μ = ∅` and `λ = ∅` are allowed, `MST_P(∅, n)` and `SOOT(λ/∅)` consist of the
+  empty tableau (Setup).
+- `lem_bij`: the vertices of `Γ_n` have height in `{1, …, n}`, so `1 ≤ y_i ≤ n` (path model, Lemma bij).
+- `lem_weightclass`: weights are vectors in `ℤ_{≥0}^n`, indexed by `1 ≤ k ≤ n`.
+- `lem_collapse`: `μ` strict is in the statement, and the proof says where it is used (columns of a
+  shifted diagram have no gaps).
+- Lemma (GBvalue): the passage from [IN13, (9.2)] (identity of rational functions, symmetrized `GP`) to
+  the value at a point in the injective-map form is written out; in Lean it is `in13_thm91_point_q`.
 
 
 ## Conventions
@@ -111,7 +125,10 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Thm (q), SOOT collapse | `thm_q_collapse` | QAnalogue | ✅ | |
 | **Thm (q)** | `thm_q` | QAnalogue | 🔗 | `lem_GBvalue`, `lem_point`, `lem_rpprec`; only `in13_thm91_cited` 📚 |
 | Lemma (collapse) | `lem_collapse` | QAnalogue | ✅ | `fiber_iff_q`, `exists_max_q`, `collapse_shifted_q`. Statement fixed 2026-12: shifted-shape hypothesis `hsh` added (false for arbitrary `μf`, e.g. `[3, 0, 1]`, `n = 2`) |
-| Lemma (GBvalue) | `lem_GBvalue` | QAnalogue | 🔗 | `lem_collapse`; `in13_thm91_cited`: Ikeda–Naruse Thm 9.1 with (6.1), stated for the injective-map form `GPt` 📚 |
+| Lemma (GBvalue) | `lem_GBvalue` | QAnalogue | 🔗 | `lem_collapse`, `in13_thm91_point_q`; only `in13_thm91_cited` 📚 |
+| [IN13, Thm 9.1, type B, (9.2)] with (6.1), Def. 2.1 | `in13_thm91_cited` | QAnalogue | 📚 | form of the source: identity in `ℚ(β, x_1..x_n, b_1, b_2, …)` (`KField n`) for the symmetrized `GPsym` (`1/(n-r)! ∑_{w ∈ S_n}`), tableaux `𝒯''(μ)` = `IsSetValued`, weights `x_a ⊕ b_{j-i}`, `x_a ⊖ b_{j-i}`, `b_0 = 0` |
+| [IN13, Def. 2.1] = injective-map form | `GPsym_eq_GPt_q` | QAnalogue | ✅ | `card_permRestrict_fiber_q` (each injective map is the restriction of `(n-r)!` permutations), `sum_permRestrict_q`; needs `CharZero` |
+| [IN13, Thm 9.1] at a point of a field of characteristic 0 | `in13_thm91_point_q` | QAnalogue | 🔗 | `in13_thm91_cited`; specialization through the localization of `ℚ[x, b, β]` at the kernel of the evaluation (`kEval`, `GPsymR`, `svSumR`, `map_GPsymR_q`, `map_svSumR_q`), then `GPsym_eq_GPt_q`. Hypotheses: `b 1 = 0`, `x` injective, `1 + β b_k ≠ 0` |
 | Lemma (Kchev) | `lem_Kchev` | QAnalogue | ✅ | `kchev_field_q`: the paper's direct proof (Lagrange interpolation; needs `β ≠ 0`, `2 + β x_i ≠ 0`) |
 | Lemma (point) | `lem_point` | QAnalogue | ✅ | `lem_Kchev` |
 | Lemma (rpprec) | `lem_rpprec` | QAnalogue | ✅ | |
