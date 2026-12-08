@@ -57,7 +57,7 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 - `mixedPQ`, `Pmix`, `Qmix`: Haiman's shifted mixed insertion, words via standardization.
 - `rskPQ`, `Prsk`, `Qrsk`: Schensted row insertion.
 - `evacA`: ordinary evacuation, **defined by Schützenberger's characterization**
-  `evac_A(Y) = P_RSK(w̄(Y))` (check this choice).
+  `evac_A(Y) = P_RSK(w̄(Y))` (checked 2026-12-08, see "Definitions" below).
 - `slide`, `rectify`: shifted jeu de taquin; `shiftedEvac` (`E`), `IsCanonical`, `fOff` (`f(T)`).
 
 ## Map
@@ -151,8 +151,16 @@ Not stated as theorems: the zigzag table (§8.4, data only); Remarks (moves), (t
   `thm_evac` false at `λ = μ = ∅`. `InMSTP` still has `∃ hn : 0 < n`; it only occurs in hypotheses,
   where `n = 0` is vacuous.
 - `hB` (Excited.lean): now the explicit formula of §7, `z[J-r, λ_I-1]` for `J > ℓ(λ)`.
-- `EB`/`ED`: Konvalinka's array encoding taken as the definition.
-- `evacA`: defined via Schützenberger's characterization, not by jeu de taquin.
+- `EB`/`ED`: Konvalinka's array encoding taken as the definition. Checked 2026-12-08 against the
+  definition by moves (elementary excitations of types I and II as in [IN13, §9.2], inside `λ`): the
+  arrays of `IsBArray`, and those with even diagonal entries, give exactly the excited diagrams, and
+  array ↦ diagram is injective; all 861 pairs `μ ⊆ λ` with `|λ| ≤ 11`, `μ = ∅` and `μ = λ` included
+  (`lean_definitions_check.py` in the note's folder). Not proved in Lean.
+- `evacA`: defined via Schützenberger's characterization, not by jeu de taquin. The note uses
+  `evac_A` only through this characterization (Remark (rem:gap)(ii), proof of Prop. (prop:typeA)), so
+  no statement depends on the choice. Checked 2026-12-08 against evacuation by jeu de taquin on the
+  standardization: equal on all 9502 semistandard tableaux with at most 7 cells and entries in `[n]`,
+  `ℓ ≤ n ≤ ℓ + 2` (same script). Not proved in Lean.
 - `ISet` (`I_T(u)`): via the least replaceable letter `m_T(u)`.
 - `Rt`, `rppL`: generating functions by coefficients (finite counts).
 - `schr`: first-step recursion, checked by `#eval` against the Schröder table.
