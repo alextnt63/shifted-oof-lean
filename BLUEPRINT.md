@@ -10,6 +10,13 @@ proof dropped into any `sorry` is usable by everything downstream.
 Status: ✅ proved · 🔗 proved from other statements (inherits their `sorry`s) · ⬜ `sorry` ·
 📚 cited result, `sorry` until formalized.
 
+**State 2026-12-08.** Every `sorry` in the project is inside a lemma named `*_cited` (33 lemmas: Ivanov 6,
+Phi 14, Further 9, Excited 2, ClosedFormula 1, QAnalogue 1); no ⬜ rows remain. Checked on the merged
+branch by a full `lake build` and a dependency trace (which `sorry` declarations each theorem uses).
+The cited statements were sanity-checked on small cases; theorem numbers in their docstrings come from
+the paper and were not checked against the sources.
+
+
 ## Conventions
 - Strict partition `SP`: list of parts; rows 0-based, `la.part i = λ_{i+1}`;
   `la.f c = #{r : λ_r > c}` as a card of row indices.
@@ -37,19 +44,19 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 
 | Paper | Lean name | File | Status | Uses |
 |---|---|---|---|---|
-| (I1) Ivanov Thm 4.3/Cor 4.4 | `ivanov_Q_tab` | Ivanov | 📚 | |
-| (eq:tab) | `eq_tab` | Ivanov | ⬜ | `ivanov_Q_tab`, `a_1=0` |
-| symmetry of `P_{μ;a}` | `ppoly_symm` | Ivanov | ⬜ | `eq_tab` |
-| (I2) | `ivanov_vanish`, `ivanov_diag` | Ivanov | 📚 | |
-| (I3) Pieri | `ivanov_pieri` | Ivanov | 📚 | |
-| (I4) | `ivanov_I4` | Ivanov | 📚 | |
-| formula for `g^λ` | `g_formula` | Ivanov | 📚 | |
+| (I1) Ivanov Thm 4.3/Cor 4.4 | `ivanov_Q_tab_cited` | Ivanov | 📚 | with `[CharZero R]` and `a 1 = 0` (false without either) |
+| (eq:tab) | `eq_tab` | Ivanov | 🔗 | `ivanov_Q_tab_cited`; `Qpoly_eq_two_pow_mul_Ppoly`. Statement fixed 2026-12: `[CharZero R]` (false over `ZMod 2`, `n = 3`, `μ = (1)`) |
+| symmetry of `P_{μ;a}` | `ppoly_symm` | Ivanov | 🔗 | `eq_tab` over `Frac ℤ[a_2, a_3, …]`, then specialization; only `ivanov_Q_tab_cited` |
+| (I2) | `ivanov_vanish_cited`, `ivanov_diag_cited` | Ivanov | 📚 | |
+| (I3) Pieri | `ivanov_pieri_cited` | Ivanov | 📚 | |
+| (I4) | `ivanov_I4_cited` | Ivanov | 📚 | |
+| formula for `g^λ` | `g_formula_cited` | Ivanov | 📚 | reference (Macdonald III.8 Ex. 12; Thrall 1952) to be checked |
 | Lemma (row lemma) | `row_lemma` | RowLemma | ✅ | |
 | Remark (flag) | `flag_remark` | RowLemma | ✅ | |
 | Theorem A, conditional | `theorem_A` | TheoremA | ✅ | `row_lemma` |
-| **Theorem A** | `theorem_A_full` | Ivanov | 🔗 | `theorem_A`, `ppoly_symm`, `ivanov_I4` |
+| **Theorem A** | `theorem_A_full` | Ivanov | 🔗 | `theorem_A`, `ppoly_symm`; only `ivanov_Q_tab_cited`, `ivanov_I4_cited` |
 | Prop. (hooks) | `prop_hooks` | MultiVar | ✅ | `HookRows` (row-wise hooks) |
-| **Theorem B** | `theorem_B` | MultiVar | 🔗 | proved from Ivanov (I2) `ivanov_vanish`, `ivanov_diag`, (I3) `ivanov_pieri` 📚 and `ppoly_symm`; helpers `*_B` in MultiVar |
+| **Theorem B** | `theorem_B` | MultiVar | 🔗 | only `ivanov_Q_tab_cited`, `ivanov_vanish_cited`, `ivanov_diag_cited`, `ivanov_pieri_cited`; helpers `*_B` |
 | factors of Thm B ≠ 0 | `numB_factor_ne_zero` | MultiVar | ✅ | |
 | Theorem (Pfaffian) | `thm_pf` | Pfaffian | ✅ | `lem_bij`, tail-swap cancellation `PathPf.bad_sum_zero_pf` (Stembridge/LGV, proved here), minor summation `pf_Qf_pf` (PfaffianAlg) |
 | `W(flag) = |SOOT|` | `W_flag_eq_soot` | Pfaffian | ✅ | `flag_remark`, `rowOf` |
@@ -71,45 +78,46 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Thm (stpoly), polynomial form | `thm_stpoly` | Staircase | ✅ | `thm_stpoly_binom`, `cmu_top`, `g_pos` |
 | vanishing at `μ_1 - 1` | `prop_vanish` | Staircase | ✅ | `thm_stpoly` |
 | explicit `T_{a,b}(δ_m)`, `(3,2,1)` | `T21_staircase` … `soot321_staircase` | Staircase | ✅ | interpolation through `thm_stpoly` (`interp_fu`), `cor_tworow`, `cor_pf` |
-| Prop. (bounds) (a) | `prop_bounds_a` | Further | 🔗 | `theorem_A_full` (Ivanov 📚) |
-| Prop. (bounds) (b) | `prop_bounds_b` | Further | ⬜ | `thm_stpoly`; O(m^{k-1}) estimates not formalized |
-| Thm (bridge) | `thm_bridge` | Excited | ⬜ | Ikeda–Naruse, Naruse–Okada 📚, `theorem_B` |
+| Prop. (bounds) (a) | `prop_bounds_a` | Further | 🔗 | `theorem_A_full` (only `ivanov_Q_tab_cited`, `ivanov_I4_cited`) |
+| Prop. (bounds) (b) | `prop_bounds_b` | Further | 🔗 | squeeze from `theorem_A_full` and the fibres of `thm_stpoly`; second limit `bounds_b_second_fu` ✅ |
+| stability of `P` | `ppoly_stable` | Ivanov | ✅ | sign-reversing involution |
+| Thm (bridge) | `thm_bridge` | Excited | 🔗 | `theorem_B`, `ppoly_stable`; `ikedaNaruse_localization_cited`, `naruseOkada_skewHook_cited` 📚 |
 | Prop. (EDEB) | `prop_EDEB` | Excited | ✅ | array encoding (definition) |
 | Lemma (diag) (a), (b) | `lem_diag_a`, `lem_diag_b` | Excited | ✅ | `Row.unprimed_of_eq` |
 | Lemma (inC1) | `lem_inC1` | Phi | ✅ | `st_lt`, `letter` (helpers in Phi) |
-| Lemma (Q) | `lem_Q` | Phi | ⬜ | Haiman 📚 |
+| Lemma (Q) | `lem_Q` | Phi | 🔗 | steps 1, 3 proved (`Prsk_inv_C1_eb`, `rect_superstandard_eb`); `haiman_Qmix_rectification_cited`, `schensted_reverse_cited` 📚 |
 | Lemma (trunc) | `lem_trunc` | Phi | ✅ | direct proof, no citation: `step_valid_eb`, `step_sim_eb`, `fold_sim_eb`, `st_filter'_eb` (helpers in Phi) |
-| **Thm (EBSOOT)** | `thm_EBSOOT_phi` | Phi | ⬜ | `lem_inC1`, `lem_Q`, `lem_trunc`, `lem_firstrow`, Haiman Rem 3.6, Prop 3.2 📚, Serrano Thm 2.25 📚 |
+| **Thm (EBSOOT)** | `thm_EBSOOT_phi` | Phi | 🔗 | `lem_inC1`, `lem_Q`, `lem_trunc`, `lem_firstrow`, `MixEv.mix_unique_ev`; `serrano_firstrow_hook_cited`, `haiman_Pmix_semistandard_cited`, `haiman_prop3_2_std_cited`, `haiman_rem3_6_injective_cited` 📚 |
 | **Thm (EBSOOT)**, counting | `thm_EBSOOT` | Phi | 🔗 | `thm_EBSOOT_phi`, `prop_EDEB` |
 | Lemma (weightclass) | `lem_weightclass` | Phi | 🔗 | `weight_PhiRows_eb` (from `lem_trunc`), `weightclass_strict_eb`, `thm_EBSOOT_phi`. Statement fixed 2026-12: weight condition on `F` only for `1 ≤ k ≤ n` (for all `k` it failed at `λ = μ = (1)`) |
 | Lemma (ground) | `lem_ground` | Phi | 🔗 | `lem_inC1`, `lem_Q`, `lem_trunc`, `shape_Pmix_eb` |
 | Lemma (eqlen), (rowsforced) | `lem_eqlen`, `lem_rowsforced` | Phi | ✅ | `row_chain`, `col_chain`, `wtL_arrayRows` (helpers in Phi) |
 | Prop. (soot1) | `prop_soot1` | Phi | ✅ | `lem_diag_a/b`, `lem_firstrow`, explicit tableau `sootOne` |
-| Thm (strict) | `thm_strict` | Phi | ⬜ | `weightclass_strict_eb`, `lem_ground`, `lem_eqlen`, `lem_rowsforced` |
+| Thm (strict) | `thm_strict` | Phi | 🔗 | explicit `T_0` and the paper's tableaux; no `sorry` of its own; cited lemmas via `thm_EBSOOT_phi` |
 | **Thm (equality)** | `thm_equality` | Phi | 🔗 | `thm_strict`, `prop_soot1`, `thm_EBSOOT` |
-| Remark (gap): `u(T)` exists | `umix_exists` | Phi | 📚 | Haiman, Serrano |
-| Prop. (complement) | `prop_complement` | Phi | ⬜ | |
-| Prop. (typeA) | `prop_typeA` | Phi | ⬜ | Schützenberger 📚 |
+| Remark (gap): `u(T)` exists | `umix_exists` | Phi | 🔗 | `haiman_serrano_mixed_surjective_cited` 📚 |
+| Prop. (complement) | `prop_complement` | Phi | 🔗 | `lem_Q`; `haiman_prop3_2_std_cited`, `haiman_rem3_6_injective_cited` 📚 |
+| Prop. (typeA) | `prop_typeA` | Phi | 🔗 | `lem_Q`, `TypeAEv.*_ev`; `schutzenberger_evacA_involution_cited`, `haiman_Pmix_semistandard_cited`, `schensted_Prsk_standardize_cited`, `schensted_Prsk_semistandard_cited`, `schensted_symmetry_cited` 📚 |
 | Lemma (canon) | `lem_canon` | Phi | ✅ | `lem_diag_a/b`, `lem_firstrow` (helpers `CanonEv.*_ev` in Phi); full (b): single mark change `flip_ev`, unique canonical form, `|X| = ∑ 2^f` for closed `X` |
-| Lemma (evacinv) | `lem_evacinv` | Phi | ⬜ | Haiman Prop 8.7 etc. 📚 |
-| Lemma (hook) | `lem_hook` | Phi | ⬜ | Haiman, Serrano 📚 |
+| Lemma (evacinv) | `lem_evacinv` | Phi | 🔗 | Steps 1–3 proved (`EvInvEv.*_ev`); `haiman_prop8_7_evStd_cited`, `haiman_jdt_admissible_cited` 📚 |
+| Lemma (hook) | `lem_hook` | Phi | 🔗 | `HookEv.bound_step_ev`, `rect_step_ev`; `serrano_firstrow_hook_cited`, `HookEv.sagan_worley_rect_shape_cited` 📚 |
 | **Thm (evac)** | `thm_evac` | Phi | 🔗 | `lem_evacinv`, `lem_hook`, `lem_canon`, `lem_firstrow` (helpers `EvacEv.*_ev`) |
-| Lemma (U) | `lem_U` | Further | ⬜ | Haiman 📚 |
-| Prop. (phiimage) | `prop_phiimage` | Further | ⬜ | `prop_typeA`, `lem_U` |
-| Thm (caneq) | `thm_caneq` | Further | ⬜ | `thm_evac`, `thm_strict` |
-| Prop. (REB) | `prop_REB` | Further | ⬜ | `lem_diag_b` |
+| Lemma (U) | `lem_U` | Further | 🔗 | Worley–Sagan insertion defined; `sagan_worley_Pws_std_cited`, `haiman_rect_Pws_cited`, `haiman_Pws_reading_cited`, `haiman_Pws_restrict_cited`, `haiman_serrano_hook_cited` 📚 |
+| Prop. (phiimage) | `prop_phiimage` | Further | 🔗 | `prop_typeA`, `prop_complement`, `lem_Q`, `lem_U`; `schensted_Qrsk_syt_cited`, `knuth_rsk_inj_cited`, `schensted_Qrsk_standardize_cited`, `haiman_Qmix_rect_cited` 📚 |
+| Thm (caneq) | `thm_caneq` | Further | 🔗 | `thm_evac`, `lem_evacinv`, `prop_soot1`, `lem_eqlen` |
+| Prop. (REB) | `prop_REB` | Further | ✅ | `lem_diag_b`, `cd_le_iff_fu` |
 | Prop. (typeD) | `prop_typeD` | Further | 🔗 | (a), (b) ✅ as `typeD_a_fu`, `typeD_b_fu`; (c) uses `thm_EBSOOT`, `thm_equality` |
 | exponents ≥ 0 on SOOT | `soot_exponents_nonneg` | QAnalogue | ✅ | `row_lemma` |
 | Thm (q), SOOT collapse | `thm_q_collapse` | QAnalogue | ✅ | |
-| **Thm (q)** | `thm_q` | QAnalogue | 🔗 | `lem_GBvalue`, `lem_point`, `lem_rpprec` (recursion uniqueness); cited `kchev_field_q`, `in13_setvalued_q` 📚 |
+| **Thm (q)** | `thm_q` | QAnalogue | 🔗 | `lem_GBvalue`, `lem_point`, `lem_rpprec`; only `in13_thm91_cited` 📚 |
 | Lemma (collapse) | `lem_collapse` | QAnalogue | ✅ | `fiber_iff_q`, `exists_max_q`, `collapse_shifted_q`. Statement fixed 2026-12: shifted-shape hypothesis `hsh` added (false for arbitrary `μf`, e.g. `[3, 0, 1]`, `n = 2`) |
-| Lemma (GBvalue) | `lem_GBvalue` | QAnalogue | 🔗 | `in13_setvalued_q`: Ikeda–Naruse Thm 9.1 with (6.1), stated for `GPt` 📚 |
-| Lemma (Kchev) | `lem_Kchev` | QAnalogue | 🔗 | `kchev_field_q` (BCMP, Sugimoto 📚; the paper also gives a direct proof, not formalized) |
-| Lemma (point) | `lem_point` | QAnalogue | 🔗 | (i), (ii) ✅ as `point_i_q`, `point_ii_q`; (iii) uses `kchev_field_q` |
+| Lemma (GBvalue) | `lem_GBvalue` | QAnalogue | 🔗 | `lem_collapse`; `in13_thm91_cited`: Ikeda–Naruse Thm 9.1 with (6.1), stated for the injective-map form `GPt` 📚 |
+| Lemma (Kchev) | `lem_Kchev` | QAnalogue | ✅ | `kchev_field_q`: the paper's direct proof (Lagrange interpolation; needs `β ≠ 0`, `2 + β x_i ≠ 0`) |
+| Lemma (point) | `lem_point` | QAnalogue | ✅ | `lem_Kchev` |
 | Lemma (rpprec) | `lem_rpprec` | QAnalogue | ✅ | |
-| Corollary after Thm (q) | `cor_q` | QAnalogue | 🔗 | `thm_q`, `lem_point` |
+| Corollary after Thm (q) | `cor_q` | QAnalogue | ✅ | `lem_point` |
 | Lemma (hookrows) | `lem_hookrows` | QAnalogue | ✅ | `HookRows` |
-| **Thm (qmulti)** | `thm_qmulti` | QAnalogue | ⬜ | as Thm (q), `lem_hookrows` |
+| **Thm (qmulti)** | `thm_qmulti` | QAnalogue | 🔗 | multivariate point lemma, GBvalue, rpprec in `Frac ℚ[[t_0, t_1, …]]`; only `in13_thm91_cited` 📚 |
 
 Not stated as theorems: the zigzag table (§8.4, data only); Remarks (moves), (typeAback).
 
