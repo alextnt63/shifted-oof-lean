@@ -10,8 +10,9 @@ proof dropped into any `sorry` is usable by everything downstream.
 Status: ✅ proved · 🔗 proved from other statements (inherits their `sorry`s) · ⬜ `sorry` ·
 📚 cited result, `sorry` until formalized.
 
-**State 2026-12-08.** Every `sorry` in the project is inside a lemma named `*_cited` (33 lemmas: Ivanov 6,
-Phi 14, Further 9, Excited 2, ClosedFormula 1, QAnalogue 1); no ⬜ rows remain. Checked on the merged
+**State 2026-12-08.** Every `sorry` in the project is inside a lemma named `*_cited` (32 lemmas: Ivanov 6,
+Phi 14, Further 9, Excited 2, QAnalogue 1; the Ishikawa–Wakayama step of `ClosedFormula` was
+proved on 2026-12-08, after the audit of the then 33 lemmas); no ⬜ rows remain. Checked on the merged
 branch by a full `lake build` and a dependency trace (which `sorry` declarations each theorem uses).
 The cited statements were sanity-checked on small cases.
 
@@ -89,8 +90,9 @@ example of Remark (rem:evac): `μ = (3,1)`, `S = 123/3` gives `Φ(S) = 113/2`, `
 | Thm (onerow) | `thm_onerow` | ClosedFormula | ✅ | `OneRow.main_rec` (generating series), Cramer's rule |
 | Cor. (onerow) | `cor_onerow` | ClosedFormula | ✅ | `thm_onerow`, `lem_firstrow`, `OneRow.soot_row_card` |
 | Cor. (tworow) | `cor_tworow` | ClosedFormula | ✅ | `W_explicit` |
-| Cor. (closed) | `cor_closed` | ClosedFormula | 🔗 | `cor_pf` (Pfaffian form, ✅); `cor_closed_minor_IW_cited` (minor form) |
-| Ishikawa–Wakayama minor summation, applied to `T = Xᵀ J X` | `cor_closed_minor_IW_cited` | ClosedFormula | 📚 | `cor_tworow`; the application step is not formalized either |
+| Cor. (closed) | `cor_closed` | ClosedFormula | ✅ | `cor_pf` (Pfaffian form); `cor_closed_minor` (minor form) |
+| Cor. (closed), minor form | `cor_closed_minor` | ClosedFormula | ✅ | `cor_pf`, `Xmat_entry_cf` (`T = -Xᵀ J X` from `cor_tworow`, phantom column), `minor_sum_tridiag_cf` |
+| Ishikawa–Wakayama minor summation for the skew tridiagonal `J` | `minor_sum_tridiag_cf` | ClosedFormula | ✅ | no citation: `J = Lᵀ K L` with the sign kernel `K` (`kernel_cf`), `pf_Qf_pf`, alternation of `lam_cf`, `pf_Jt_sorted_cf` (`Pf(J_S) = [S` splits into consecutive pairs`]`), `alt_sum_det_cf` |
 | Prop. (schroder) (a)(b) | `prop_schroder_a/b` | Staircase | ✅ | `prop_schroder_c`, `lem_firstrow` |
 | Prop. (schroder) (c), reflection | `prop_schroder_c` | Staircase | ✅ | `Mult_pascal`, `Gpaths` (first-step recursion) |
 | **Thm (stpoly)**, binomial form | `thm_stpoly_binom` | Staircase | ✅ | `soot_all_cells`, `stair_fiber_card` (relabelling bijection) |
@@ -166,11 +168,10 @@ Not stated as theorems: the zigzag table (§8.4, data only); Remarks (moves), (t
 - `schr`: first-step recursion, checked by `#eval` against the Schröder table.
 
 ## Not yet in Lean
-Exactly the 33 `*_cited` lemmas (every lemma with this suffix is a `sorry`; `Further.lean` has two
+Exactly the 32 `*_cited` lemmas (every lemma with this suffix is a `sorry`; `Further.lean` has two
 proved aliases of cited lemmas of `Phi.lean`, named `schutzenberger_evacA_invol_fu` and
 `schensted_Prsk_ssyt_fu`). By source:
 - Ivanov (I1)–(I4) and the formula for `g^λ`.
-- Ishikawa–Wakayama minor summation and its application in Cor. (closed), minor form.
 - Haiman, Serrano, Sagan–Worley, Schensted, Schützenberger, Knuth: facts on mixed, Worley–Sagan and
   Schensted insertion (used inside the §7 and §8.1 proofs).
 - Ikeda–Naruse localization (2009) and Naruse–Okada Cor. 5.4 for Thm (bridge); Ikeda–Naruse Thm 9.1

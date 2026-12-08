@@ -1530,29 +1530,557 @@ noncomputable def Xmat (la μ : SP) :
     if j.val < μ.len then (SP.R (la.trunc (min (s.val + 1) la.len)) (μ.part j) : ℤ)
     else if s.val = la.len then -1 else 0
 
+/-! ### The minor summation formula for the skew tridiagonal matrix -/
+
+/-- The skew tridiagonal kernel: `J(u, u+1) = 1 = -J(u+1, u)`. -/
+def Jt_cf (u v : ℕ) : ℤ := if v = u + 1 then 1 else if u = v + 1 then -1 else 0
+
+/-- The difference matrix: `L(x, u) = [x = u] - [x = u + 1]`. -/
+def Lc_cf {N : ℕ} (x : Fin N) (u : ℕ) : ℤ :=
+  if x.val = u then 1 else if x.val = u + 1 then -1 else 0
+
+theorem pf_neg_cf (A : ℕ → ℕ → ℤ) : ∀ (m : ℕ) (l : List ℕ), l.length = 2 * m →
+    pf (fun a b => -A a b) l = (-1) ^ m * pf A l := by
+  intro m
+  induction m with
+  | zero =>
+    intro l hl
+    have : l = [] := List.length_eq_zero_iff.mp (by omega)
+    subst this; simp [pf]
+  | succ m ih =>
+    intro l hl
+    match l with
+    | [] => simp at hl
+    | [a] => simp at hl; omega
+    | a :: b :: rest =>
+      rw [pf_cons_cons_pf, pf_cons_cons_pf, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun j _ => ?_
+      rw [ih _ (by rw [List.length_eraseIdx_of_lt j.2]; simp at hl ⊢; omega)]
+      ring
+
 open Classical in
-/-- 📚 **Cited (Ishikawa–Wakayama).** Minor-summation form of Corollary 17, kept as `sorry`.
-  It is the Ishikawa–Wakayama minor summation formula `Pf(Xᵀ J X) = ∑_S Pf(J_S) det X_S` (not in
-  Mathlib) applied to `T = Xᵀ J X`, which follows from `cor_tworow`. Neither the formula nor this
-  application step is formalized here. -/
-theorem cor_closed_minor_IW_cited (la μ : SP) (h : μ.Subset la) :
+/-- The Pfaffian of the tridiagonal kernel on a strictly increasing tuple is `1` if the tuple
+  splits into consecutive pairs, and `0` otherwise. -/
+theorem pf_Jt_sorted_cf (hn : ℕ → ℕ) : ∀ (m : ℕ) (l : List ℕ), l.length = 2 * m →
+    l.Pairwise (fun a b => hn a < hn b) →
+    pf (fun i j => Jt_cf (hn i) (hn j)) l =
+      if (∀ k, 2 * k + 1 < l.length → hn (l.getD (2 * k + 1) 0) = hn (l.getD (2 * k) 0) + 1)
+        then 1 else 0 := by
+  intro m
+  induction m with
+  | zero =>
+    intro l hl _
+    have : l = [] := List.length_eq_zero_iff.mp (by omega)
+    subst this; simp [pf]
+  | succ m ih =>
+    intro l hl hp
+    match l with
+    | [] => simp at hl
+    | [a] => simp at hl; omega
+    | a :: b :: rest =>
+      rw [List.pairwise_cons, List.pairwise_cons] at hp
+      obtain ⟨ha, hb, hrest⟩ := hp
+      have hlen : rest.length = 2 * m := by simp at hl; omega
+      rw [pf_cons_cons_pf]
+      have hsum : ∑ j : Fin (b :: rest).length, (-1 : ℤ) ^ (j : ℕ) *
+            Jt_cf (hn a) (hn ((b :: rest).get j)) *
+              pf (fun i j => Jt_cf (hn i) (hn j)) ((b :: rest).eraseIdx j) =
+          Jt_cf (hn a) (hn b) * pf (fun i j => Jt_cf (hn i) (hn j)) rest := by
+        rw [Finset.sum_eq_single (⟨0, by simp⟩ : Fin (b :: rest).length)]
+        · simp
+        · intro j _ hj
+          have hj0 : (j : ℕ) ≠ 0 := fun h => hj (Fin.ext h)
+          have hmem : (b :: rest).get j ∈ rest := by
+            obtain ⟨j, hjl⟩ := j
+            cases j with
+            | zero => exact absurd rfl hj0
+            | succ j => exact List.getElem_mem _
+          have h1 := hb _ hmem
+          have h2 := ha b (List.mem_cons_self)
+          have : Jt_cf (hn a) (hn ((b :: rest).get j)) = 0 := by
+            unfold Jt_cf; split_ifs <;> omega
+          rw [this]; ring
+        · intro h; exact absurd (Finset.mem_univ _) h
+      rw [hsum, ih rest hlen hrest]
+      have h2 := ha b (List.mem_cons_self)
+      have hiff : (∀ k, 2 * k + 1 < (a :: b :: rest).length →
+            hn ((a :: b :: rest).getD (2 * k + 1) 0) = hn ((a :: b :: rest).getD (2 * k) 0) + 1) ↔
+          (hn b = hn a + 1 ∧ ∀ k, 2 * k + 1 < rest.length →
+            hn (rest.getD (2 * k + 1) 0) = hn (rest.getD (2 * k) 0) + 1) := by
+        constructor
+        · intro h
+          refine ⟨by simpa using h 0 (by simp), fun k hk => ?_⟩
+          have := h (k + 1) (by simp; omega)
+          rw [show 2 * (k + 1) + 1 = (2 * k + 1) + 1 + 1 by ring,
+            show 2 * (k + 1) = 2 * k + 1 + 1 by ring] at this
+          simpa using this
+        · rintro ⟨h0, h⟩ k hk
+          cases k with
+          | zero => simpa using h0
+          | succ k =>
+            rw [show 2 * (k + 1) + 1 = (2 * k + 1) + 1 + 1 by ring,
+              show 2 * (k + 1) = 2 * k + 1 + 1 by ring]
+            simpa using h k (by simp at hk; omega)
+      by_cases hc : hn b = hn a + 1
+      · have hJ : Jt_cf (hn a) (hn b) = 1 := by unfold Jt_cf; rw [ite_eq_left hc]
+        rw [hJ, one_mul]
+        exact if_congr (by rw [hiff]; simp [hc]) rfl rfl
+      · have hJ : Jt_cf (hn a) (hn b) = 0 := by unfold Jt_cf; split_ifs <;> omega
+        rw [hJ, zero_mul, ite_eq_right (fun h => hc (hiff.mp h).1)]
+
+theorem sum_Lc_cf {N : ℕ} (f : ℕ → ℤ) (u : ℕ) (hu : u < N) :
+    ∑ x : Fin N, f x * Lc_cf x u = f u - (if u + 1 < N then f (u + 1) else 0) := by
+  have h : ∀ x : Fin N, f x * Lc_cf x u =
+      (if (x : ℕ) = u then f x else 0) - (if (x : ℕ) = u + 1 then f x else 0) := by
+    intro x; unfold Lc_cf; split_ifs <;> omega
+  rw [Finset.sum_congr rfl fun x _ => h x, Finset.sum_sub_distrib,
+    Fin.sum_univ_eq_sum_range (fun x => if x = u then f x else 0) N,
+    Fin.sum_univ_eq_sum_range (fun x => if x = u + 1 then f x else 0) N,
+    Finset.sum_ite_eq', Finset.sum_ite_eq']
+  simp [hu]
+
+theorem kernel_cf {N : ℕ} (u v : ℕ) (hu : u < N) (hv : v < N) :
+    ∑ x : Fin N, ∑ y : Fin N, (sgn_pf x y : ℤ) * Lc_cf x u * Lc_cf y v = Jt_cf u v := by
+  have h1 : ∀ x : Fin N, ∑ y : Fin N, (sgn_pf x y : ℤ) * Lc_cf x u * Lc_cf y v =
+      (sgn_pf x v - (if v + 1 < N then sgn_pf x (v + 1) else 0)) * Lc_cf x u := by
+    intro x
+    rw [← sum_Lc_cf (fun y => sgn_pf x y) v hv, Finset.sum_mul]
+    exact Finset.sum_congr rfl fun y _ => by ring
+  rw [Finset.sum_congr rfl fun x _ => h1 x,
+    sum_Lc_cf (fun x => sgn_pf x v - (if v + 1 < N then sgn_pf x (v + 1) else 0)) u hu]
+  unfold sgn_pf Jt_cf
+  split_ifs <;> omega
+
+theorem sum4_comm_cf {α : Type*} [Fintype α] (t : α → α → α → α → ℤ) :
+    ∑ x, ∑ y, ∑ u, ∑ v, t x y u v = ∑ u, ∑ v, ∑ x, ∑ y, t x y u v := by
+  calc ∑ x, ∑ y, ∑ u, ∑ v, t x y u v
+      = ∑ x, ∑ u, ∑ y, ∑ v, t x y u v := Finset.sum_congr rfl fun x _ => Finset.sum_comm
+    _ = ∑ u, ∑ x, ∑ y, ∑ v, t x y u v := Finset.sum_comm
+    _ = ∑ u, ∑ x, ∑ v, ∑ y, t x y u v :=
+        Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun x _ => Finset.sum_comm
+    _ = ∑ u, ∑ v, ∑ x, ∑ y, t x y u v := Finset.sum_congr rfl fun u _ => Finset.sum_comm
+
+/-- `(L Y)ᵀ K (L Y) = Yᵀ J Y`: the sign kernel on differences is the tridiagonal kernel. -/
+theorem Qf_Lc_cf {N : ℕ} (Y : ℕ → Fin N → ℤ) (i j : ℕ) :
+    Qf_pf N (fun i x => ∑ u : Fin N, Lc_cf x u * Y i u) i j =
+      ∑ u : Fin N, ∑ v : Fin N, Jt_cf u v * Y i u * Y j v := by
+  unfold Qf_pf
+  trans ∑ x : Fin N, ∑ y : Fin N, ∑ u : Fin N, ∑ v : Fin N,
+      (sgn_pf x y : ℤ) * Lc_cf x u * Lc_cf y v * Y i u * Y j v
+  · refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
+    rw [Int.cast_id, mul_assoc, Finset.sum_mul_sum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun u _ => ?_
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun v _ => by ring
+  · rw [sum4_comm_cf]
+    refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
+    rw [← kernel_cf u v u.2 v.2, Finset.sum_mul, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [Finset.sum_mul, Finset.sum_mul]
+
+/-- `λ(h) = ∑_g ε(g) ∏_t L(g_t, h_t)`. -/
+def lam_cf {N k : ℕ} (h : Fin k → Fin N) : ℤ :=
+  ∑ g : Fin k → Fin N, eps_pf (List.ofFn fun t => (g t : ℕ)) * ∏ t, Lc_cf (g t) (h t)
+
+theorem lam_perm_cf {N k : ℕ} (h : Fin k → Fin N) (σ : Equiv.Perm (Fin k)) :
+    lam_cf (h ∘ σ) = (Equiv.Perm.sign σ : ℤ) * lam_cf h := by
+  unfold lam_cf
+  rw [Finset.mul_sum]
+  refine Fintype.sum_equiv (Equiv.arrowCongr σ (Equiv.refl (Fin N))) _ _ fun g => ?_
+  have h1 : (fun t => ((Equiv.arrowCongr σ (Equiv.refl (Fin N)) g t : Fin N) : ℕ)) =
+      (fun t => (g t : ℕ)) ∘ (σ.symm : Equiv.Perm (Fin k)) := by
+    funext t; simp [Equiv.arrowCongr]
+  have h2 : ∏ t, Lc_cf (Equiv.arrowCongr σ (Equiv.refl (Fin N)) g t) (h t) =
+      ∏ t, Lc_cf (g t) ((h ∘ σ) t) := by
+    rw [← Equiv.prod_comp σ]
+    refine Finset.prod_congr rfl fun t _ => ?_
+    simp [Equiv.arrowCongr]
+  rw [h1, eps_pf_perm, h2, Equiv.Perm.sign_symm]
+  rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with hs | hs <;> rw [hs] <;> simp
+
+theorem lam_eq_zero_cf {N k : ℕ} (h : Fin k → Fin N) {i j : Fin k} (hij : i ≠ j)
+    (he : h i = h j) : lam_cf h = 0 := by
+  have h1 := lam_perm_cf h (Equiv.swap i j)
+  have h2 : h ∘ Equiv.swap i j = h := by
+    funext t
+    simp only [Function.comp_apply]
+    rcases eq_or_ne t i with rfl | hti
+    · rw [Equiv.swap_apply_left, he]
+    rcases eq_or_ne t j with rfl | htj
+    · rw [Equiv.swap_apply_right, he]
+    · rw [Equiv.swap_apply_of_ne_of_ne hti htj]
+  rw [h2, Equiv.Perm.sign_swap hij] at h1
+  simp at h1
+  omega
+
+/-- `λ(h)` is the Pfaffian of the tridiagonal kernel on the tuple `h`. -/
+theorem lam_eq_pf_cf {N k : ℕ} (hk : k % 2 = 0) (h : Fin k → Fin N) (hn : ℕ → ℕ)
+    (hlt : ∀ i, hn i < N) (hh : ∀ t : Fin k, hn t = h t) :
+    lam_cf h = pf (fun i j => Jt_cf (hn i) (hn j)) (List.range k) := by
+  have hQ : Qf_pf N (fun i x => Lc_cf x (hn i)) = fun i j => Jt_cf (hn i) (hn j) := by
+    funext i j
+    unfold Qf_pf
+    simp only [Int.cast_id]
+    exact kernel_cf _ _ (hlt i) (hlt j)
+  rw [← hQ, pf_Qf_pf N _ k (List.range k) List.length_range hk,
+    Gf_pf_len N _ _ (List.length_range (n := k))]
+  unfold lam_cf
+  refine Finset.sum_congr rfl fun g _ => ?_
+  rw [Int.cast_id]
+  congr 1
+  refine Finset.prod_congr rfl fun t _ => ?_
+  rw [List.getD_eq_getElem _ _ (by simp), List.getElem_range, hh]
+
+open Classical in
+/-- An alternating function of row tuples, summed against the entries of `X`, gives a sum of
+  maximal minors of `X`. -/
+theorem alt_sum_det_cf {N k : ℕ} (c : (Fin k → Fin N) → ℤ)
+    (hperm : ∀ h (σ : Equiv.Perm (Fin k)), c (h ∘ σ) = (Equiv.Perm.sign σ : ℤ) * c h)
+    (hzero : ∀ h, ¬ Function.Injective h → c h = 0)
+    (X : Matrix (Fin N) (Fin k) ℤ) :
+    ∑ h : Fin k → Fin N, c h * ∏ t, X (h t) t =
+      ∑ S : {S : Finset (Fin N) // S.card = k},
+        c (S.1.orderEmbOfFin S.2) * (X.submatrix (S.1.orderEmbOfFin S.2) id).det := by
+  set F : (Fin k → Fin N) → ℤ := fun h => c h * ∏ t, X (h t) t with hF
+  set G : Finset (Fin N) → ℤ := fun S =>
+    if hS : S.card = k then
+      c (S.orderEmbOfFin hS) * (X.submatrix (S.orderEmbOfFin hS) id).det else 0 with hG
+  have hR : ∑ S : {S : Finset (Fin N) // S.card = k},
+        c (S.1.orderEmbOfFin S.2) * (X.submatrix (S.1.orderEmbOfFin S.2) id).det =
+      ∑ S ∈ Finset.powersetCard k (Finset.univ : Finset (Fin N)), G S := by
+    rw [Finset.sum_subtype (Finset.powersetCard k (Finset.univ : Finset (Fin N)))
+      (p := fun S => S.card = k) (fun S => by simp) G]
+    refine Finset.sum_congr rfl fun S _ => ?_
+    rw [hG]
+    simp only
+    rw [dite_eq_left S.2]
+  rw [hR]
+  have hL : ∑ h : Fin k → Fin N, F h =
+      ∑ h ∈ Finset.univ.filter (fun h : Fin k → Fin N => Function.Injective h), F h := by
+    rw [Finset.sum_filter]
+    refine Finset.sum_congr rfl fun h _ => ?_
+    split_ifs with hi
+    · rfl
+    · rw [hF]; simp only; rw [hzero h hi, zero_mul]
+  rw [hL, ← Finset.sum_fiberwise_of_maps_to
+    (g := fun h : Fin k → Fin N => Finset.univ.image h)
+    (t := Finset.powersetCard k (Finset.univ : Finset (Fin N)))
+    (fun h hh => by
+      rw [Finset.mem_filter] at hh
+      rw [Finset.mem_powersetCard]
+      exact ⟨Finset.subset_univ _, by
+        rw [Finset.card_image_of_injective _ hh.2, Finset.card_univ, Fintype.card_fin]⟩)]
+  refine Finset.sum_congr rfl fun S hS => ?_
+  have hSk : S.card = k := (Finset.mem_powersetCard.mp hS).2
+  have hmemS : ∀ x, x ∈ S ↔ ∃ t, S.orderEmbOfFin hSk t = x := by
+    intro x
+    constructor
+    · intro hx
+      have h0 : x ∈ Set.range (S.orderEmbOfFin hSk) := by
+        rw [Finset.range_orderEmbOfFin]; exact hx
+      exact h0
+    · rintro ⟨t, rfl⟩
+      exact Finset.orderEmbOfFin_mem S hSk t
+  rw [hG]
+  simp only
+  rw [dite_eq_left hSk, Matrix.det_apply', Finset.mul_sum]
+  symm
+  refine Finset.sum_bij (fun σ _ => (S.orderEmbOfFin hSk) ∘ σ) ?_ ?_ ?_ ?_
+  · intro σ _
+    rw [Finset.mem_filter, Finset.mem_filter]
+    refine ⟨⟨Finset.mem_univ _, (S.orderEmbOfFin hSk).injective.comp σ.injective⟩, ?_⟩
+    ext x
+    rw [hmemS, Finset.mem_image]
+    constructor
+    · rintro ⟨t, _, rfl⟩; exact ⟨σ t, rfl⟩
+    · rintro ⟨t, rfl⟩; exact ⟨σ.symm t, Finset.mem_univ _, by simp⟩
+  · intro σ _ σ' _ he
+    ext t
+    have := congrFun he t
+    exact congrArg Fin.val ((S.orderEmbOfFin hSk).injective this)
+  · intro h hh
+    rw [Finset.mem_filter, Finset.mem_filter] at hh
+    obtain ⟨⟨-, hinj⟩, himg⟩ := hh
+    have hmem : ∀ t, h t ∈ S := fun t => by
+      rw [← himg]; exact Finset.mem_image_of_mem _ (Finset.mem_univ _)
+    have hfinj : Function.Injective
+        (fun t => (S.orderIsoOfFin hSk).symm ⟨h t, hmem t⟩) := by
+      intro t t' he
+      have := (S.orderIsoOfFin hSk).symm.injective he
+      exact hinj (congrArg Subtype.val this)
+    refine ⟨Equiv.ofBijective _ (Finite.injective_iff_bijective.mp hfinj), Finset.mem_univ _, ?_⟩
+    funext t
+    simp only [Function.comp_apply, Equiv.ofBijective_apply]
+    rw [← Finset.coe_orderIsoOfFin_apply, OrderIso.apply_symm_apply]
+  · intro σ _
+    rw [hF]
+    simp only [Matrix.submatrix_apply, id_eq, Function.comp_apply]
+    rw [hperm]
+    simp only [Int.cast_id]
+    ring
+
+open Classical in
+/-- **Minor summation for the skew tridiagonal matrix** (the case of the Ishikawa–Wakayama
+  formula `Pf(Xᵀ J X) = ∑_S Pf(J_S) det X_S` used in Corollary (closed)): for an `(M+1) × k`
+  matrix `X` with `k` even, `Pf[-(Xᵀ J X)_{ij}] = (-1)^{k/2} ∑_S det X_S`, summed over the
+  `k`-sets `S` of rows that split into consecutive pairs. -/
+theorem minor_sum_tridiag_cf {M k : ℕ} (hk : k % 2 = 0) (X : Matrix (Fin (M + 1)) (Fin k) ℤ)
+    (Xn : ℕ → Fin (M + 1) → ℤ) (hXn : ∀ (t : Fin k) (u : Fin (M + 1)), Xn t u = X u t) :
+    pf (fun i j => -∑ u : Fin (M + 1), ∑ v : Fin (M + 1), Jt_cf u v * Xn i u * Xn j v)
+        (List.range k) =
+      (-1) ^ (k / 2) * ∑ S : {S : Finset (Fin (M + 1)) // S.card = k ∧ IsDomino S},
+        (X.submatrix (S.1.orderEmbOfFin S.2.1) id).det := by
+  rw [pf_neg_cf _ (k / 2) (List.range k) (by rw [List.length_range]; omega)]
+  congr 1
+  have hB : (fun i j => ∑ u : Fin (M + 1), ∑ v : Fin (M + 1), Jt_cf u v * Xn i u * Xn j v) =
+      Qf_pf (M + 1) (fun i x => ∑ u : Fin (M + 1), Lc_cf x u * Xn i u) :=
+    funext fun i => funext fun j => (Qf_Lc_cf Xn i j).symm
+  rw [hB, pf_Qf_pf (M + 1) _ k (List.range k) List.length_range hk,
+    Gf_pf_len (M + 1) _ _ (List.length_range (n := k))]
+  -- expand the products of sums
+  have h1 : ∀ g : Fin k → Fin (M + 1),
+      ((eps_pf (List.ofFn fun t => (g t : ℕ)) : ℤ) : ℤ) *
+        ∏ t : Fin k, ∑ u : Fin (M + 1), Lc_cf (g t) u * Xn ((List.range k).getD t 0) u =
+      ∑ h : Fin k → Fin (M + 1), (eps_pf (List.ofFn fun t => (g t : ℕ)) *
+        ∏ t, Lc_cf (g t) (h t)) * ∏ t, X (h t) t := by
+    intro g
+    rw [Finset.prod_univ_sum, Fintype.piFinset_univ, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun h _ => ?_
+    rw [mul_assoc, ← Finset.prod_mul_distrib]
+    congr 1
+    refine Finset.prod_congr rfl fun t _ => ?_
+    rw [List.getD_eq_getElem _ _ (by simp), List.getElem_range, hXn]
+  simp only [Int.cast_id]
+  rw [Finset.sum_congr rfl fun g _ => h1 g, Finset.sum_comm]
+  have h2 : ∀ h : Fin k → Fin (M + 1),
+      ∑ g : Fin k → Fin (M + 1), (eps_pf (List.ofFn fun t => (g t : ℕ)) *
+        ∏ t, Lc_cf (g t) (h t)) * ∏ t, X (h t) t = lam_cf h * ∏ t, X (h t) t := by
+    intro h; unfold lam_cf; rw [Finset.sum_mul]
+  rw [Finset.sum_congr rfl fun h _ => h2 h,
+    alt_sum_det_cf lam_cf lam_perm_cf (fun h hh => by
+      rw [Function.Injective] at hh
+      push Not at hh
+      obtain ⟨i, j, he, hij⟩ := hh
+      exact lam_eq_zero_cf h hij he) X]
+  -- evaluate `λ` on increasing tuples
+  have h3 : ∀ S : {S : Finset (Fin (M + 1)) // S.card = k},
+      lam_cf (S.1.orderEmbOfFin S.2) = if IsDomino S.1 then 1 else 0 := by
+    intro S
+    obtain ⟨S, hS⟩ := S
+    simp only
+    set hn : ℕ → ℕ := fun i => if hi : i < k then (S.orderEmbOfFin hS ⟨i, hi⟩ : ℕ) else 0
+      with hhn
+    have hlt : ∀ i, hn i < M + 1 := by
+      intro i; rw [hhn]; simp only; split_ifs
+      · exact (S.orderEmbOfFin hS _).2
+      · omega
+    have hval : ∀ (i : ℕ) (hi : i < k), hn i = (S.orderEmbOfFin hS ⟨i, hi⟩ : ℕ) := by
+      intro i hi; rw [hhn]; simp only; rw [dite_eq_left hi]
+    rw [lam_eq_pf_cf hk _ hn hlt (fun t => hval t t.2),
+      pf_Jt_sorted_cf hn (k / 2) (List.range k) (by rw [List.length_range]; omega) (by
+        rw [List.pairwise_iff_getElem]
+        intro i j hi hj hij
+        simp only [List.length_range] at hi hj
+        simp only [List.getElem_range]
+        rw [hval i hi, hval j hj]
+        exact (S.orderEmbOfFin hS).strictMono (by exact hij))]
+    refine if_congr ?_ rfl rfl
+    unfold IsDomino
+    simp only [List.length_range, Finset.length_sort, hS]
+    refine forall_congr' fun q => forall_congr' fun hq => ?_
+    rw [List.getD_eq_getElem _ _ (by simp; omega), List.getD_eq_getElem _ _ (by simp; omega),
+      List.getElem_range, List.getElem_range, hval _ hq, hval _ (by omega),
+      List.getD_eq_getElem _ _ (by rw [Finset.length_sort, hS]; exact hq),
+      List.getD_eq_getElem _ _ (by rw [Finset.length_sort, hS]; omega),
+      Finset.orderEmbOfFin_apply, Finset.orderEmbOfFin_apply]
+    rfl
+  rw [Finset.sum_congr rfl fun S _ => by rw [h3 S]]
+  -- restrict the sum to the domino sets
+  set G : Finset (Fin (M + 1)) → ℤ := fun S =>
+    if hS : S.card = k then (X.submatrix (S.orderEmbOfFin hS) id).det else 0 with hG
+  rw [← Finset.sum_subtype (Finset.powersetCard k (Finset.univ : Finset (Fin (M + 1))))
+      (p := fun S => S.card = k) (fun S => by simp)
+      (fun S => (if IsDomino S then (1 : ℤ) else 0) * G S) |>.trans (Finset.sum_congr rfl
+        fun S _ => by rw [hG]; simp only; rw [dite_eq_left S.2]),
+    ← Finset.sum_subtype ((Finset.powersetCard k (Finset.univ : Finset (Fin (M + 1)))).filter
+        fun S => IsDomino S)
+      (p := fun S => S.card = k ∧ IsDomino S) (fun S => by simp) G |>.trans (Finset.sum_congr rfl
+        fun S _ => by rw [hG]; simp only; rw [dite_eq_left S.2.1]),
+    Finset.sum_filter]
+  exact Finset.sum_congr rfl fun S _ => by split_ifs <;> simp
+
+theorem sum_shift_cf {n : ℕ} (A B : ℕ → ℤ) :
+    ∑ u : Fin (n + 1), ∑ v : Fin (n + 1), (if (v : ℕ) = u + 1 then A u * B v else 0) =
+      ∑ s ∈ range n, A s * B (s + 1) := by
+  have h1 : ∀ u : Fin (n + 1), ∑ v : Fin (n + 1), (if (v : ℕ) = u + 1 then A u * B v else 0) =
+      if (u : ℕ) + 1 ∈ range (n + 1) then A u * B (u + 1) else 0 := by
+    intro u
+    rw [Fin.sum_univ_eq_sum_range (fun v => if v = (u : ℕ) + 1 then A u * B v else 0) (n + 1),
+      Finset.sum_ite_eq']
+  rw [Finset.sum_congr rfl fun u _ => h1 u,
+    Fin.sum_univ_eq_sum_range (fun u => if u + 1 ∈ range (n + 1) then A u * B (u + 1) else 0)
+      (n + 1), Finset.sum_range_succ, ite_eq_right (by simp), add_zero]
+  refine Finset.sum_congr rfl fun s hs => ?_
+  rw [ite_eq_left (by rw [mem_range] at hs ⊢; omega)]
+
+theorem sum_Jt_cf {n : ℕ} (A B : ℕ → ℤ) :
+    ∑ u : Fin (n + 1), ∑ v : Fin (n + 1), Jt_cf u v * A u * B v =
+      ∑ s ∈ range n, (A s * B (s + 1) - A (s + 1) * B s) := by
+  have h1 : ∀ u v : Fin (n + 1), Jt_cf u v * A u * B v =
+      (if (v : ℕ) = u + 1 then A u * B v else 0) -
+        (if (u : ℕ) = v + 1 then B v * A u else 0) := by
+    intro u v; unfold Jt_cf; split_ifs <;> first | omega | ring
+  rw [Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => h1 u v]
+  simp only [Finset.sum_sub_distrib]
+  rw [sum_shift_cf A B, Finset.sum_comm, sum_shift_cf B A]
+  congr 1
+  exact Finset.sum_congr rfl fun s _ => by ring
+
+theorem sum_Icc_one_cf (g : ℕ → ℤ) : ∀ N : ℕ, ∑ s ∈ Icc 1 N, g s = ∑ s ∈ range N, g (s + 1)
+  | 0 => by simp
+  | N + 1 => by
+      rw [Finset.sum_Icc_succ_top (by omega), Finset.sum_range_succ, sum_Icc_one_cf g N]
+
+theorem trunc_self_cf (la : SP) : la.trunc la.len = la := by
+  cases la
+  simp [SP.trunc, SP.len]
+
+theorem padEven_getD_cf (μ : SP) (i : ℕ) (hi : i < μ.len) :
+    (padEven μ.parts).getD i 0 = μ.part i := by
+  unfold padEven SP.part
+  split_ifs
+  · rw [List.getD_append _ _ _ _ hi]
+  · rfl
+
+theorem padEven_len_cf (μ : SP) :
+    (padEven μ.parts).length = μ.len ∨
+      ((padEven μ.parts).length = μ.len + 1 ∧ (padEven μ.parts).getD μ.len 0 = 0) := by
+  unfold padEven SP.len
+  split_ifs
+  · right; simp
+  · left; rfl
+
+/-- The entries of the Pfaffian of Corollary (closed) are `-(Xᵀ J X)_{ij}`: this is
+  Corollary (tworow) for two real columns, and `T_{a,0} = R_a(λ)` against the phantom column. -/
+theorem Xmat_entry_cf (la μ : SP) (h : μ.Subset la) (i j : ℕ) (hij : i < j)
+    (hj : j < (padEven μ.parts).length) :
+    (SP.T la ((padEven μ.parts).getD i 0) ((padEven μ.parts).getD j 0) : ℤ) =
+      -∑ u : Fin (la.len + 1), ∑ v : Fin (la.len + 1),
+        Jt_cf u v * Xmat la μ u ⟨i, by omega⟩ * Xmat la μ v ⟨j, hj⟩ := by
+  have hjl : j ≤ μ.len := by rcases padEven_len_cf μ with h1 | ⟨h1, -⟩ <;> omega
+  have hi : i < μ.len := by omega
+  obtain ⟨m, hm⟩ : ∃ m, la.len = m + 1 := ⟨la.len - 1, by have := h.1; omega⟩
+  set a := μ.part i with ha
+  have hapos : 0 < a := μ.pos _ (by
+    rw [ha]; unfold SP.part
+    rw [List.getD_eq_getElem _ _ (by unfold SP.len at hi; exact hi)]
+    exact List.getElem_mem _)
+  set Ra : ℕ → ℤ := fun s => (SP.R (la.trunc s) a : ℤ) with hRa
+  have hRa0 : Ra 0 = 0 := by
+    rw [hRa]; simp only; rw [R_cum_fu la a 0 hapos (Nat.zero_le _)]; simp
+  set A : ℕ → ℤ := fun s => Ra (min (s + 1) la.len) with hA
+  have hXi : ∀ u : Fin (la.len + 1), Xmat la μ u ⟨i, by omega⟩ = A u := by
+    intro u
+    simp only [Xmat, Matrix.of_apply, hA, hRa]
+    rw [ite_eq_left hi]
+  rw [padEven_getD_cf μ i hi]
+  by_cases hjl' : j < μ.len
+  · -- two real columns
+    set b := μ.part j with hb
+    have hbpos : 0 < b := μ.pos _ (by
+      rw [hb]; unfold SP.part
+      rw [List.getD_eq_getElem _ _ (by unfold SP.len at hjl'; exact hjl')]
+      exact List.getElem_mem _)
+    have hab : b < a := SP.part_lt μ hij hjl'
+    set Rb : ℕ → ℤ := fun s => (SP.R (la.trunc s) b : ℤ) with hRb
+    have hRb0 : Rb 0 = 0 := by
+      rw [hRb]; simp only; rw [R_cum_fu la b 0 hbpos (Nat.zero_le _)]; simp
+    set B : ℕ → ℤ := fun s => Rb (min (s + 1) la.len) with hB
+    have hXj : ∀ v : Fin (la.len + 1), Xmat la μ v ⟨j, hj⟩ = B v := by
+      intro v
+      simp only [Xmat, Matrix.of_apply, hB, hRb]
+      rw [ite_eq_left hjl']
+    rw [padEven_getD_cf μ j hjl', cor_tworow la a b hab hbpos,
+      Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by rw [hXi u, hXj v],
+      sum_Jt_cf A B, hm,
+      sum_Icc_one_cf (fun s => Ra s * Rb (s - 1) - Ra (s - 1) * Rb s) (m + 1),
+      Finset.sum_range_succ', Finset.sum_range_succ]
+    have hlast : A m * B (m + 1) - A (m + 1) * B m = 0 := by
+      simp only [hA, hB, hm]
+      rw [show min (m + 1) (m + 1) = m + 1 by simp, show min (m + 1 + 1) (m + 1) = m + 1 by simp]
+      ring
+    rw [hlast, add_zero]
+    simp only [Nat.add_sub_cancel, Nat.zero_add, Nat.sub_self, hRa0, hRb0, mul_zero, zero_mul,
+      sub_zero, add_zero]
+    rw [← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun s hs => ?_
+    rw [mem_range] at hs
+    simp only [hA, hB, hm]
+    rw [show min (s + 1) (m + 1) = s + 1 by omega, show min (s + 1 + 1) (m + 1) = s + 1 + 1 by omega]
+    ring
+  · -- a real column against the phantom column
+    have hjeq : j = μ.len := by omega
+    have hp0 : (padEven μ.parts).getD j 0 = 0 := by
+      rcases padEven_len_cf μ with h1 | ⟨-, h2⟩
+      · omega
+      · rw [hjeq]; exact h2
+    set B : ℕ → ℤ := fun s => if s = la.len then -1 else 0 with hB
+    have hXj : ∀ v : Fin (la.len + 1), Xmat la μ v ⟨j, hj⟩ = B v := by
+      intro v
+      simp only [Xmat, Matrix.of_apply, hB]
+      rw [ite_eq_right hjl']
+    rw [hp0, Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by rw [hXi u, hXj v],
+      sum_Jt_cf A B, hm, Finset.sum_range_succ]
+    have hrest : ∑ s ∈ range m, (A s * B (s + 1) - A (s + 1) * B s) = 0 := by
+      refine Finset.sum_eq_zero fun s hs => ?_
+      rw [mem_range] at hs
+      simp only [hB, hm]
+      rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+      ring
+    have hlast : A m * B (m + 1) - A (m + 1) * B m = -Ra la.len := by
+      simp only [hA, hB, hm]
+      simp
+    rw [hrest, hlast, zero_add, neg_neg, hRa]
+    simp only
+    rw [trunc_self_cf]
+    unfold SP.T
+    rw [ite_eq_left rfl]
+
+open Classical in
+/-- **Corollary (closed), minor-summation form.** Proved from `cor_pf`, `cor_tworow` and the
+  minor summation formula for the skew tridiagonal matrix (`minor_sum_tridiag_cf`). -/
+theorem cor_closed_minor (la μ : SP) (h : μ.Subset la) :
     (SP.sootCard la μ : ℤ) = (-1) ^ ((padEven μ.parts).length / 2) *
         ∑ S : {S : Finset (Fin (la.len + 1)) //
             S.card = (padEven μ.parts).length ∧ IsDomino S},
           ((Xmat la μ).submatrix (S.1.orderEmbOfFin S.2.1) id).det := by
-  sorry
+  set Xn : ℕ → Fin (la.len + 1) → ℤ := fun i u =>
+    if hi : i < (padEven μ.parts).length then Xmat la μ u ⟨i, hi⟩ else 0 with hXn
+  rw [cor_pf la μ h]
+  unfold pfParts
+  simp only
+  rw [PathPf.pf_congr_pf _ (fun i j => -∑ u : Fin (la.len + 1), ∑ v : Fin (la.len + 1),
+      Jt_cf u v * Xn i u * Xn j v) _ _ rfl (by
+      rw [List.pairwise_iff_getElem]
+      intro i j hi hj hij
+      simp only [List.length_range] at hi hj
+      simp only [List.getElem_range]
+      rw [Xmat_entry_cf la μ h i j hij hj]
+      simp only [hXn, hi, hj, ↓reduceDIte]),
+    minor_sum_tridiag_cf (PathPf.padEven_even_pf _) (Xmat la μ) Xn (fun t u => by
+      rw [hXn]; simp only; rw [dite_eq_left t.2])]
 
 open Classical in
 /-- **Corollary 17 (cor:closed).** Pfaffian form and minor-summation form. The Pfaffian form is
-  `cor_pf` (Theorem (Pfaffian)); the minor-summation form is `cor_closed_minor_IW_cited`, which
-  rests on the cited Ishikawa–Wakayama formula. -/
+  `cor_pf` (Theorem (Pfaffian)); the minor-summation form is `cor_closed_minor`, where the needed
+  case of the Ishikawa–Wakayama formula is proved (`minor_sum_tridiag_cf`). -/
 theorem cor_closed (la μ : SP) (h : μ.Subset la) :
     (SP.sootCard la μ : ℤ) = pfParts (fun a b => (SP.T la a b : ℤ)) μ.parts ∧
       (SP.sootCard la μ : ℤ) = (-1) ^ ((padEven μ.parts).length / 2) *
         ∑ S : {S : Finset (Fin (la.len + 1)) //
             S.card = (padEven μ.parts).length ∧ IsDomino S},
           ((Xmat la μ).submatrix (S.1.orderEmbOfFin S.2.1) id).det :=
-  ⟨cor_pf la μ h, cor_closed_minor_IW_cited la μ h⟩
+  ⟨cor_pf la μ h, cor_closed_minor la μ h⟩
 
 end ShiftedOOF
 
