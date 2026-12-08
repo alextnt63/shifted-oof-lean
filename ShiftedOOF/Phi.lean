@@ -10558,6 +10558,226 @@ theorem stdMarked_star_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts
   exact decide_eq_decide.mpr (step2_iff_ev n μ T hT e f he hf)
 -- END-EV:ev4
 
+-- BEGIN-EV:ev5
+/-! #### `ev(st(T))` is `rect(st(T*))`, read row by row -/
+
+theorem find_coord_ev (L : List ((ℕ × ℕ) × ML)) (c : ℕ × ℕ) :
+    (L.find? fun e => e.1 == c).isNone = ((L.map (·.1)).find? fun x => x == c).isNone := by
+  induction L with
+  | nil => rfl
+  | cons a L ih =>
+    simp only [List.map_cons, List.find?_cons]
+    cases h : a.1 == c with
+    | false => exact ih
+    | true => rfl
+
+theorem innerE_congr_ev (n n' : ℕ) (T T' : STab)
+    (hm : (T.getD 0 []).length = (T'.getD 0 []).length)
+    (hc : (starE_ev n T).map (·.1) = (starE_ev n' T').map (·.1)) :
+    innerE_ev n T = innerE_ev n' T' := by
+  unfold innerE_ev
+  simp only [find_coord_ev, hm, hc]
+
+/-- **Step 2**, consequence: `T` and `st(T)` have the same rectification `rect(st(T*))`. -/
+theorem rectE_unprimed_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
+    rectE_ev ((stdRows T).map List.length).sum (unprimedSTab (stdRows T)) = rectE_ev n T := by
+  have hm : ((unprimedSTab (stdRows T)).getD 0 []).length = (T.getD 0 []).length := by
+    rw [unprimed_row_ev, List.length_map, stdRows_len_ev]
+  have hc : (starE_ev ((stdRows T).map List.length).sum (unprimedSTab (stdRows T))).map (·.1) =
+      (starE_ev n T).map (·.1) := by
+    rw [starE_unprimed_ev, uFn_coords_ev, star_coords_ev]
+  unfold rectE_ev
+  rw [innerE_congr_ev _ n _ T hm hc, stdMarked_star_ev n μ T hT]
+
+theorem count_gt_ev (r : ℕ) : ∀ M,
+    ((List.range M).filter fun x => decide (r < x)).length = M - (r + 1) := by
+  intro M
+  induction M with
+  | zero => simp
+  | succ M ih =>
+    rw [List.range_succ, List.filter_append, List.length_append, ih]
+    by_cases h : r < M
+    · simp [h]; omega
+    · simp [h]; omega
+
+/-- In `(st T)*` the label of a cell is its letter. -/
+theorem star_label_ev (n : ℕ) (T : STab) (hr : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n)
+    (e : (ℕ × ℕ) × ML) (he : e ∈ cellsOf T) :
+    1 + rkS_ev ((cellsOf T).map (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T)))
+        (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) e) =
+      (cellsOf T).length - rkS_ev (cellsOf T) e := by
+  have hpos := posC_ev n T hr
+  have hci := cInj_cellsOf_ev T
+  have hre := rk_lt_len_ev _ e he
+  have hL : rkS_ev ((cellsOf T).map (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T)))
+      (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) e) =
+      ((cellsOf T).filter fun f => decide (rkS_ev (cellsOf T) e < rkS_ev (cellsOf T) f)).length := by
+    unfold rkS_ev
+    rw [List.filter_map, List.length_map]
+    congr 1
+    apply List.filter_congr
+    intro f hf
+    simp only [Function.comp_apply]
+    apply decide_eq_decide.mpr
+    have hrf : (List.filter (fun f_1 => decide (ltS_ev (List.map (fun x => x.1) (cellsOf T)) f_1 f))
+        (cellsOf T)).length < (cellsOf T).length := rk_lt_len_ev _ f hf
+    have hre' : (List.filter (fun f_1 => decide (ltS_ev (List.map (fun x => x.1) (cellsOf T)) f_1 e))
+        (cellsOf T)).length < (cellsOf T).length := rk_lt_len_ev _ e he
+    by_cases hfe : f = e
+    · subst hfe
+      exact ⟨fun h => absurd h (ltS_irrefl_ev _ _), fun h => absurd h (by omega)⟩
+    · have hne : (List.filter (fun f_1 => decide (ltS_ev (List.map (fun x => x.1) (cellsOf T)) f_1 f))
+          (cellsOf T)).length ≠
+          (List.filter (fun f_1 => decide (ltS_ev (List.map (fun x => x.1) (cellsOf T)) f_1 e))
+          (cellsOf T)).length :=
+        fun h => hfe (rk_inj_gen_ev _ hpos hci f e hf he h)
+      rw [ltS_diff_ev _ _ _ (by simp only [uFn_ev, rkS_ev]; omega)
+        (by simp only [uFn_ev, rkS_ev]; omega) (by simp only [uFn_ev, rkS_ev]; omega)]
+      simp only [uFn_ev, rkS_ev]; omega
+  have h1 : ((cellsOf T).filter fun f => decide (rkS_ev (cellsOf T) e < rkS_ev (cellsOf T) f)).length =
+      (((cellsOf T).map (rkS_ev (cellsOf T))).filter fun x =>
+        decide (rkS_ev (cellsOf T) e < x)).length := by
+    rw [List.filter_map, List.length_map]; rfl
+  rw [hL, h1, ((rk_perm_gen_ev _ hpos hci (nodup_cellsOf_ev T)).filter _).length_eq, count_gt_ev]
+  omega
+
+/-- In `(st T)*`, the letter with label `l` is `l`. -/
+theorem letterE_std_ev (n : ℕ) (μ : SP) (T : STab) (hs : shapeOf T = μ.parts)
+    (hr : ∀ row ∈ T, ∀ e ∈ row, 1 ≤ e.1 ∧ e.1 ≤ n) (l : ℕ) (hl1 : 1 ≤ l)
+    (hl : l ≤ (cellsOf T).length) :
+    letterE_ev ((stdRows T).map List.length).sum (unprimedSTab (stdRows T)) l = l := by
+  rw [letterE_eq_ev, starE_unprimed_ev]
+  have hposU : PosC_ev ((cellsOf T).map
+      (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T))) := by
+    intro x hx
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
+    have := rk_lt_len_ev _ e he
+    simp only [uFn_ev]; omega
+  have hinj : ∀ e ∈ cellsOf T, ∀ f ∈ cellsOf T,
+      (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) e).1 =
+        (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T) f).1 → e = f :=
+    fun e he f hf h => star_inj_ev n μ T hs e f he hf h
+  have hciU : CInj_ev ((cellsOf T).map
+      (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T))) := by
+    intro x hx y hy h
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hy
+    rw [hinj e he f hf h]
+  have hndU : ((cellsOf T).map
+      (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T))).Nodup :=
+    List.Nodup.map_on (fun e he f hf h => hinj e he f hf (congrArg Prod.fst h)) (nodup_cellsOf_ev T)
+  obtain ⟨x0, hx0, hrk0⟩ := rk_surj_gen_ev _ hposU hciU hndU (l - 1) (by
+    rw [List.length_map]; omega)
+  cases hf : ((cellsOf T).map (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T))).find?
+      (fun e => 1 + rkS_ev ((cellsOf T).map
+        (uFn_ev (cellsOf T).length (T.getD 0 []).length (cellsOf T))) e == l) with
+  | none =>
+    have := List.find?_eq_none.mp hf x0 hx0
+    simp only [beq_iff_eq] at this
+    omega
+  | some x =>
+    have h1 := List.find?_some hf
+    simp only [beq_iff_eq] at h1
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hf)
+    have := star_label_ev n T hr e he
+    simp only
+    show (cellsOf T).length - rkS_ev (cellsOf T) e = l
+    omega
+
+/-- Relabelling the entries of a labelled set of cells by their labels. -/
+theorem absRows_rowsOf_ev (R : LTab) (G : (ℕ × ℕ) × ℕ → (ℕ × ℕ) × ML)
+    (hG : ∀ e ∈ R, (G e).1 = e.1 ∧ (G e).2.1 = e.2)
+    (hci : ∀ e ∈ R, ∀ f ∈ R, e.1 = f.1 → e = f) (N : ℕ) :
+    absRows (rowsOf (R.map G) N) = rowsOf R N := by
+  unfold rowsOf absRows
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro i _
+  simp only [Function.comp_apply]
+  have hmemS : ∀ x ∈ (R.filter fun e => decide (e.1.1 = i)).mergeSort
+      (fun a b => decide (a.1.2 ≤ b.1.2)), x ∈ R ∧ x.1.1 = i := by
+    intro x hx
+    have := (List.mergeSort_perm _ _).mem_iff.mp hx
+    simpa using this
+  have key : ((R.map G).filter fun e => decide (e.1.1 = i)).mergeSort
+      (fun a b => decide (a.1.2 ≤ b.1.2)) =
+      ((R.filter fun e => decide (e.1.1 = i)).mergeSort
+        (fun a b => decide (a.1.2 ≤ b.1.2))).map G := by
+    have hs1 : (((R.map G).filter fun e => decide (e.1.1 = i)).mergeSort
+        (fun a b => decide (a.1.2 ≤ b.1.2))).Pairwise
+        (fun a b => decide (a.1.2 ≤ b.1.2) = true) := by
+      apply List.pairwise_mergeSort
+      · intro a b c h1 h2; simp only [decide_eq_true_eq] at *; omega
+      · intro a b; simp only [Bool.or_eq_true, decide_eq_true_eq]; omega
+    have hs2 : (((R.filter fun e => decide (e.1.1 = i)).mergeSort
+        (fun a b => decide (a.1.2 ≤ b.1.2))).map G).Pairwise
+        (fun a b => decide (a.1.2 ≤ b.1.2) = true) := by
+      rw [List.pairwise_map]
+      have : ((R.filter fun e => decide (e.1.1 = i)).mergeSort
+          (fun a b => decide (a.1.2 ≤ b.1.2))).Pairwise
+          (fun a b => decide (a.1.2 ≤ b.1.2) = true) := by
+        apply List.pairwise_mergeSort
+        · intro a b c h1 h2; simp only [decide_eq_true_eq] at *; omega
+        · intro a b; simp only [Bool.or_eq_true, decide_eq_true_eq]; omega
+      apply this.imp_of_mem
+      intro a b ha hb hab
+      rw [(hG a (hmemS a ha).1).1, (hG b (hmemS b hb).1).1]
+      exact hab
+    have hp : (((R.map G).filter fun e => decide (e.1.1 = i)).mergeSort
+        (fun a b => decide (a.1.2 ≤ b.1.2))).Perm
+        (((R.filter fun e => decide (e.1.1 = i)).mergeSort
+          (fun a b => decide (a.1.2 ≤ b.1.2))).map G) := by
+      refine (List.mergeSort_perm _ _).trans ?_
+      rw [List.filter_map]
+      have : R.filter ((fun e : (ℕ × ℕ) × ML => decide (e.1.1 = i)) ∘ G) =
+          R.filter fun e => decide (e.1.1 = i) := by
+        apply List.filter_congr
+        intro e he
+        simp only [Function.comp_apply, (hG e he).1]
+      rw [this]
+      exact ((List.mergeSort_perm _ _).symm).map G
+    apply List.Perm.eq_of_pairwise _ hs1 hs2 hp
+    intro a b ha hb h1 h2
+    have ha' := (List.mergeSort_perm _ _).mem_iff.mp ha
+    simp only [List.mem_filter, List.mem_map, decide_eq_true_eq] at ha'
+    obtain ⟨⟨x, hx, rfl⟩, hxi⟩ := ha'
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hb
+    have hy' := hmemS y hy
+    simp only [decide_eq_true_eq] at h1 h2
+    rw [(hG x hx).1] at h1 h2 hxi
+    rw [(hG y hy'.1).1] at h1 h2
+    rw [hci x hx y hy'.1 (Prod.ext (by omega) (by omega))]
+  rw [key, List.map_map, List.map_map]
+  apply List.map_congr_left
+  intro x hx
+  exact (hG x (hmemS x hx).1).2
+
+/-- `ev(st(T))` is `rect(st(T*))`, read row by row. -/
+theorem evStd_eq_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) :
+    evStd (stdRows T) = rowsOf (rectE_ev n T) T.length := by
+  obtain ⟨Z, hsZ, hrZ, -, -, hperm⟩ := haiman_jdt_admissible_cited n μ T hT
+  have hrect := rectE_unprimed_ev n μ T hT
+  obtain ⟨-, hs, hr, -⟩ := hT
+  have hlenU : (unprimedSTab (stdRows T)).length = T.length := by
+    simp [unprimedSTab, stdRows_eq_ev]
+  have hcard : (cellsOf Z).length = (cellsOf T).length := by
+    rw [cells_len_ev, cells_len_ev, hs, hsZ]
+  rw [stdMarked_eq_ev] at hperm
+  show absRows (shiftedEvac ((stdRows T).map List.length).sum (unprimedSTab (stdRows T))) = _
+  rw [shiftedEvac_eq_ev, markE_eq_ev, hrect, hlenU]
+  apply absRows_rowsOf_ev
+  · intro e he
+    refine ⟨rfl, ?_⟩
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp he)
+    have := rk_lt_len_ev _ c hc
+    show letterE_ev _ _ _ = _
+    exact letterE_std_ev n μ T hs hr _ (by omega) (by omega)
+  · intro e he f hf h
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp he)
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hf)
+    rw [cInj_cellsOf_ev Z c hc d hd h]
+-- END-EV:ev5
+
 /-- Lemma (lem:evacinv), Step 4: `E(T)` is a canonical element of `MST_P(μ, n)` of reversed
   weight. By `haiman_jdt_admissible_cited`, `rect(st(T*))` is the standardization of a
   semistandard marked tableau `Z`; `E(T)` is its canonical form (`evac_eq_canL_ev`), which lies in
@@ -10577,11 +10797,13 @@ theorem admissible_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.part
     simpa [SP.MSTPL, MSTP] using hM
   · rw [absRows_canL_ev]; exact hw k h1 h2
 
-/-- **Paper step** (Lemma (lem:evacinv), Steps 2–4): `st(E(T)) = ev(st(T))`; reflection commutes
-  with standardization, `st(T*) = (st T)*`, and `st(E(T)) = rect(st(T*))`. -/
+/-- Lemma (lem:evacinv), Steps 2–4: `st(E(T)) = ev(st(T))`. Both sides are `rect(st(T*))` read
+  row by row: `stdRows_evac_ev` (Step 4, with `haiman_jdt_admissible_cited`) and `evStd_eq_ev`
+  (Step 2, `st(T*) = (st T)*`). -/
 theorem std_step_ev (n : ℕ) (μ : SP) (T : STab) (hT : InMSTP n μ.parts T) (hc : IsCanonical T) :
     stdRows (shiftedEvac n T) = evStd (stdRows T) := by
-  sorry
+  have _ := hc
+  exact (stdRows_evac_ev n μ T hT).trans (evStd_eq_ev n μ T hT).symm
 
 /-- Used tacitly in Lemma (lem:evacinv): the standardization of a tableau of `MST_P(μ, n)` is a
   standard shifted tableau of shape `μ`. -/
