@@ -1372,18 +1372,19 @@ def IsSSYT_fu (n : ℕ) (Y : OTab) : Prop :=
   (∀ i t, t < (Y.getD (i + 1) []).length → (Y.getD i []).getD t 0 < (Y.getD (i + 1) []).getD t 0)
 
 /-- Alias of `schutzenberger_evacA_involution_cited` (Phi.lean); `IsSSYT_fu` and `IsSSYT_ev` are
-  the same definition. **Cited** (Schützenberger; see Sagan, *The Symmetric Group*, Ch. 3, as used in Remark
+  the same definition. Not a cited lemma of its own: it has no `sorry`. The cited fact (Schützenberger; see Sagan, *The Symmetric Group*, Ch. 3, as used in Remark
   (rem:gap) of the note; Fulton, *Young Tableaux*, App. A.1). For a semistandard `Y` with entries
   in `[n]`: `P_RSK(w(Y)) = Y`, `P_RSK(w̄) = evac(P_RSK(w))`, evacuation is a shape-preserving
   involution. With `evacA n Y = P_RSK(w̄(Y))` this reads as follows. -/
-theorem schutzenberger_evacA_invol_cited (n : ℕ) (Y : OTab) (hY : IsSSYT_fu n Y) :
+theorem schutzenberger_evacA_invol_fu (n : ℕ) (Y : OTab) (hY : IsSSYT_fu n Y) :
     evacA n (evacA n Y) = Y ∧ shapeOf (evacA n Y) = shapeOf Y :=
   schutzenberger_evacA_involution_cited n Y hY
 
-/-- Alias of `schensted_Prsk_semistandard_cited` (Phi.lean). **Cited** (Schensted 1961; Sagan,
+/-- Alias of `schensted_Prsk_semistandard_cited` (Phi.lean); not a cited lemma of its own.
+  The cited fact (Schensted 1961; Sagan,
   *The Symmetric Group*, Thm 3.1.1 and §3.4): the insertion
   tableau of a word over `[n]` is semistandard with entries in `[n]`. -/
-theorem schensted_Prsk_ssyt_cited (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
+theorem schensted_Prsk_ssyt_fu (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
     IsSSYT_fu n (Prsk u) :=
   schensted_Prsk_semistandard_cited n u hu
 
@@ -3964,11 +3965,11 @@ theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la
   constructor
   · intro hU
     have hY := isUnprimedTab_absRows_fu la μ T hT hU
-    have cY := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hY)
+    have cY := schutzenberger_evacA_invol_fu la.len _ (ssyt_of_unprimedTab_fu _ μ _ hY)
     constructor
     · rintro ⟨F, hF, hΦ⟩
       have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
-      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
+      have cX := schutzenberger_evacA_invol_fu la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
       have tA := prop_typeA la.len μ (arrayRows F) hX
       have hU' : Unprimed (PhiRows la.len (arrayRows F)) := by
         have : PhiRows la.len (arrayRows F) = T := hΦ
@@ -3992,7 +3993,7 @@ theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la
     constructor
     · rintro ⟨F, hF, hΦ⟩
       have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
-      have cX := schutzenberger_evacA_invol_cited la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
+      have cX := schutzenberger_evacA_invol_fu la.len _ (ssyt_of_unprimedTab_fu _ μ _ hX)
       have huw : u = revComp la.len (readingWord (arrayRows F)) :=
         (prop_complement la μ h T hT).1 u _ hu (revComp_mem_fu _ _ hX.2.1) hP hQ hΦ
           (Qmix_revComp_fu _ μ _ hX)
@@ -4001,7 +4002,7 @@ theorem prop_phiimage (la μ : SP) (h : μ.Subset la) (T : STab) (hT : InSOOT la
       exact ⟨hX.1, F, hF, rfl⟩
     · rintro ⟨hsh, F, hF, hXe⟩
       have hX := isUnprimedTab_arrayRows_fu la μ F (hB F hF)
-      have cU := schutzenberger_evacA_invol_cited la.len _ (schensted_Prsk_ssyt_cited la.len u hu)
+      have cU := schutzenberger_evacA_invol_fu la.len _ (schensted_Prsk_ssyt_fu la.len u hu)
       have hPw : Prsk (revComp la.len (readingWord (arrayRows F))) = Prsk u := by
         show evacA la.len (arrayRows F) = Prsk u
         rw [hXe]; exact cU.1

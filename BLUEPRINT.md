@@ -158,6 +158,16 @@ Not stated as theorems: the zigzag table (§8.4, data only); Remarks (moves), (t
 - `schr`: first-step recursion, checked by `#eval` against the Schröder table.
 
 ## Not yet in Lean
-- Stembridge's Pfaffian theorem; Ishikawa–Wakayama minor summation.
-- Haiman's and Serrano's results on mixed insertion (used inside the §7 proofs).
-- Ikeda–Naruse Thm 9.1, Naruse–Okada Cor. 5.4 and Thm 5.2 (used inside §7/§8.5 proofs).
+Exactly the 33 `*_cited` lemmas (every lemma with this suffix is a `sorry`; `Further.lean` has two
+proved aliases of cited lemmas of `Phi.lean`, named `schutzenberger_evacA_invol_fu` and
+`schensted_Prsk_ssyt_fu`). By source:
+- Ivanov (I1)–(I4) and the formula for `g^λ`.
+- Ishikawa–Wakayama minor summation and its application in Cor. (closed), minor form.
+- Haiman, Serrano, Sagan–Worley, Schensted, Schützenberger, Knuth: facts on mixed, Worley–Sagan and
+  Schensted insertion (used inside the §7 and §8.1 proofs).
+- Ikeda–Naruse localization (2009) and Naruse–Okada Cor. 5.4 for Thm (bridge); Ikeda–Naruse Thm 9.1
+  (2013) for Thm (q), Thm (qmulti).
+
+No longer in this list: Stembridge's Pfaffian theorem (the needed case is proved in `Pfaffian.lean`,
+`thm_pf`), the `K`-Chevalley rule (`lem_Kchev`), and the recursion of Naruse–Okada Thm 5.2
+(`lem_rpprec`).

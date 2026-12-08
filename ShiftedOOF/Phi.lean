@@ -6642,7 +6642,7 @@ def IsSSYT_ev (n : ℕ) (Y : OTab) : Prop :=
   Thm 3.9.4), as used in Remark (rem:gap) and Prop. (prop:typeA) of the note. For a semistandard
   `Y` with entries in `[n]`: `P_RSK(w(Y)) = Y`, `evac(P_RSK(w)) = P_RSK(w̄)`, and evacuation is
   a shape-preserving involution. With `evacA n Y = P_RSK(w̄(Y))` this reads as follows.
-  (`schutzenberger_evacA_invol_cited` in Further.lean is an alias.) -/
+  (`schutzenberger_evacA_invol_fu` in Further.lean is an alias.) -/
 theorem schutzenberger_evacA_involution_cited (n : ℕ) (Y : OTab) (hY : IsSSYT_ev n Y) :
     evacA n (evacA n Y) = Y ∧ shapeOf (evacA n Y) = shapeOf Y := by
   sorry
@@ -6660,7 +6660,7 @@ theorem schensted_Prsk_standardize_cited (u : List ℕ) :
 
 /-- **Cited** — C. Schensted, *Longest increasing and decreasing subsequences*, Canad. J. Math. 13
   (1961); see Sagan, *The Symmetric Group*, Thm 3.1.1 and §3.4 ff.: the insertion tableau of a
-  word over `[n]` is semistandard with entries in `[n]`. (`schensted_Prsk_ssyt_cited` in
+  word over `[n]` is semistandard with entries in `[n]`. (`schensted_Prsk_ssyt_fu` in
   Further.lean is an alias.) -/
 theorem schensted_Prsk_semistandard_cited (n : ℕ) (u : List ℕ) (hu : ∀ x ∈ u, 1 ≤ x ∧ x ≤ n) :
     IsSSYT_ev n (Prsk u) := by
